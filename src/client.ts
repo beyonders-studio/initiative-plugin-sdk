@@ -34,7 +34,7 @@ import {
   type PluginApiOperationId,
 } from "./plugin-api.generated.js";
 import type { ActorKind, ItemKind, PluginScope, Scope, ToolScope } from "./contract.js";
-import type { Actor, ItemRef } from "./define.js";
+import type { Actor, BackupCall, ItemRef, RestoreCall } from "./define.js";
 import { signJwt, type PluginSigningKey } from "./keys.js";
 import { SignIn } from "./sign-in.js";
 import type { EntitlementStatements } from "./statements.js";
@@ -869,6 +869,123 @@ export class Client {
     if (!response.ok) throw new InitiativeApiError(response.status, detailOf(body));
     return body;
   }
+}
+
+/**
+ * A restore's map from Initiative's old ids to the ones the restore made, each
+ * keyed by the old id as a string.
+ */
+export interface IdMap {
+  initiatives: Record<string, number>;
+  /** Old user id → new, or null when there is none. */
+  members: Record<string, number | null>;
+  /** By item kind (`task`, `file`, `contact`, `calendar_event`, …), for every kind the restore made. */
+  items: Record<string, Record<string, number>>;
+}
+
+/** How writing a restored part ended. `detail` is cut to 500 characters. */
+export interface RestoreReport {
+  status: "done" | "failed";
+  detail?: string;
+}
+
+const PART_REFUSALS: Record<number, string> = {
+  409: "the part was already uploaded",
+  413: "the part is over the backup's upload limit",
+};
+
+/**
+ * Initiative refused a backup part's upload, its download, a restore's id map
+ * or its report. `status` 409 is a part already uploaded, and 413 a part over
+ * the backup's upload limit.
+ */
+export class BackupPartError extends InitiativeApiError {
+  constructor(status: number, detail: unknown) {
+    super(status, detail);
+    this.name = "BackupPartError";
+    const refusal = PART_REFUSALS[status];
+    if (refusal) this.message = `${refusal} (${status})${typeof detail === "string" ? `: ${detail}` : ""}`;
+  }
+}
+
+/**
+ * Hand a backup part over: its bytes, streamed or whole, to the address the
+ * `backup` hook gave, with the part's format name (at most 64 characters) and
+ * schema version, both the plug-in's own. Resolves once Initiative has stored
+ * it, and throws {@link BackupPartError} otherwise.
+ */
+export async function uploadBackupPart(
+  upload: BackupCall["upload"],
+  body: NonNullable<RequestInit["body"]>,
+  options: { format: string; schemaVersion: number; fetch?: typeof fetch }
+): Promise<void> {
+  const { format, schemaVersion } = options;
+  if (!format || format.length > 64) throw new TypeError("a part's format is a name of 1 to 64 characters");
+  if (!Number.isInteger(schemaVersion)) throw new TypeError("a part's schema version is a whole number");
+  const response = await partCall(upload, options.fetch, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/octet-stream",
+      "Initiative-Part-Format": format,
+      "Initiative-Part-Schema-Version": String(schemaVersion),
+    },
+    body,
+    // A stream is sent as it is read.
+    duplex: "half",
+  });
+  if (response.status !== 204) throw await partRefusal(response);
+}
+
+/** A restored part: Initiative's answer, whose `body` streams the part's bytes. */
+export async function fetchRestorePart(
+  restore: Pick<RestoreCall, "download">,
+  options: { fetch?: typeof fetch } = {}
+): Promise<Response> {
+  const response = await partCall(restore.download, options.fetch, { method: "GET" });
+  if (!response.ok) throw await partRefusal(response);
+  return response;
+}
+
+/** A restore's map from old ids to new. */
+export async function fetchIdMap(
+  restore: Pick<RestoreCall, "download" | "id_map">,
+  options: { fetch?: typeof fetch } = {}
+): Promise<IdMap> {
+  const access = { url: restore.id_map.url, token: restore.download.token };
+  const response = await partCall(access, options.fetch, { method: "GET", headers: { Accept: "application/json" } });
+  if (!response.ok) throw await partRefusal(response);
+  const body = await readJson(response);
+  if (!isRecord(body) || !isRecord(body.initiatives) || !isRecord(body.members) || !isRecord(body.items)) {
+    throw new BackupPartError(response.status, "id_map: Initiative answered something other than an id map");
+  }
+  return body as unknown as IdMap;
+}
+
+/** Report how writing a restored part ended. Until it is reported, the restore shows the part as pending. */
+export async function reportRestore(
+  restore: Pick<RestoreCall, "download" | "report">,
+  report: RestoreReport,
+  options: { fetch?: typeof fetch } = {}
+): Promise<void> {
+  const access = { url: restore.report.url, token: restore.download.token };
+  const detail = report.detail === undefined ? {} : { detail: Array.from(report.detail).slice(0, 500).join("") };
+  const response = await partCall(access, options.fetch, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status: report.status, ...detail }),
+  });
+  if (!response.ok) throw await partRefusal(response);
+}
+
+/** One call to a part's address, on the part's own token. */
+function partCall(access: { url: string; token: string }, fetchImpl: typeof fetch = fetch, init: RequestInit): Promise<Response> {
+  const headers = new Headers(init.headers);
+  headers.set("Authorization", `Bearer ${access.token}`);
+  return fetchImpl(access.url, { ...init, headers });
+}
+
+async function partRefusal(response: Response): Promise<BackupPartError> {
+  return new BackupPartError(response.status, detailOf(await readJson(response)));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
