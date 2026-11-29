@@ -311,14 +311,61 @@ export interface EntitlementCall extends Call {
   reason: string | null;
 }
 
+/** What a backup holds: the whole community (`initiative_id` null), or one of its initiatives. */
+export interface BackupScope {
+  initiative_id: number | null;
+}
+
+/**
+ * What `backup` is sent: a backup is being made, and the plug-in's own data
+ * may be one part of it, handed over with `uploadBackupPart`.
+ */
+export interface BackupCall extends Call {
+  part_id: string;
+  scope: BackupScope;
+  /** When the upload must have finished (ISO 8601): 30 minutes after the call. */
+  deadline: string;
+  /** Where the part goes, and the token whose only right is writing it there until the deadline. */
+  upload: { url: string; token: string };
+}
+
+/**
+ * What `restore` is sent: a part this plug-in handed over, to write into the
+ * community it was restored into, with Initiative's map of old ids to new.
+ */
+export interface RestoreCall extends Call {
+  part_id: string;
+  /** When the plug-in must have reported (ISO 8601): 24 hours after the restore. */
+  deadline: string;
+  /** The format name the plug-in uploaded the part with. */
+  format: string;
+  /** The schema version the plug-in uploaded the part with. */
+  schema_version: number;
+  scope: BackupScope;
+  /** The part's bytes, and the token that alone reads them, the id map and the report, until the deadline. */
+  download: { url: string; token: string };
+  id_map: { url: string };
+  report: { url: string };
+}
+
 /** The names of the hooks about a community's install, rather than a connection. */
-export const COMMUNITY_HOOKS = ["installed", "uninstalled", "erase", "community_status", "plugin_status", "entitlement"] as const;
+export const COMMUNITY_HOOKS = [
+  "installed",
+  "uninstalled",
+  "erase",
+  "community_status",
+  "plugin_status",
+  "entitlement",
+  "backup",
+  "restore",
+] as const;
 export type CommunityHook = (typeof COMMUNITY_HOOKS)[number];
 
 /**
  * The hooks Initiative calls while it runs connections and receives the
  * vendor's webhooks, and as a community installs, leaves, erases, changes
- * standing, changes the plug-in's state or changes what it holds of the plug-in.
+ * standing, changes the plug-in's state, changes what it holds of the plug-in,
+ * or is backed up and restored.
  */
 export interface Hooks {
   after_connect?: (call: AfterConnectCall) => Promise<AfterConnectAnswer>;
@@ -337,6 +384,20 @@ export interface Hooks {
   community_status?: (call: CommunityStatusCall) => Promise<void>;
   plugin_status?: (call: PluginStatusCall) => Promise<void>;
   entitlement?: (call: EntitlementCall) => Promise<void>;
+  /**
+   * A backup is being made. Answer `"upload"` and hand your part over with
+   * `uploadBackupPart` before the deadline, or `"empty"` when you hold
+   * nothing for it. Answer at once: start the upload, and do not await it.
+   * Sent only to plug-ins Initiative's publisher builds.
+   */
+  backup?: (call: BackupCall) => Promise<"upload" | "empty">;
+  /**
+   * A backup holding your part was restored. Accept it at once; afterwards
+   * read it (`fetchRestorePart`) and the id map (`fetchIdMap`), write it into
+   * this community, and `reportRestore` before the deadline. Sent only to
+   * plug-ins Initiative's publisher builds.
+   */
+  restore?: (call: RestoreCall) => Promise<void>;
 }
 
 export interface ScheduleDeclaration {

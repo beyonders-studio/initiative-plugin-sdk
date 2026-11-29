@@ -29,6 +29,8 @@ import {
   manifestOf,
   type CommunityHook,
   type AnyPlugin,
+  type BackupCall,
+  type BackupScope,
   type PluginContext,
   type Call,
   type ConnectionValue,
@@ -38,6 +40,7 @@ import {
   type ParamValue,
   type PageDeclaration,
   type PluginStatus,
+  type RestoreCall,
 } from "./define.js";
 import { Initiative } from "./client.js";
 import { generatePluginKeys, jwkThumbprint, loadPrivateKey, publicJwks, type PluginSigningKey } from "./keys.js";
@@ -334,6 +337,22 @@ export function createPlugin(
       const { version, values, active, reason } = verified;
       return answered(() => hooks.entitlement!({ ...call, version, values, active, reason }), `entitlement v${version}`);
     }
+    if (name === "backup") {
+      const parsed = backupCall(raw);
+      if (!parsed) return refuse(400, "invalid-request", "not a backup call");
+      const answer = await answered(() => hooks.backup!({ ...call, ...parsed }), `backup ${parsed.part_id}`);
+      if (answer instanceof Response) return answer;
+      if (answer === "upload") return empty(202);
+      if (answer === "empty") return empty(204);
+      log.error(`backup ${parsed.part_id} answered ${JSON.stringify(answer)}, not "upload" or "empty"`);
+      return refuse(500, "internal");
+    }
+    if (name === "restore") {
+      const parsed = restoreCall(raw);
+      if (!parsed) return refuse(400, "invalid-request", "not a restore call");
+      const done = await answered(() => hooks.restore!({ ...call, ...parsed }), `restore ${parsed.part_id}`);
+      return done instanceof Response ? done : empty(202);
+    }
     return answered(() => hooks[name]!(call), name);
   }
 
@@ -541,6 +560,58 @@ function webhookCall(raw: Record<string, unknown>) {
     if (typeof value === "string") headers[key.toLowerCase()] = value;
   }
   return { connection: raw.connection as string, headers, body: raw.body };
+}
+
+/** A backup's part, as `backup` is sent it, or null when the body is not one. */
+function backupCall(raw: Record<string, unknown>): Omit<BackupCall, keyof Call> | null {
+  const body = raw.backup;
+  if (!isRecord(body)) return null;
+  const part_id = optionalString(body.part_id);
+  const deadline = optionalString(body.deadline);
+  const scope = backupScope(body.scope);
+  const upload = partAccess(body.upload);
+  if (part_id === null || deadline === null || scope === null || upload === null) return null;
+  return { part_id, scope, deadline, upload };
+}
+
+/** A restored part, as `restore` is sent it, or null when the body is not one. */
+function restoreCall(raw: Record<string, unknown>): Omit<RestoreCall, keyof Call> | null {
+  const body = raw.restore;
+  if (!isRecord(body)) return null;
+  const part_id = optionalString(body.part_id);
+  const deadline = optionalString(body.deadline);
+  const format = optionalString(body.format);
+  const schema_version = body.schema_version;
+  const scope = backupScope(body.scope);
+  const download = partAccess(body.download);
+  const idMap = isRecord(body.id_map) ? optionalString(body.id_map.url) : null;
+  const report = isRecord(body.report) ? optionalString(body.report.url) : null;
+  if (part_id === null || deadline === null || format === null || !Number.isInteger(schema_version)) return null;
+  if (scope === null || download === null || idMap === null || report === null) return null;
+  return {
+    part_id,
+    deadline,
+    format,
+    schema_version: schema_version as number,
+    scope,
+    download,
+    id_map: { url: idMap },
+    report: { url: report },
+  };
+}
+
+function backupScope(value: unknown): BackupScope | null {
+  if (!isRecord(value)) return null;
+  const id = value.initiative_id;
+  return id === null || Number.isInteger(id) ? { initiative_id: id as number | null } : null;
+}
+
+/** A part's address and the token that goes with it. */
+function partAccess(value: unknown): { url: string; token: string } | null {
+  if (!isRecord(value)) return null;
+  const url = optionalString(value.url);
+  const token = optionalString(value.token);
+  return url === null || token === null ? null : { url, token };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

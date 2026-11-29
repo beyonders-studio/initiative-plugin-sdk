@@ -7,16 +7,21 @@ import { createPublicKey, verify } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
+  BackupPartError,
   ConsentRequiredError,
   EntitlementStatementError,
   EntitlementStatements,
   entitlementMetrics,
+  fetchIdMap,
+  fetchRestorePart,
   generatePluginKeys,
   Initiative,
   InitiativeApiError,
   InitiativeAuthError,
   loadPrivateKey,
   MissingScopeError,
+  reportRestore,
+  uploadBackupPart,
 } from "../src/client.js";
 import { BILLING_PUBLIC_PEM, statement, TRACKER_UID } from "./support/statement.js";
 
@@ -524,5 +529,109 @@ describe("the installation itself", () => {
     ]);
     const [form] = tokenForms();
     expect(form.get("installation")).toBeNull();
+  });
+});
+
+describe("backup parts", () => {
+  const PART = `${BASE}/plugin-api/backup-parts/bpart_1`;
+  const restore = {
+    download: { url: PART, token: "download-token" },
+    id_map: { url: `${PART}/id-map` },
+    report: { url: `${PART}/report` },
+  };
+  const map = {
+    initiatives: { "4": 12 },
+    members: { uref_alice: "uref_ada", uref_bob: null },
+    items: { task: { "30": 51 }, file: { "2": 6 } },
+  };
+  let calls: Request[];
+  let answer: (request: Request) => Response;
+
+  beforeEach(() => {
+    calls = [];
+    answer = () => new Response(null, { status: 204 });
+  });
+
+  const partFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const request = new Request(input, init);
+    calls.push(request);
+    return answer(request);
+  }) as typeof fetch;
+
+  const bytes = (text: string) =>
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(text));
+        controller.close();
+      },
+    });
+
+  it("streams a part to its address on its own token, with its format and schema version", async () => {
+    await uploadBackupPart({ url: PART, token: "upload-token" }, bytes("rows"), { format: "hoard-rows", schemaVersion: 3, fetch: partFetch });
+    const [request] = calls;
+    expect([request.method, request.url]).toEqual(["PUT", PART]);
+    expect(Object.fromEntries(request.headers)).toMatchObject({
+      authorization: "Bearer upload-token",
+      "content-type": "application/octet-stream",
+      "initiative-part-format": "hoard-rows",
+      "initiative-part-schema-version": "3",
+    });
+    expect(await request.text()).toBe("rows");
+  });
+
+  const refusals: Array<[number, unknown, string]> = [
+    [409, { detail: "PART_CLOSED" }, "the part was already uploaded (409): PART_CLOSED"],
+    [413, null, "the part is over the backup's upload limit (413)"],
+    [401, { detail: "PART_TOKEN_EXPIRED" }, "Initiative answered 401: PART_TOKEN_EXPIRED"],
+    [200, {}, "Initiative answered 200"],
+  ];
+  for (const [status, body, says] of refusals) {
+    it(`says why an upload answered ${status} was not stored`, async () => {
+      answer = () => (body === null ? new Response(null, { status }) : json(status, body));
+      const upload = uploadBackupPart({ url: PART, token: "t" }, "rows", { format: "hoard-rows", schemaVersion: 1, fetch: partFetch });
+      await expect(upload).rejects.toThrow(BackupPartError);
+      await expect(upload).rejects.toMatchObject({ status, message: says });
+      await expect(upload).rejects.toBeInstanceOf(InitiativeApiError);
+    });
+  }
+
+  it("refuses a format or schema version Initiative would not take, before sending", async () => {
+    for (const [format, schemaVersion] of [["", 1], ["x".repeat(65), 1], ["hoard-rows", 1.5]] as const) {
+      await expect(uploadBackupPart({ url: PART, token: "t" }, "rows", { format, schemaVersion, fetch: partFetch })).rejects.toThrow(TypeError);
+    }
+    expect(calls).toHaveLength(0);
+  });
+
+  it("reads a restored part and its id map, and reports, all on the restore's token", async () => {
+    answer = (request) => {
+      if (request.url === PART) return new Response("rows", { headers: { "Content-Type": "application/octet-stream" } });
+      if (request.url === restore.id_map.url) return json(200, map);
+      return new Response(null, { status: 204 });
+    };
+    expect(await (await fetchRestorePart(restore, { fetch: partFetch })).text()).toBe("rows");
+    expect(await fetchIdMap(restore, { fetch: partFetch })).toEqual(map);
+    await reportRestore(restore, { status: "done" }, { fetch: partFetch });
+    await reportRestore(restore, { status: "failed", detail: "\u{1D538}".repeat(600) }, { fetch: partFetch });
+    expect(calls.map((request) => [request.method, request.url, request.headers.get("authorization")])).toEqual([
+      ["GET", PART, "Bearer download-token"],
+      ["GET", restore.id_map.url, "Bearer download-token"],
+      ["POST", restore.report.url, "Bearer download-token"],
+      ["POST", restore.report.url, "Bearer download-token"],
+    ]);
+    expect(calls[2].headers.get("content-type")).toBe("application/json");
+    expect(await calls[2].json()).toEqual({ status: "done" });
+    // Cut to 500 characters, never through one.
+    expect(await calls[3].json()).toEqual({ status: "failed", detail: "\u{1D538}".repeat(500) });
+  });
+
+  it("says why a download, an id map or a report was refused, and refuses an id map that is not one, user ids among them", async () => {
+    answer = () => json(401, { detail: "PART_TOKEN_EXPIRED" });
+    await expect(fetchRestorePart(restore, { fetch: partFetch })).rejects.toMatchObject({ name: "BackupPartError", status: 401 });
+    await expect(fetchIdMap(restore, { fetch: partFetch })).rejects.toMatchObject({ status: 401 });
+    await expect(reportRestore(restore, { status: "done" }, { fetch: partFetch })).rejects.toMatchObject({ status: 401 });
+    for (const notOne of [{ initiatives: {} }, { ...map, members: { uref_alice: 9 } }]) {
+      answer = () => json(200, notOne);
+      await expect(fetchIdMap(restore, { fetch: partFetch })).rejects.toThrow(BackupPartError);
+    }
   });
 });
