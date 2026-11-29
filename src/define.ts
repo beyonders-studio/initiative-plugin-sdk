@@ -43,6 +43,7 @@ import type {
   Expression,
   Field,
   ItemKind,
+  LocalizedText,
   Manifest,
   Part,
   Permission,
@@ -226,10 +227,14 @@ export interface AfterConnectCall extends Call {
   params: Record<string, string>;
 }
 
-/** The connection's managed values and the account's label, or a refusal. */
+/**
+ * The connection's managed values and the account's label, or a refusal. A
+ * refusal's `message` says what to fix, in the admin's words; Initiative shows
+ * it where they saved.
+ */
 export type AfterConnectAnswer =
   | { values?: Record<string, unknown>; account_label?: string }
-  | { refuse: true };
+  | { refuse: true; message?: LocalizedText };
 
 /**
  * What `revoke` is sent when a connection ends: one whose flow says

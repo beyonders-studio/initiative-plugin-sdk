@@ -246,7 +246,7 @@ describe("hooks", () => {
     });
     expect(seen[0].call).toMatchObject({ connection: "account", actor: "member", access_token: "vendor-token", params: { state: "x" }, installation: "gapp_1" });
     const refused = await post("/v1/hooks/after_connect", { ...connected, access_token: "stranger" }, hookToken("after_connect"));
-    expect(refused.body).toEqual({ refuse: true });
+    expect(refused.body).toEqual({ refuse: true, message: { en: "This account belongs to another workspace." } });
   });
 
   it("hands after_connect what was typed into a connection without a flow", async () => {

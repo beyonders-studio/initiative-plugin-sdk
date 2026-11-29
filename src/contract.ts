@@ -273,7 +273,7 @@ export const CHARSETS = {
 export const FIELDS = {
   requires: ["all_of", "any_of"],
   accessHint: ["api", "scopes"],
-  connectionField: ["key", "type", "required", "label", "options", "managed"],
+  connectionField: ["key", "type", "required", "label", "description", "options", "managed"],
   vendor: ["label", "fields", "setup", "check"],
   vendorField: ["key", "type", "required", "label"],
   vendorCheck: ["request", "sign", "auth", "expect"],
@@ -284,7 +284,7 @@ export const FIELDS = {
   githubAppManifest: ["name", "url", "public", "default_permissions", "default_events"],
   endpointParam: ["key", "type", "required", "label", "options", "options_from", "list"],
   endpointReturn: ["key", "type", "label", "list", "of"],
-  connection: ["id", "scope", "label", "fields", "flow", "after_connect", "token", "access_hint", "health"],
+  connection: ["id", "scope", "label", "help", "fields", "flow", "after_connect", "token", "access_hint", "health"],
   connectionFlow: ["type", "authorize_url", "token_url", "client_id", "client_secret", "scopes", "pkce", "authorize_params", "install_url", "after_connect", "revoke", "revoke_url"],
   connectionToken: ["type", "exchange_url", "exchange_body", "iss", "key", "alg", "lifetime"],
   webhooks: ["verify", "dedup", "route", "events", "status"],
@@ -379,6 +379,12 @@ export type Path = string;
 export type LocalizedText = Record<string, string>;
 
 /**
+ * Markdown, keyed by language tag: at most 2000 characters in each language.
+ * Initiative shows it in the reader's language, or failing that in any.
+ */
+export type Help = Record<string, string>;
+
+/**
  * Connection ids that must hold a value before this is offered. Exactly one of
  * 'all_of' or 'any_of'; each id must name a connection this manifest declares.
  * Absent means always available.
@@ -403,6 +409,10 @@ export interface ConnectionField {
   type: FieldType;
   required?: boolean;
   label: LocalizedText;
+  /**
+   * A line under the label.
+   */
+  description?: LocalizedText;
   /**
    * Required when type is 'select'.
    */
@@ -720,6 +730,12 @@ export interface Connection {
    */
   scope: ConnectionScope;
   label: LocalizedText;
+  /**
+   * How to get what the connection asks for, such as where to create the
+   * credential, what to grant it and where each value is found. Initiative
+   * shows it on the connection, above its form, to whoever sets it up.
+   */
+  help?: Help;
   /**
    * Without a 'flow', what an admin types, and the managed values its
    * 'after_connect' returns. With one, only the values the plug-in's
@@ -3001,10 +3017,8 @@ export interface Manifest {
    */
   permissions?: Permission[];
   /**
-   * Help with the plug-in, keyed by language tag: markdown of at most 2000
-   * characters in each language. Initiative shows it behind a '?' on the
-   * headers of the plug-in's parts and on its settings, in the reader's
-   * language, or failing that in any.
+   * Help with the plug-in. Initiative shows it behind a '?' on the headers of
+   * the plug-in's parts and on its settings.
    */
-  help?: Record<string, string>;
+  help?: Help;
 }

@@ -118,6 +118,19 @@ describe("the schema actually runs", () => {
     expect(problems.length).toBeGreaterThan(0);
   });
 
+  it("takes a connection's help and a line under each of its fields", () => {
+    const connection = {
+      id: "api",
+      scope: "static",
+      label: { en: "API" },
+      help: { en: "Create a key under **Settings › API keys**." },
+      fields: [{ key: "t", type: "secret", label: { en: "Key" }, description: { en: "Starts with sk_." } }],
+    };
+    expect(validateManifest({ ...base(), connections: [connection] })).toEqual([]);
+    const tooLong = { ...connection, help: { en: "x".repeat(2001) } };
+    expect(validateManifest({ ...base(), connections: [tooLong] }).length).toBeGreaterThan(0);
+  });
+
   it("catches requires naming both operators or neither", () => {
     // The schema owns this one now — `oneOf` over the two operators — so it is
     // reported before the hand-written reference checks run at all.
