@@ -539,7 +539,11 @@ describe("backup parts", () => {
     id_map: { url: `${PART}/id-map` },
     report: { url: `${PART}/report` },
   };
-  const map = { initiatives: { "4": 12 }, members: { "7": 9, "8": null }, items: { task: { "30": 51 }, file: { "2": 6 } } };
+  const map = {
+    initiatives: { "4": 12 },
+    members: { uref_alice: "uref_ada", uref_bob: null },
+    items: { task: { "30": 51 }, file: { "2": 6 } },
+  };
   let calls: Request[];
   let answer: (request: Request) => Response;
 
@@ -620,12 +624,14 @@ describe("backup parts", () => {
     expect(await calls[3].json()).toEqual({ status: "failed", detail: "\u{1D538}".repeat(500) });
   });
 
-  it("says why a download, an id map or a report was refused, and refuses an id map that is not one", async () => {
+  it("says why a download, an id map or a report was refused, and refuses an id map that is not one, user ids among them", async () => {
     answer = () => json(401, { detail: "PART_TOKEN_EXPIRED" });
     await expect(fetchRestorePart(restore, { fetch: partFetch })).rejects.toMatchObject({ name: "BackupPartError", status: 401 });
     await expect(fetchIdMap(restore, { fetch: partFetch })).rejects.toMatchObject({ status: 401 });
     await expect(reportRestore(restore, { status: "done" }, { fetch: partFetch })).rejects.toMatchObject({ status: 401 });
-    answer = () => json(200, { initiatives: {} });
-    await expect(fetchIdMap(restore, { fetch: partFetch })).rejects.toThrow(BackupPartError);
+    for (const notOne of [{ initiatives: {} }, { ...map, members: { uref_alice: 9 } }]) {
+      answer = () => json(200, notOne);
+      await expect(fetchIdMap(restore, { fetch: partFetch })).rejects.toThrow(BackupPartError);
+    }
   });
 });

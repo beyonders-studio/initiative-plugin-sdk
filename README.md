@@ -348,18 +348,20 @@ async function restorePart(call: RestoreCall) {
 2. `fetchRestorePart(call)` answers Initiative's response, whose `body`
    streams the part's bytes. `format` and `schema_version` are what you
    uploaded it with.
-3. `fetchIdMap(call)` answers the map from old ids to the ones the restore
-   made. A restore always makes new initiatives and items, so every id of
-   Initiative's that your part names goes through it:
+3. `fetchIdMap(call)` answers the map from what your part names to what the
+   restore made. A restore always makes new initiatives and items, so every
+   id of Initiative's that your part names goes through it:
 
    ```json
-   {"initiatives": {"4": 12}, "members": {"7": 9, "8": null}, "items": {"task": {"30": 51}, "file": {"2": 6}}}
+   {"initiatives": {"4": 12}, "members": {"uref_alice": "uref_ada", "uref_bob": null}, "items": {"task": {"30": 51}, "file": {"2": 6}}}
    ```
 
    Keys are old ids, as strings. `items` holds every kind of item the restore
-   made, by kind (`task`, `file`, `contact`, `calendar_event`, …), and a
-   member with no new id maps to null. A restore into another community
-   reaches the plug-in under that community's `installation`.
+   made, by kind (`task`, `file`, `contact`, `calendar_event`, …). Your
+   plug-in knows members only by reference, so `members` maps your old
+   member references to new ones, never Initiative's user ids; a member the
+   restore did not bring across maps to null. A restore into another
+   community reaches the plug-in under that community's `installation`.
 4. `reportRestore(call, { status, detail })` says how it ended, `done` or
    `failed`; `detail` is cut to 500 characters. The restore shows the part as
    pending until then, and as failed if no report has come by `deadline`,

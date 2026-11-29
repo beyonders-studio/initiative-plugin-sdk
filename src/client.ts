@@ -872,13 +872,17 @@ export class Client {
 }
 
 /**
- * A restore's map from Initiative's old ids to the ones the restore made, each
- * keyed by the old id as a string.
+ * A restore's map from what the part names to what the restore made: old ids
+ * to new, each keyed by the old id as a string, and old member references to
+ * new.
  */
 export interface IdMap {
   initiatives: Record<string, number>;
-  /** Old user id → new, or null when there is none. */
-  members: Record<string, number | null>;
+  /**
+   * The plug-in's own member references (`uref_…`), never Initiative's user
+   * ids: old → new, or null for a member the restore did not bring across.
+   */
+  members: Record<string, string | null>;
   /** By item kind (`task`, `file`, `contact`, `calendar_event`, …), for every kind the restore made. */
   items: Record<string, Record<string, number>>;
 }
@@ -955,7 +959,9 @@ export async function fetchIdMap(
   const response = await partCall(access, options.fetch, { method: "GET", headers: { Accept: "application/json" } });
   if (!response.ok) throw await partRefusal(response);
   const body = await readJson(response);
-  if (!isRecord(body) || !isRecord(body.initiatives) || !isRecord(body.members) || !isRecord(body.items)) {
+  const members = isRecord(body) && isRecord(body.members) ? Object.values(body.members) : null;
+  const references = members?.every((ref) => ref === null || typeof ref === "string") ?? false;
+  if (!isRecord(body) || !isRecord(body.initiatives) || !references || !isRecord(body.items)) {
     throw new BackupPartError(response.status, "id_map: Initiative answered something other than an id map");
   }
   return body as unknown as IdMap;
