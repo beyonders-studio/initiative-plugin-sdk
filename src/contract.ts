@@ -3006,9 +3006,9 @@ export interface Manifest {
   permissions?: Permission[];
   /**
    * Help with the plug-in, keyed by language tag: markdown of at most 2000
-   * characters in each language. Initiative shows it above the plug-in's
-   * connections, where an admin sets it up after adding it and from its
-   * settings later, in the reader's language, or failing that in any.
+   * characters in each language. Initiative shows it behind a '?' where the
+   * plug-in's connections are set up, on the last step of adding it and in its
+   * settings, in the reader's language, or failing that in any.
    */
   help?: Record<string, string>;
 }
