@@ -125,6 +125,15 @@ export function trackerPlugin() {
       entitlement: async (call) => {
         record("entitlement", call);
       },
+      backup: async (call) => {
+        record("backup", call);
+        if (call.installation === "gapp_stuck") throw new Error("the database is down");
+        // One initiative of this community holds nothing of the plug-in's.
+        return call.scope.initiative_id === 9 ? "empty" : "upload";
+      },
+      restore: async (call) => {
+        record("restore", call);
+      },
     },
     widgets: {
       "open-count": {

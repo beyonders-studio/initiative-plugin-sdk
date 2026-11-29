@@ -303,6 +303,24 @@ describe("hooks", () => {
   });
 });
 
+const PARTS = "https://initiative.example.com/api/v1/plugin-api/backup-parts";
+const asked = {
+  part_id: "bpart_1",
+  scope: { initiative_id: null },
+  deadline: "2026-11-29T21:30:00Z",
+  upload: { url: `${PARTS}/bpart_1`, token: "upload-token" },
+};
+const restored = {
+  part_id: "bpart_2",
+  deadline: "2026-11-30T21:00:00Z",
+  format: "hoard-rows",
+  schema_version: 3,
+  scope: { initiative_id: 12 },
+  download: { url: `${PARTS}/bpart_2`, token: "download-token" },
+  id_map: { url: `${PARTS}/bpart_2/id-map` },
+  report: { url: `${PARTS}/bpart_2/report` },
+};
+
 describe("community hooks", () => {
   it("tells the plug-in the community installed, left, and came back under the same reference", async () => {
     for (const hook of ["installed", "uninstalled", "installed"]) {
@@ -423,7 +441,7 @@ describe("community hooks", () => {
 
   it("answers 404 for a community hook the plug-in does not define, so Initiative stops sending it", async () => {
     const tracker = trackerPlugin();
-    const { entitlement: _dropped, plugin_status: _ignored, ...hooks } = tracker.plugin.hooks!;
+    const { entitlement: _dropped, plugin_status: _ignored, backup: _kept, restore: _elsewhere, ...hooks } = tracker.plugin.hooks!;
     const plugin = { ...tracker.plugin, hooks };
     handler = createPlugin(plugin, {
       baseUrl: BASE,
@@ -435,8 +453,75 @@ describe("community hooks", () => {
     const answer = await post("/v1/hooks/entitlement", { statement: statement() }, hookToken("entitlement"));
     expect(answer.status).toBe(404);
     expect((await post("/v1/hooks/plugin_status", { status: "on_hold" }, hookToken("plugin_status"))).status).toBe(404);
+    expect((await post("/v1/hooks/backup", { backup: asked }, hookToken("backup"))).status).toBe(404);
+    expect((await post("/v1/hooks/restore", { restore: restored }, hookToken("restore"))).status).toBe(404);
     expect(tracker.seen).toHaveLength(0);
   });
+});
+
+describe("backup hooks", () => {
+  it("answers 202 when the plug-in will upload its part, having handed it where the part goes", async () => {
+    expect((await post("/v1/hooks/backup", { backup: asked }, hookToken("backup"))).status).toBe(202);
+    expect(seen).toEqual([{ name: "backup", call: expect.objectContaining({ installation: "gapp_1", community_status: "active", ...asked }) }]);
+  });
+
+  it("answers 204 when the plug-in holds nothing for the backup", async () => {
+    const initiative = { ...asked, scope: { initiative_id: 9 } };
+    expect((await post("/v1/hooks/backup", { backup: initiative }, hookToken("backup"))).status).toBe(204);
+    expect(seen[0].call).toMatchObject({ scope: { initiative_id: 9 } });
+  });
+
+  it("answers 500 for a backup that fails or answers neither upload nor empty, and logs it", async () => {
+    const stuck = await post("/v1/hooks/backup", { backup: asked }, hookToken("backup", { community_ref: "gapp_stuck" }));
+    expect(stuck).toEqual({ status: 500, body: { error: "internal" } });
+    const tracker = trackerPlugin();
+    const plugin = { ...tracker.plugin, hooks: { ...tracker.plugin.hooks, backup: async () => "later" as never } };
+    handler = createPlugin(plugin, {
+      baseUrl: BASE,
+      key: { privateKey: pluginKeys.privateKeyPem, kid: "plugin-1" },
+      manifest: manifestOf(plugin, MODULES),
+      fetch: outbound,
+      env: {},
+      log: { info: () => {}, warn: () => {}, error: (message) => logs.push(message) },
+    });
+    expect((await post("/v1/hooks/backup", { backup: asked }, hookToken("backup"))).status).toBe(500);
+    expect(logs).toEqual(["backup bpart_1 failed", 'backup bpart_1 answered "later", not "upload" or "empty"']);
+  });
+
+  it("accepts a restore with 202, handing on the part, its id map and where to report", async () => {
+    expect((await post("/v1/hooks/restore", { restore: restored }, hookToken("restore"))).status).toBe(202);
+    expect(seen).toEqual([{ name: "restore", call: expect.objectContaining({ installation: "gapp_1", ...restored }) }]);
+  });
+
+  it("refuses a token minted for another hook, an endpoint token, and none", async () => {
+    for (const token of [hookToken("restore"), hookToken("installed"), contextToken("projects"), ""]) {
+      expect((await post("/v1/hooks/backup", { backup: asked }, token)).status).toBe(401);
+    }
+    expect((await post("/v1/hooks/restore", { restore: restored }, hookToken("backup"))).status).toBe(401);
+    expect(seen).toHaveLength(0);
+  });
+
+  const malformed: Array<[string, string, unknown]> = [
+    ["backup", "no backup", {}],
+    ["backup", "a part with no id", { backup: { ...asked, part_id: "" } }],
+    ["backup", "a scope naming no initiative", { backup: { ...asked, scope: {} } }],
+    ["backup", "a scope naming a fraction", { backup: { ...asked, scope: { initiative_id: 1.5 } } }],
+    ["backup", "no deadline", { backup: { ...asked, deadline: undefined } }],
+    ["backup", "an upload with no token", { backup: { ...asked, upload: { url: asked.upload.url } } }],
+    ["restore", "a backup's body", { backup: asked }],
+    ["restore", "no format", { restore: { ...restored, format: undefined } }],
+    ["restore", "a schema version that is a string", { restore: { ...restored, schema_version: "3" } }],
+    ["restore", "a download with no token", { restore: { ...restored, download: { url: restored.download.url } } }],
+    ["restore", "no id map", { restore: { ...restored, id_map: undefined } }],
+    ["restore", "a report with no address", { restore: { ...restored, report: {} } }],
+  ];
+  for (const [hook, what, body] of malformed) {
+    it(`refuses a ${hook} call with ${what}`, async () => {
+      const answer = await post(`/v1/hooks/${hook}`, body, hookToken(hook));
+      expect(answer).toEqual({ status: 400, body: { error: "invalid-request", detail: `not a ${hook} call` } });
+      expect(seen).toHaveLength(0);
+    });
+  }
 });
 
 describe("pages", () => {
