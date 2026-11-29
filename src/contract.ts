@@ -273,7 +273,7 @@ export const CHARSETS = {
 export const FIELDS = {
   requires: ["all_of", "any_of"],
   accessHint: ["api", "scopes"],
-  connectionField: ["key", "type", "required", "label", "options", "managed"],
+  connectionField: ["key", "type", "required", "label", "description", "options", "managed"],
   vendor: ["label", "fields", "setup", "check"],
   vendorField: ["key", "type", "required", "label"],
   vendorCheck: ["request", "sign", "auth", "expect"],
@@ -403,6 +403,10 @@ export interface ConnectionField {
   type: FieldType;
   required?: boolean;
   label: LocalizedText;
+  /**
+   * A line under the label.
+   */
+  description?: LocalizedText;
   /**
    * Required when type is 'select'.
    */
@@ -3002,9 +3006,9 @@ export interface Manifest {
   permissions?: Permission[];
   /**
    * Help with the plug-in, keyed by language tag: markdown of at most 2000
-   * characters in each language. Initiative shows it behind a '?' on the
-   * headers of the plug-in's parts and on its settings, in the reader's
-   * language, or failing that in any.
+   * characters in each language. Initiative shows it behind a '?' where the
+   * plug-in's connections are set up, on the last step of adding it and in its
+   * settings, in the reader's language, or failing that in any.
    */
   help?: Record<string, string>;
 }

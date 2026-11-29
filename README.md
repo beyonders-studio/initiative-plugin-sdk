@@ -120,7 +120,7 @@ SDK refuses anything else before the handler runs.
 hooks: {
   after_connect: async ({ connection, actor, access_token, params, client }) => {
     const login = await vendorLogin(access_token);
-    return { values: { login }, account_label: `@${login}` }; // or { refuse: true }
+    return { values: { login }, account_label: `@${login}` }; // or { refuse: true, message: { en: "…" } }
   },
   revoke: async ({ connection, access_token, refresh_token, values }) => { /* end the grant */ },
   webhook: async ({ connection, headers, body, client }) => {
@@ -135,9 +135,11 @@ hooks: {
   sets `after_connect: true` beside its `fields`, before anything is stored:
   `access_token` is null and `values` holds what they typed, secrets included.
   Check them at the vendor and answer the connection's managed values and an
-  account label, or `{ refuse: true }` to store nothing. This is where a
-  plug-in makes the vendor's webhooks for the connection, with a secret of 32
-  random bytes kept in a managed `secret` field.
+  account label, or `{ refuse: true }` to store nothing. A refusal's
+  `message`, by language, says what to fix, such as the permissions the
+  vendor did not grant; Initiative shows it to the admin where they saved.
+  This is where a plug-in makes the vendor's webhooks for the connection, with
+  a secret of 32 random bytes kept in a managed `secret` field.
 - `revoke` runs when a connection whose flow says `revoke: "hook"` ends. A
   flow can instead have Initiative end the grant itself: `rfc7009` posts to
   `revoke_url`, and `github_grant` sends GitHub's "Delete an app authorization"

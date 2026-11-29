@@ -96,7 +96,9 @@ export function trackerPlugin() {
       after_connect: async (call) => {
         record("after_connect", call);
         if (call.access_token === "fail") throw new Error("the vendor would not say");
-        return call.access_token === "stranger" ? { refuse: true } : { account_label: "@alice" };
+        return call.access_token === "stranger"
+          ? { refuse: true, message: { en: "This account belongs to another workspace." } }
+          : { account_label: "@alice" };
       },
       revoke: async (call) => {
         record("revoke", call);
