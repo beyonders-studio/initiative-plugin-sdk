@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   BackupPartError,
   ConsentRequiredError,
+  type CreditSpend,
   EntitlementStatementError,
   EntitlementStatements,
   entitlementMetrics,
@@ -458,22 +459,64 @@ describe("the installation itself", () => {
     await expect(initiative({}).asInstallation("gapp_1").entitlement()).rejects.toBeInstanceOf(TypeError);
   });
 
-  it("reports a meter's total for a period, and refuses a malformed report before sending it", async () => {
-    answers.set("PUT /api/v1/plugin-platform/installation/usage/runs/2026-10", () => json(200, { quantity: 1200 }));
+  it("reads the community's credits and spends them, and refuses a malformed spend before sending it", async () => {
+    answers.set("GET /api/v1/plugin-platform/installation/credits", () =>
+      json(200, {
+        status: "active",
+        statement_active: true,
+        allowance: 30000,
+        used: 1200,
+        extras_left: 500,
+        remaining: 29300,
+        rates: { runs: 0.5 },
+      })
+    );
+    answers.set("POST /api/v1/plugin-platform/installation/credits/spends", () =>
+      json(200, { credits: 2, from_allowance: 2, from_extras: 0, uncovered: 0, remaining: 29298 })
+    );
     const client = initiative().asInstallation("gapp_1");
-    await client.reportUsage({ meter: "runs", period: "2026-10", quantity: 1200, asOf: new Date("2026-10-16T12:00:00Z") });
-    expect(JSON.parse(sent.at(-1)!.body)).toEqual({ quantity: 1200, as_of: "2026-10-16T12:00:00.000Z" });
+    expect(await client.credits()).toEqual({
+      status: "active",
+      statementActive: true,
+      allowance: 30000,
+      used: 1200,
+      extrasLeft: 500,
+      remaining: 29300,
+      rates: { runs: 0.5 },
+    });
+    expect(await client.spendCredits({ key: "run-41", units: { runs: 3 } })).toEqual({
+      credits: 2,
+      fromAllowance: 2,
+      fromExtras: 0,
+      uncovered: 0,
+      remaining: 29298,
+    });
+    expect(JSON.parse(sent.at(-1)!.body)).toEqual({ key: "run-41", units: { runs: 3 } });
     const before = sent.length;
-    for (const report of [
-      { meter: "runs", period: "2026-13", quantity: 1 },
-      { meter: "runs", period: "Oct", quantity: 1 },
-      { meter: "runs", period: "2026-10", quantity: -1 },
-      { meter: "runs", period: "2026-10", quantity: 1.5 },
-      { meter: "", period: "2026-10", quantity: 1 },
-    ]) {
-      await expect(client.reportUsage(report)).rejects.toThrow(TypeError);
+    const malformed: CreditSpend[] = [
+      { key: "", units: { runs: 1 } },
+      { key: "run-42", units: {} },
+      { key: "run-42", units: { runs: -1 } },
+      { key: "run-42", units: { runs: 1.5 } },
+    ];
+    for (const spend of malformed) {
+      await expect(client.spendCredits(spend)).rejects.toThrow(TypeError);
     }
     expect(sent.length).toBe(before);
+  });
+
+  it("reads an unlimited allowance as null, and passes on a refused spend with its detail", async () => {
+    answers.set("GET /api/v1/plugin-platform/installation/credits", () =>
+      json(200, { status: "active", statement_active: true, allowance: null, used: 0, extras_left: 0, remaining: null, rates: {} })
+    );
+    answers.set("POST /api/v1/plugin-platform/installation/credits/spends", () => json(403, { detail: "METER_NOT_ALLOWED" }));
+    const client = initiative().asInstallation("gapp_1");
+    expect(await client.credits()).toMatchObject({ allowance: null, remaining: null });
+    await expect(client.spendCredits({ key: "run-43", units: { pages: 1 } })).rejects.toMatchObject({
+      name: "InitiativeApiError",
+      status: 403,
+      detail: "METER_NOT_ALLOWED",
+    });
   });
 
   it("reads, writes and finds the plug-in's metadata on items and on its install, on the installation's token", async () => {

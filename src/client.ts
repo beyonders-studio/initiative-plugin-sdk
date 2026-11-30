@@ -38,6 +38,7 @@ import type { Actor, BackupCall, ItemRef, RestoreCall } from "./define.js";
 import { signJwt, type PluginSigningKey } from "./keys.js";
 import { SignIn } from "./sign-in.js";
 import type { EntitlementStatements } from "./statements.js";
+import type { CommunityStatus } from "./tokens.js";
 
 export {
   generatePluginKeys,
@@ -223,22 +224,50 @@ export interface Entitlement {
   reason: string | null;
 }
 
-export interface UsageReport {
-  /** A meter the deployment allows this plug-in to report. */
-  meter: string;
-  /** The calendar month the usage falls in, `YYYY-MM` in UTC. */
-  period: string;
-  /**
-   * The total for the whole period so far, never an increment. Initiative
-   * keeps the highest total it is sent and refuses a lower one, so a report
-   * repeated or delayed changes nothing.
-   */
-  quantity: number;
-  /** When the total was counted. Defaults to now. */
-  asOf?: Date;
+/**
+ * Where the community stands with its credits, as this install sees it, and
+ * this listing's rates.
+ */
+export interface Credits {
+  /** The community's status: work that spends credits starts only while it is `active`. */
+  status: CommunityStatus;
+  /** Whether the statement billing holds for this install is active. True when there is none. */
+  statementActive: boolean;
+  /** The community's credits each month, or null for unlimited. */
+  allowance: number | null;
+  /** What this month has drawn from the allowance. */
+  used: number;
+  /** The extra credits left beyond the allowance. */
+  extrasLeft: number;
+  /** What is left to spend, or null while the allowance is unlimited. */
+  remaining: number | null;
+  /** Credits per unit of each meter, by meter, so work can be counted before it is done. */
+  rates: Record<string, number>;
 }
 
-const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
+/** Work already done, to spend the community's credits on. */
+export interface CreditSpend {
+  /**
+   * The spend's own key, at most 128 characters. The same key again is the
+   * same spend: Initiative answers the first and spends nothing more, so a
+   * spend repeated or retried changes nothing.
+   */
+  key: string;
+  /** Whole units of work by meter, each a meter the listing's terms name. */
+  units: Record<string, number>;
+}
+
+/** What a spend came to, what covered it, and what is left after it. */
+export interface SpentCredits {
+  /** The units at the listing's rates, rounded up to a whole credit. */
+  credits: number;
+  fromAllowance: number;
+  fromExtras: number;
+  /** What neither the allowance nor the extras covered. */
+  uncovered: number;
+  /** What is left to spend, or null while the allowance is unlimited. */
+  remaining: number | null;
+}
 
 export interface ConsentRequest {
   member: string;
@@ -762,21 +791,50 @@ export class Client {
   }
 
   /**
-   * Report a meter's total for one period. Only a meter the deployment allows
-   * this plug-in to report is accepted; any other is refused with 403, which is
-   * every meter on a deployment that bills nothing.
+   * Where the community stands with its credits, and this listing's rates.
+   * Without billing the allowance is unlimited. Refused with 403
+   * `CREDITS_NOT_ALLOWED` for a listing that may not spend them, which is
+   * every listing on a deployment whose listings carry no terms.
    */
-  async reportUsage(report: UsageReport): Promise<void> {
-    if (!report.meter) throw new TypeError("meter is required");
-    if (!PERIOD.test(report.period)) throw new TypeError(`period is YYYY-MM, not ${report.period}`);
-    if (!Number.isSafeInteger(report.quantity) || report.quantity < 0) {
-      throw new TypeError("quantity is a whole number, zero or more");
+  async credits(): Promise<Credits> {
+    const body = (await this.installationCall("GET", "/credits")) as Record<string, unknown>;
+    return {
+      status: String(body.status ?? "") as CommunityStatus,
+      statementActive: body.statement_active === true,
+      allowance: nullableNumber(body.allowance),
+      used: Number(body.used ?? 0),
+      extrasLeft: Number(body.extras_left ?? 0),
+      remaining: nullableNumber(body.remaining),
+      rates: isRecord(body.rates) ? (body.rates as Record<string, number>) : {},
+    };
+  }
+
+  /**
+   * Spend the community's credits on work already done. The allowance is
+   * drawn first, then the extras. Without billing nothing is recorded. Refused
+   * with 403 `CREDITS_NOT_ALLOWED` for a listing that may not spend them, and
+   * `METER_NOT_ALLOWED` for a meter the listing's terms don't name.
+   */
+  async spendCredits(spend: CreditSpend): Promise<SpentCredits> {
+    if (!spend.key) throw new TypeError("key is required");
+    const units = Object.entries(spend.units);
+    if (!units.length) throw new TypeError("units names at least one meter");
+    for (const [meter, count] of units) {
+      if (!Number.isSafeInteger(count) || count < 0) {
+        throw new TypeError(`units of ${meter} is a whole number, zero or more, not ${count}`);
+      }
     }
-    await this.installationCall(
-      "PUT",
-      `/usage/${encodeURIComponent(report.meter)}/${encodeURIComponent(report.period)}`,
-      { quantity: report.quantity, as_of: (report.asOf ?? new Date()).toISOString() }
-    );
+    const body = (await this.installationCall("POST", "/credits/spends", {
+      key: spend.key,
+      units: spend.units,
+    })) as Record<string, unknown>;
+    return {
+      credits: Number(body.credits ?? 0),
+      fromAllowance: Number(body.from_allowance ?? 0),
+      fromExtras: Number(body.from_extras ?? 0),
+      uncovered: Number(body.uncovered ?? 0),
+      remaining: nullableNumber(body.remaining),
+    };
   }
 
   /** Ask a member to let the plug-in act for them, on Initiative's own consent screen. */
@@ -1021,6 +1079,10 @@ function queryOf(query: Record<string, unknown> = {}, json: readonly string[] = 
 
 function nullableString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
+}
+
+function nullableNumber(value: unknown): number | null {
+  return typeof value === "number" ? value : null;
 }
 
 /** The `rel="next"` target of a `Link` header (RFC 8288), or null. */
