@@ -13,6 +13,7 @@ export {
   type Actor,
   type AfterConnectAnswer,
   type AfterConnectCall,
+  type AfterConnectChoice,
   type BackupCall,
   type BackupScope,
   type PluginContext,

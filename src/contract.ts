@@ -801,18 +801,21 @@ export interface ConnectionFlow {
   authorize_params?: Record<string, string>;
   /**
    * Static connections only. The vendor's install page, for a connection an
-   * organization installs: the person installs first, the vendor returns to the
-   * setup address with the installation's id, and one authorization trip
-   * follows so the plug-in can check who installed it. Requires
-   * 'after_connect'. May name a vendor value as '{vendor.<key>}' and one of
-   * this connection's own fields as '{<key>}'.
+   * organization installs. The person signs in first, and after_connect runs
+   * with no installation_id: it answers the installations the person controls
+   * as choices, and the install page opens when there are none. The vendor then
+   * returns to the setup address with the installation's id, and one more
+   * authorization trip follows so the plug-in can check who installed it.
+   * Requires 'after_connect'. May name a vendor value as '{vendor.<key>}' and
+   * one of this connection's own fields as '{<key>}'.
    */
   install_url?: string;
   /**
    * What runs once the code is exchanged, with the fresh access token, to learn
-   * the connection's managed values and an account label, or to refuse it. A
-   * container plug-in sets true, and Initiative calls its after_connect hook; a
-   * declarative plug-in gives the call and its mapping.
+   * the connection's managed values and an account label, the accounts the
+   * person picks from, or to refuse it. A container plug-in sets true, and
+   * Initiative calls its after_connect hook; a declarative plug-in gives the
+   * call and its mapping.
    */
   after_connect?: boolean | AfterConnect;
   /**
@@ -2700,7 +2703,9 @@ export interface AfterConnect {
   steps?: RequestStep[];
   /**
    * The connection's managed values and its account label, from 'response' (the
-   * last call's answer) and 'steps': {"values": {…}, "account_label": "…"}.
+   * last call's answer) and 'steps': {"values": {…}, "account_label": "…"}; or
+   * the accounts the person picks from, each such an answer: {"choices":
+   * [{"values": {…}, "account_label": "…"}, …]}.
    */
   map: Expression;
   /**
