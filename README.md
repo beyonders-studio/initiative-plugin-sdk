@@ -1077,11 +1077,22 @@ listingUid: plugin.uid })`, which reads billing's key from
   `client.emitEvent({ eventType, payload, initiativeId })`.
 - What the community holds of the plug-in: `client.entitlement()` reads the
   statement the `entitlement` hook delivers, verified the same way, or null
-  when there is none, and
-  `client.reportUsage({ meter, period, quantity })` reports a meter's total
-  for one `YYYY-MM` period. The total is the whole period's, never an
-  increment, so repeating a report is harmless. Only meters the deployment
-  allows the plug-in are accepted.
+  when there is none.
+- The community's credits, for a plug-in whose listing may spend them:
+  `client.credits()` reads where the community stands: its `status` (work
+  that spends starts only while it is `active`), whether the statement held
+  for this install is active (`statementActive`), the monthly `allowance`,
+  what this month has `used` of it, the `extrasLeft`, what is `remaining`, and
+  the credits per unit of each meter (`rates`), so work can be counted before
+  it is done. An unlimited allowance reads as a null `allowance` and
+  `remaining`. `client.spendCredits({ key, units })` spends them on work
+  already done, as whole units by meter, and answers the spend in `credits`
+  (rounded up to a whole credit), what covered it (`fromAllowance`,
+  `fromExtras`, and `uncovered` for what neither did) and what is `remaining`
+  after it. The same `key` again answers the first spend and spends nothing
+  more, so retrying a spend is harmless. Both refuse a plug-in whose listing
+  may not spend credits with `CREDITS_NOT_ALLOWED`, and a spend refuses a
+  meter its listing's terms don't name with `METER_NOT_ALLOWED`.
 
 The plug-in authenticates with its key (`private_key_jwt`, RFC 7523). Tokens are
 opaque; the client caches each until shortly before it expires, shares one
