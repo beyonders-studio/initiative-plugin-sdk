@@ -227,13 +227,23 @@ export interface AfterConnectCall extends Call {
   params: Record<string, string>;
 }
 
+/** One account a flow's connection can hold: its managed values and its label. */
+export interface AfterConnectChoice {
+  values?: Record<string, unknown>;
+  account_label: string;
+}
+
 /**
- * The connection's managed values and the account's label, or a refusal. A
- * refusal's `message` says what to fix, in the admin's words; Initiative shows
- * it where they saved.
+ * The connection's managed values and the account's label, the accounts the
+ * person picks from, or a refusal. A flow answers `choices` when the account
+ * it signed in reaches several (an installation per organization, a site per
+ * company): Initiative connects a lone choice at once, and otherwise shows the
+ * person the labels and stores the one they pick. A refusal's `message` says
+ * what to fix, in the admin's words; Initiative shows it where they saved.
  */
 export type AfterConnectAnswer =
   | { values?: Record<string, unknown>; account_label?: string }
+  | { choices: AfterConnectChoice[] }
   | { refuse: true; message?: LocalizedText };
 
 /**

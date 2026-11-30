@@ -130,7 +130,11 @@ hooks: {
 ```
 
 - `after_connect` runs once a connection's flow has exchanged its code, when
-  the flow sets `after_connect`.
+  the flow sets `after_connect`. When the account the person signed in with
+  reaches several (an installation per organization, a site per company),
+  answer `{ choices: [{ values, account_label }, …] }`: Initiative connects a
+  lone choice at once, and otherwise lists the labels for the person to pick
+  one, storing its values as a single answer's.
 - It also runs when an admin saves a static connection without a flow that
   sets `after_connect: true` beside its `fields`, before anything is stored:
   `access_token` is null and `values` holds what they typed, secrets included.
@@ -140,6 +144,10 @@ hooks: {
   vendor did not grant; Initiative shows it to the admin where they saved.
   This is where a plug-in makes the vendor's webhooks for the connection, with
   a secret of 32 random bytes kept in a managed `secret` field.
+- A flow with an `install_url` signs the person in first, and `after_connect`
+  runs with no `params.installation_id`: answer the installations they
+  control as `choices`, and none sends them to the install page. Back from it,
+  `after_connect` runs again with the `installation_id` the page returned.
 - `revoke` runs when a connection whose flow says `revoke: "hook"` ends. A
   flow can instead have Initiative end the grant itself: `rfc7009` posts to
   `revoke_url`, and `github_grant` sends GitHub's "Delete an app authorization"
@@ -1370,8 +1378,8 @@ it("lists a repository's open issues", async () => {
   `unavailable`, or to `transient`. A map may answer
   `{"unavailable": "<code>"}` itself.
 - **Connections** take a declarative `after_connect` (a request or up to
-  three `steps`, a map to `{values, account_label}`, and `refuse_when` with
-  its `code`, which read each step as `steps.<name>`) and a
+  three `steps`, a map to `{values, account_label}` or `{choices}`, and
+  `refuse_when` with its `code`, which read each step as `steps.<name>`) and a
   `health` check run on an interval. **Webhooks** take `events`, each mapping
   a delivery to one of the plug-in's emissions, changes to its values, or
   both, and `status` rows that set a connection's state; a delivery may be

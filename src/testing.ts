@@ -40,7 +40,7 @@
 
 import type { ActorKind, Change, ConnectionState, ErrorRule, ItemKind, StatusMatch, TargetedChange, VendorRequest } from "./contract.js";
 import { CAPS, PLATFORM_CODES } from "./contract.js";
-import type { AnyPlugin, DeclarativeEndpoint, ReturnSpec } from "./define.js";
+import type { AfterConnectAnswer, AnyPlugin, DeclarativeEndpoint, ReturnSpec } from "./define.js";
 import { evaluate, ExpressionError } from "./expression.js";
 import { definitionValidator } from "./validate.js";
 
@@ -585,11 +585,11 @@ export async function runAfterConnect(
   plugin: AnyPlugin,
   connection: string,
   call: Recorded & InstallSettings & { params?: Record<string, string> }
-): Promise<Run<{ values?: Record<string, unknown>; account_label?: string }>> {
+): Promise<Run<Connected>> {
   const after = plugin.connections?.[connection]?.flow?.after_connect;
   if (typeof after !== "object") throw new TypeError(`'${connection}' has no declarative after_connect`);
   const context = new Context(plugin.hosts ?? [], call, []);
-  return context.run<{ result: { values?: Record<string, unknown>; account_label?: string } } | { refused: string }>(async () => {
+  return context.run<{ result: Connected } | { refused: string }>(async () => {
     const base = { params: call.params ?? {}, now: context.now, ...context.installed };
     const steps = after.steps ?? [{ name: "", request: after.request! }];
     const answers: Record<string, Answer> = {};
@@ -603,14 +603,17 @@ export async function runAfterConnect(
     }
     const result = await context.value(after.map, read, "after_connect/map");
     if (!result || typeof result !== "object" || Array.isArray(result)) {
-      throw new Error(`after_connect/map answered ${text(result)}, which is not {values, account_label}`);
+      throw new Error(`after_connect/map answered ${text(result)}, which is not {values, account_label} or {choices}`);
     }
     if (after.refuse_when && (await context.holds(after.refuse_when, { ...read, result }, "refuse_when"))) {
       return { refused: after.code ?? "" };
     }
-    return { result: result as { values?: Record<string, unknown>; account_label?: string } };
+    return { result: result as Connected };
   });
 }
+
+/** What a declarative `after_connect` that did not refuse answers. */
+type Connected = Exclude<AfterConnectAnswer, { refuse: true }>;
 
 /** A connection's health check: its request made with the connection's non-secret `fields`, and the state it reads. */
 export async function runHealth(
