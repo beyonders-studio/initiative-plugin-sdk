@@ -1597,6 +1597,7 @@ export default definePlugin({
         name: { en: "Reset all" },
         on: "counter_group",
         confirm: { en: "Put every counter in this group back to its starting count?" },
+        icon: "rotate-ccw",
         write: '{"items": {"counter": [items.counter.{"id": id, "set": {"count": initial_count}}]}}',
       },
     ],
@@ -1727,7 +1728,8 @@ permissions. Only a tool plug-in carries a `tool`.
   reads `item`, the row it runs on (its `id`, `name` and fields); `items`, the
   items directly under it, by item key; `params`; and `now`. It answers `set`,
   values for the row's own fields, `items`, values for the items under it by
-  their `id`, or both. A null clears a field.
+  their `id`, or both. A null clears a field. An action's `icon`, one name from
+  `TOOL_ICONS`, is drawn before its name.
 
 `validateManifest` checks all of this.
 

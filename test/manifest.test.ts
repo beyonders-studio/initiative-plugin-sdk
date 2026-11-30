@@ -2585,6 +2585,7 @@ describe("a tool plug-in", () => {
       (tool) => (tool.items[0].open_while = { field: "count" }),
       (tool) => delete tool.actions[0].write,
       (tool) => (tool.actions[0].on = ["counter"]),
+      (tool) => (tool.actions[0].icon = "sparkles"),
       (tool) => delete tool.layouts,
       (tool) => delete tool.items[0].layouts.detail,
       (tool) => (tool.layouts.list = tool.layouts.lists[0]),

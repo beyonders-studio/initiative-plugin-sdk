@@ -81,8 +81,8 @@ export const FIELD_KINDS: readonly FieldKind[] = ["text", "number", "date", "dat
 export type ToolFieldKind = "text" | "number" | "date" | "datetime" | "checkbox" | "url" | "currency" | "select" | "multi_select" | "user_reference" | "scale" | "counter" | "color";
 export const TOOL_FIELD_KINDS: readonly ToolFieldKind[] = ["text", "number", "date", "datetime", "checkbox", "url", "currency", "select", "multi_select", "user_reference", "scale", "counter", "color"];
 
-export type ToolIcon = "beaker" | "book" | "bookmark" | "box" | "briefcase" | "calendar" | "camera" | "chart-bar" | "chart-line" | "chart-pie" | "clipboard-list" | "clock" | "dice-5" | "file-text" | "flag" | "flask-conical" | "folder" | "gauge" | "gift" | "hammer" | "heart" | "hourglass" | "image" | "inbox" | "kanban" | "layers" | "leaf" | "lightbulb" | "list" | "list-checks" | "map" | "map-pin" | "message-square" | "notebook" | "package" | "palette" | "puzzle" | "receipt" | "shield" | "shopping-cart" | "star" | "table" | "tag" | "target" | "timer" | "trophy" | "user" | "users" | "wallet" | "wrench";
-export const TOOL_ICONS: readonly ToolIcon[] = ["beaker", "book", "bookmark", "box", "briefcase", "calendar", "camera", "chart-bar", "chart-line", "chart-pie", "clipboard-list", "clock", "dice-5", "file-text", "flag", "flask-conical", "folder", "gauge", "gift", "hammer", "heart", "hourglass", "image", "inbox", "kanban", "layers", "leaf", "lightbulb", "list", "list-checks", "map", "map-pin", "message-square", "notebook", "package", "palette", "puzzle", "receipt", "shield", "shopping-cart", "star", "table", "tag", "target", "timer", "trophy", "user", "users", "wallet", "wrench"];
+export type ToolIcon = "beaker" | "book" | "bookmark" | "box" | "briefcase" | "calendar" | "camera" | "chart-bar" | "chart-line" | "chart-pie" | "clipboard-list" | "clock" | "dice-5" | "file-text" | "flag" | "flask-conical" | "folder" | "gauge" | "gift" | "hammer" | "heart" | "hourglass" | "image" | "inbox" | "kanban" | "layers" | "leaf" | "lightbulb" | "list" | "list-checks" | "map" | "map-pin" | "message-square" | "notebook" | "package" | "palette" | "puzzle" | "receipt" | "rotate-ccw" | "shield" | "shopping-cart" | "star" | "table" | "tag" | "target" | "timer" | "trophy" | "user" | "users" | "wallet" | "wrench";
+export const TOOL_ICONS: readonly ToolIcon[] = ["beaker", "book", "bookmark", "box", "briefcase", "calendar", "camera", "chart-bar", "chart-line", "chart-pie", "clipboard-list", "clock", "dice-5", "file-text", "flag", "flask-conical", "folder", "gauge", "gift", "hammer", "heart", "hourglass", "image", "inbox", "kanban", "layers", "leaf", "lightbulb", "list", "list-checks", "map", "map-pin", "message-square", "notebook", "package", "palette", "puzzle", "receipt", "rotate-ccw", "shield", "shopping-cart", "star", "table", "tag", "target", "timer", "trophy", "user", "users", "wallet", "wrench"];
 
 export type ToolColumn = "id" | "initiative_id" | "name" | "position" | "created_at" | "updated_at" | "created_by" | "created_by_kind" | "deleted_at" | "deleted_by" | "deleted_by_kind" | "purge_at" | "archived_at" | "held_at" | "hold_id" | "listing_uid" | "listing_version" | "comments_enabled" | "comments_locked_at" | "actions" | "tableoid" | "xmin" | "cmin" | "xmax" | "cmax" | "ctid";
 export const TOOL_COLUMNS: readonly ToolColumn[] = ["id", "initiative_id", "name", "position", "created_at", "updated_at", "created_by", "created_by_kind", "deleted_at", "deleted_by", "deleted_by_kind", "purge_at", "archived_at", "held_at", "hold_id", "listing_uid", "listing_version", "comments_enabled", "comments_locked_at", "actions", "tableoid", "xmin", "cmin", "xmax", "cmax", "ctid"];
@@ -312,7 +312,7 @@ export const FIELDS = {
   toolItem: ["key", "name", "parent", "fields", "checks", "layouts", "open_while"],
   toolOpenWhile: ["field", "below", "at_most", "above", "at_least", "equals", "not_equals", "is", "in", "not_passed"],
   toolCheck: ["field", "below", "at_most", "above", "at_least", "equals", "not_equals"],
-  toolAction: ["id", "name", "on", "params", "write", "confirm"],
+  toolAction: ["id", "name", "on", "params", "write", "confirm", "icon"],
   toolChange: ["set", "items"],
   toolItemChange: ["id", "set"],
   toolLayouts: ["lists", "detail"],
@@ -1842,6 +1842,11 @@ export interface ToolAction {
    * A question Initiative asks before running it. Absent: it runs at once.
    */
   confirm?: LocalizedText;
+  /**
+   * The icon drawn before its name, from the list Initiative draws. Absent: its
+   * name alone.
+   */
+  icon?: ToolIcon;
 }
 
 /**
