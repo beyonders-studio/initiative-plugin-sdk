@@ -102,6 +102,7 @@ export function countersTool(): Tool {
         name: { en: "Reset all" },
         on: "counter_group",
         confirm: { en: "Put every counter in this group back to its starting count?" },
+        icon: "rotate-ccw",
         write: '{"items": {"counter": [items.counter.{"id": id, "set": {"count": initial_count}}]}}',
       },
     ],

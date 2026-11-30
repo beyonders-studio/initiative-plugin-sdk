@@ -81,8 +81,8 @@ export const FIELD_KINDS: readonly FieldKind[] = ["text", "number", "date", "dat
 export type ToolFieldKind = "text" | "number" | "date" | "datetime" | "checkbox" | "url" | "currency" | "select" | "multi_select" | "user_reference" | "scale" | "counter" | "color";
 export const TOOL_FIELD_KINDS: readonly ToolFieldKind[] = ["text", "number", "date", "datetime", "checkbox", "url", "currency", "select", "multi_select", "user_reference", "scale", "counter", "color"];
 
-export type ToolIcon = "beaker" | "book" | "bookmark" | "box" | "briefcase" | "calendar" | "camera" | "chart-bar" | "chart-line" | "chart-pie" | "clipboard-list" | "clock" | "dice-5" | "file-text" | "flag" | "flask-conical" | "folder" | "gauge" | "gift" | "hammer" | "heart" | "hourglass" | "image" | "inbox" | "kanban" | "layers" | "leaf" | "lightbulb" | "list" | "list-checks" | "map" | "map-pin" | "message-square" | "notebook" | "package" | "palette" | "puzzle" | "receipt" | "shield" | "shopping-cart" | "star" | "table" | "tag" | "target" | "timer" | "trophy" | "user" | "users" | "wallet" | "wrench";
-export const TOOL_ICONS: readonly ToolIcon[] = ["beaker", "book", "bookmark", "box", "briefcase", "calendar", "camera", "chart-bar", "chart-line", "chart-pie", "clipboard-list", "clock", "dice-5", "file-text", "flag", "flask-conical", "folder", "gauge", "gift", "hammer", "heart", "hourglass", "image", "inbox", "kanban", "layers", "leaf", "lightbulb", "list", "list-checks", "map", "map-pin", "message-square", "notebook", "package", "palette", "puzzle", "receipt", "shield", "shopping-cart", "star", "table", "tag", "target", "timer", "trophy", "user", "users", "wallet", "wrench"];
+export type ToolIcon = "beaker" | "book" | "bookmark" | "box" | "briefcase" | "calendar" | "camera" | "chart-bar" | "chart-line" | "chart-pie" | "clipboard-list" | "clock" | "dice-5" | "file-text" | "flag" | "flask-conical" | "folder" | "gauge" | "gift" | "hammer" | "heart" | "hourglass" | "image" | "inbox" | "kanban" | "layers" | "leaf" | "lightbulb" | "list" | "list-checks" | "map" | "map-pin" | "message-square" | "notebook" | "package" | "palette" | "puzzle" | "receipt" | "rotate-ccw" | "shield" | "shopping-cart" | "star" | "table" | "tag" | "target" | "timer" | "trophy" | "user" | "users" | "wallet" | "wrench";
+export const TOOL_ICONS: readonly ToolIcon[] = ["beaker", "book", "bookmark", "box", "briefcase", "calendar", "camera", "chart-bar", "chart-line", "chart-pie", "clipboard-list", "clock", "dice-5", "file-text", "flag", "flask-conical", "folder", "gauge", "gift", "hammer", "heart", "hourglass", "image", "inbox", "kanban", "layers", "leaf", "lightbulb", "list", "list-checks", "map", "map-pin", "message-square", "notebook", "package", "palette", "puzzle", "receipt", "rotate-ccw", "shield", "shopping-cart", "star", "table", "tag", "target", "timer", "trophy", "user", "users", "wallet", "wrench"];
 
 export type ToolColumn = "id" | "initiative_id" | "name" | "position" | "created_at" | "updated_at" | "created_by" | "created_by_kind" | "deleted_at" | "deleted_by" | "deleted_by_kind" | "purge_at" | "archived_at" | "held_at" | "hold_id" | "listing_uid" | "listing_version" | "comments_enabled" | "comments_locked_at" | "actions" | "tableoid" | "xmin" | "cmin" | "xmax" | "cmax" | "ctid";
 export const TOOL_COLUMNS: readonly ToolColumn[] = ["id", "initiative_id", "name", "position", "created_at", "updated_at", "created_by", "created_by_kind", "deleted_at", "deleted_by", "deleted_by_kind", "purge_at", "archived_at", "held_at", "hold_id", "listing_uid", "listing_version", "comments_enabled", "comments_locked_at", "actions", "tableoid", "xmin", "cmin", "xmax", "cmax", "ctid"];
@@ -93,8 +93,8 @@ export const TOOL_LAYOUT_FIELDS: readonly ToolLayoutField[] = ["name", "created_
 export type ToolSortField = "name" | "created_at" | "updated_at";
 export const TOOL_SORT_FIELDS: readonly ToolSortField[] = ["name", "created_at", "updated_at"];
 
-export type ToolListKind = "grid" | "masonry" | "table";
-export const TOOL_LIST_KINDS: readonly ToolListKind[] = ["grid", "masonry", "table"];
+export type ToolListKind = "grid" | "masonry" | "rows" | "table";
+export const TOOL_LIST_KINDS: readonly ToolListKind[] = ["grid", "masonry", "rows", "table"];
 
 export type ToolDetailPart = "byline" | "notice" | "actions" | "relations" | "comments";
 export const TOOL_DETAIL_PARTS: readonly ToolDetailPart[] = ["byline", "notice", "actions", "relations", "comments"];
@@ -312,7 +312,7 @@ export const FIELDS = {
   toolItem: ["key", "name", "parent", "fields", "checks", "layouts", "open_while"],
   toolOpenWhile: ["field", "below", "at_most", "above", "at_least", "equals", "not_equals", "is", "in", "not_passed"],
   toolCheck: ["field", "below", "at_most", "above", "at_least", "equals", "not_equals"],
-  toolAction: ["id", "name", "on", "params", "write", "confirm"],
+  toolAction: ["id", "name", "on", "params", "write", "confirm", "icon"],
   toolChange: ["set", "items"],
   toolItemChange: ["id", "set"],
   toolLayouts: ["lists", "detail"],
@@ -1842,6 +1842,11 @@ export interface ToolAction {
    * A question Initiative asks before running it. Absent: it runs at once.
    */
   confirm?: LocalizedText;
+  /**
+   * The icon drawn before its name, from the list Initiative draws. Absent: its
+   * name alone.
+   */
+  icon?: ToolIcon;
 }
 
 /**
@@ -1887,15 +1892,16 @@ export interface ToolLayouts {
 }
 
 /**
- * One way a table's rows are listed: as a 'grid' of cards or a 'masonry' wall
- * of them, each drawn as its 'card' says, or as a 'table', a column per field
- * in 'columns'. At most 300 parts and columns together, nested at most 6 deep.
+ * One way a table's rows are listed: as a 'grid' of cards, a 'masonry' wall of
+ * them or 'rows' of them one under another, each as wide as the list, each
+ * drawn as its 'card' says, or as a 'table', a column per field in 'columns'.
+ * At most 300 parts and columns together, nested at most 6 deep.
  */
 export interface ToolListLayout {
   kind: ToolListKind;
   /**
-   * What a grid's or a masonry wall's card shows of a row. Theirs only, and
-   * required on one.
+   * What a grid's, a masonry wall's or a rows list's card shows of a row.
+   * Theirs only, and required on one.
    */
   card?: LayoutCard;
   /**
@@ -2021,9 +2027,10 @@ export interface LayoutStackProps {
    */
   wrap?: boolean;
   /**
-   * Its parts keep their own width rather than filling the column.
+   * Its parts keep their own width rather than filling the column: 'start'
+   * along its start, 'center' centered in it, their text centered too.
    */
-  align?: "start";
+  align?: "start" | "center";
   /**
    * Drawn in a quieter colour.
    */
@@ -2055,8 +2062,9 @@ export interface LayoutProperties {
 }
 
 /**
- * The row's first items of one item table, in their own order, each drawn small
- * with the fields 'fields' names.
+ * The row's first items of one item table, in their own order, each a small
+ * tile with the fields 'fields' names: the first as its caption, the rest large
+ * beneath it, each its value alone.
  */
 export interface LayoutItems {
   type: "items";
@@ -2070,8 +2078,7 @@ export interface LayoutItemsProps {
   item: ToolKey;
   /**
    * The item's fields each shows, in order, at most 4, each at most once: ones
-   * it declares, or ones every row has ('toolLayoutField'). Each is drawn as
-   * the item table's first list draws it.
+   * it declares, or ones every row has ('toolLayoutField').
    */
   fields: ToolKey[];
   /**

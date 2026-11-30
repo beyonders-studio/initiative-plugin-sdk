@@ -2468,7 +2468,13 @@ describe("a tool plug-in", () => {
   it("lists a table in kinds of its own", () => {
     const manifest = countersManifest();
     const lists = counter(manifest).layouts.lists;
-    lists.push({ kind: "masonry", card: { type: "card", children: [{ type: "field", props: { field: "name" } }] } });
+    lists.push(
+      { kind: "masonry", card: { type: "card", children: [{ type: "field", props: { field: "name" } }] } },
+      {
+        kind: "rows",
+        card: { type: "card", children: [{ type: "stack", props: { align: "center" }, children: [{ type: "field", props: { field: "name" } }] }] },
+      }
+    );
     expect(messages(validateManifest(manifest))).toBe("");
     lists[1] = { kind: "grid", card: { type: "card" } };
     expect(messages(validateManifest(manifest))).toContain("/tool/items/0/layouts/lists/1/kind: 'counter' is listed as a grid twice");
@@ -2579,14 +2585,16 @@ describe("a tool plug-in", () => {
       (tool) => (tool.items[0].open_while = { field: "count" }),
       (tool) => delete tool.actions[0].write,
       (tool) => (tool.actions[0].on = ["counter"]),
+      (tool) => (tool.actions[0].icon = "sparkles"),
       (tool) => delete tool.layouts,
       (tool) => delete tool.items[0].layouts.detail,
       (tool) => (tool.layouts.list = tool.layouts.lists[0]),
       (tool) => (tool.layouts.lists = []),
-      (tool) => (tool.layouts.lists = Array.from({ length: 4 }, () => tool.layouts.lists[0])),
+      (tool) => (tool.layouts.lists = Array.from({ length: 5 }, () => tool.layouts.lists[0])),
       (tool) => (tool.layouts.lists[0] = { kind: "board", card: tool.layouts.lists[0].card }),
       (tool) => (tool.layouts.lists[0] = { kind: "grid", columns: ["name"] }),
       (tool) => (tool.layouts.lists[0] = { kind: "masonry", columns: ["name"] }),
+      (tool) => (tool.layouts.lists[0] = { kind: "rows", columns: ["name"] }),
       (tool) => (tool.layouts.lists[1] = { kind: "table", columns: ["name"], card: { type: "card" } }),
       (tool) => (tool.layouts.lists[1] = { kind: "table", columns: [] }),
       (tool) => (tool.layouts.lists[0].presets = []),
