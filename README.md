@@ -1658,19 +1658,22 @@ permissions. Only a tool plug-in carries a `tool`.
   group of their rows is listed, and a `detail`, how one is shown on its own
   page. Counters lists its counter groups as cards, each previewing its first
   four counters in their colours above its name and description, or as a
-  table; it lists a group's counters as cards tinted by their colour, each its
-  name and its count drawn in the counter's own look, or as a table; and a
+  table; it lists a group's counters in rows or as a grid, each card in the
+  counter's colour with its name centered over its count, drawn in the
+  counter's own look; and a
   counter's page puts its name and its menu across the top, its count and what
   it links to in the middle, and how it counts beside them. Each is a tree of
   parts naming the table's fields:
   - A field is one the table declares, by its key, or one every row has
     (`TOOL_LAYOUT_FIELDS`): `name`, `created_by`, `created_at`, `updated_at` and
     `tags`. A layout never names another table's field.
-  - `lists` holds one to three lists, each of a different `kind`. Each person
+  - `lists` holds one to four lists, each of a different `kind`. Each person
     picks the one they see, and the first is the one they start on. A `grid`
-    is a card per row and a `masonry` wall the same cards at their own heights,
-    each drawn as its `card` says; a `table` is a column per field in `columns`.
-    A card holds `field`, `stack` (with `direction`, `gap`, `wrap`, `align` and
+    is a card per row, a `masonry` wall the same cards at their own heights and
+    `rows` the same cards one under another, each as wide as the list, each
+    drawn as its `card` says; a `table` is a column per field in `columns`.
+    A card holds `field`, `stack` (with `direction`, `gap`, `wrap`, `align`
+    (`start`, or `center` for its parts and their text centered) and
     `tone`), `properties` (the initiative's own properties for the row),
     `items` and further `card` parts. Initiative's other lists (a board, a
     Gantt chart, a calendar, a timeline) are drawn by a status or dates a
@@ -1678,9 +1681,10 @@ permissions. Only a tool plug-in carries a `tool`.
   - A card's `props.tint` names a `color` field of the table, which the card is
     drawn in. A row with no colour draws plain.
   - An `items` part shows the row's first items of an item table directly under
-    it, in their own order: `item` names the table, `fields` at most 4 of its
-    fields, each once, drawn as that table's first list draws them, `limit` how
-    many, from 1 to 8, and `tint` one of its `color` fields.
+    it, in their own order, each a small tile: `item` names the table, `fields`
+    at most 4 of its fields, each once, the first the tile's caption and the
+    rest large beneath it, each its value alone, `limit` how many, from 1 to 8,
+    and `tint` one of its `color` fields, which each tile is drawn in.
   - `displays` draws a scale or counter field in a look, by its key: a scale as
     a `number`, `stars` or a `bar`, a counter as a `number`, a `bar` or a `clock`.
     `{ from: "<select field>" }` takes the look from a select field of the row,

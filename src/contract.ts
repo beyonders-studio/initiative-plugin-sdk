@@ -93,8 +93,8 @@ export const TOOL_LAYOUT_FIELDS: readonly ToolLayoutField[] = ["name", "created_
 export type ToolSortField = "name" | "created_at" | "updated_at";
 export const TOOL_SORT_FIELDS: readonly ToolSortField[] = ["name", "created_at", "updated_at"];
 
-export type ToolListKind = "grid" | "masonry" | "table";
-export const TOOL_LIST_KINDS: readonly ToolListKind[] = ["grid", "masonry", "table"];
+export type ToolListKind = "grid" | "masonry" | "rows" | "table";
+export const TOOL_LIST_KINDS: readonly ToolListKind[] = ["grid", "masonry", "rows", "table"];
 
 export type ToolDetailPart = "byline" | "notice" | "actions" | "relations" | "comments";
 export const TOOL_DETAIL_PARTS: readonly ToolDetailPart[] = ["byline", "notice", "actions", "relations", "comments"];
@@ -1887,15 +1887,16 @@ export interface ToolLayouts {
 }
 
 /**
- * One way a table's rows are listed: as a 'grid' of cards or a 'masonry' wall
- * of them, each drawn as its 'card' says, or as a 'table', a column per field
- * in 'columns'. At most 300 parts and columns together, nested at most 6 deep.
+ * One way a table's rows are listed: as a 'grid' of cards, a 'masonry' wall of
+ * them or 'rows' of them one under another, each as wide as the list, each
+ * drawn as its 'card' says, or as a 'table', a column per field in 'columns'.
+ * At most 300 parts and columns together, nested at most 6 deep.
  */
 export interface ToolListLayout {
   kind: ToolListKind;
   /**
-   * What a grid's or a masonry wall's card shows of a row. Theirs only, and
-   * required on one.
+   * What a grid's, a masonry wall's or a rows list's card shows of a row.
+   * Theirs only, and required on one.
    */
   card?: LayoutCard;
   /**
@@ -2021,9 +2022,10 @@ export interface LayoutStackProps {
    */
   wrap?: boolean;
   /**
-   * Its parts keep their own width rather than filling the column.
+   * Its parts keep their own width rather than filling the column: 'start'
+   * along its start, 'center' centered in it, their text centered too.
    */
-  align?: "start";
+  align?: "start" | "center";
   /**
    * Drawn in a quieter colour.
    */
@@ -2055,8 +2057,9 @@ export interface LayoutProperties {
 }
 
 /**
- * The row's first items of one item table, in their own order, each drawn small
- * with the fields 'fields' names.
+ * The row's first items of one item table, in their own order, each a small
+ * tile with the fields 'fields' names: the first as its caption, the rest large
+ * beneath it, each its value alone.
  */
 export interface LayoutItems {
   type: "items";
@@ -2070,8 +2073,7 @@ export interface LayoutItemsProps {
   item: ToolKey;
   /**
    * The item's fields each shows, in order, at most 4, each at most once: ones
-   * it declares, or ones every row has ('toolLayoutField'). Each is drawn as
-   * the item table's first list draws it.
+   * it declares, or ones every row has ('toolLayoutField').
    */
   fields: ToolKey[];
   /**
