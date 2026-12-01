@@ -62,5 +62,8 @@ jobs:
       - run: uv run ruff check
       - run: uv run ruff format --check
       - run: uv run ty check src
+      # The typed client is generated from ../schemas/plugin-api.json, as the
+      # TypeScript edition's is: a contract changed without regenerating fails here.
+      - run: uv run python scripts/generate_plugin_api.py --check
       # The conformance vectors in ../conformance run here as they do for TypeScript.
       - run: uv run pytest

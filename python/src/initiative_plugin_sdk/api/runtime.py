@@ -1,0 +1,198 @@
+"""What every generated call does around its request (extra ``api``).
+
+A generated method (``operations.py``) names its operation and hands over its
+arguments. This module turns them into one request on the client's actor and
+one checked answer.
+
+**The scope comes first.** Each operation carries the scope Initiative
+publishes for it (``x-plugin-scope``), in one of four shapes: one scope; one
+picked by an argument's value (:class:`ScopeBy`), where a value no scope is
+mapped to is refused before anything is sent; any of several
+(:class:`ScopeAnyOf`), where Initiative decides per item and the token must
+hold at least one; or a tool plug-in's own (:class:`ScopeOfTool`), named by
+the kind an argument carries. The call is not sent unless the token holds one
+(:class:`~initiative_plugin_sdk.client.MissingScope`).
+
+**The answer is checked on arrival.** A 2xx body is validated, strictly,
+against the operation's response type, by a ``TypeAdapter`` built the first
+time the operation answers. A body that does not match raises
+:class:`ResponseShapeError` naming the operation and the field. A key
+Initiative added after this client was generated is dropped, not refused, so
+a newer Initiative does not break an older plug-in. Any other status raises
+:class:`~initiative_plugin_sdk.client.InitiativeApiError`.
+
+A query parameter Initiative publishes as ``content: application/json`` goes
+as one JSON string; every other one goes as it is, a list repeating its key.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+from urllib.parse import quote
+
+from pydantic import TypeAdapter, ValidationError
+
+from initiative_plugin_sdk.client import InitiativeApiError, MissingScope
+
+if TYPE_CHECKING:
+    from initiative_plugin_sdk.client import Client
+
+
+@dataclass(frozen=True)
+class ScopeBy:
+    """The scope is picked by the value of one argument."""
+
+    argument: str
+    scopes: Mapping[str, str]
+
+
+@dataclass(frozen=True)
+class ScopeAnyOf:
+    """Initiative checks a scope per item (``per``); the token holds at least one of ``any_of``."""
+
+    per: str
+    any_of: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ScopeOfTool:
+    """The scope is the tool plug-in's, ``<tool kind>:<access>``, for the kind
+    one argument names. An item's kind is its key, ``.`` and its plug-in's uid,
+    as its tool's is, and a plug-in declares one tool: the token's tool scope
+    for an item is the one whose kind ends in the same uid."""
+
+    argument: str
+    access: str
+
+
+type Scope = str | ScopeBy | ScopeAnyOf | ScopeOfTool
+
+
+@dataclass(frozen=True)
+class Operation:
+    """One route an installed plug-in may call, as Initiative describes it."""
+
+    id: str
+    method: str
+    #: Relative to the community, ``/c/{community}``.
+    path: str
+    scope: Scope
+    #: What a 2xx body validates against: a model, ``bytes`` for a file, or
+    #: ``None`` when the route answers with no body.
+    response: Any
+    #: The query parameters sent as one JSON string each.
+    json_query: frozenset[str] = frozenset()
+
+
+class ResponseShapeError(Exception):
+    """Initiative's answer to an operation is not the shape it publishes."""
+
+    def __init__(self, operation: Operation, error: ValidationError) -> None:
+        errors = error.errors(include_url=False, include_input=False)
+        first = errors[0]
+        field = ".".join(str(part) for part in first["loc"]) or "(the body)"
+        more = f" (and {len(errors) - 1} more)" if len(errors) > 1 else ""
+        super().__init__(
+            f"{operation.id}: Initiative's answer does not match the plug-in API at "
+            f"{field}: {first['msg']}{more}"
+        )
+        self.operation = operation.id
+        self.errors = errors
+
+
+def _writes_imply_reads(scope: str, held: frozenset[str]) -> bool:
+    if scope in held:
+        return True
+    return scope.endswith(":read") and f"{scope.removesuffix(':read')}:write" in held
+
+
+def needed_scopes(
+    operation: Operation, arguments: Mapping[str, Any], held: frozenset[str]
+) -> frozenset[str]:
+    """The scopes that admit a call, any one of them. ``held`` is what the
+    token carries, which a tool plug-in's kind is matched against."""
+    scope = operation.scope
+    if isinstance(scope, str):
+        return frozenset({scope})
+    if isinstance(scope, ScopeAnyOf):
+        return frozenset(scope.any_of)
+    if isinstance(scope, ScopeOfTool):
+        kind = str(arguments[scope.argument])
+        _key, dot, uid = kind.partition(".")
+        accesses = ("write",) if scope.access == "write" else ("read", "write")
+        matched = frozenset(
+            held_scope
+            for held_scope in held
+            if dot
+            and uid
+            and held_scope.rpartition(":")[2] in accesses
+            and held_scope.rpartition(":")[0].partition(".")[2] == uid
+        )
+        if not matched:
+            raise MissingScope(f"<tool kind>.{uid}:{scope.access}")
+        return matched
+    value = arguments[scope.argument]
+    picked = scope.scopes.get(str(value))
+    if picked is None:
+        raise MissingScope(f"a scope for {scope.argument}={value!r}")
+    return frozenset({picked})
+
+
+_ADAPTERS: dict[str, TypeAdapter[Any]] = {}
+
+
+def response_adapter(operation: Operation) -> TypeAdapter[Any]:
+    """The validator for an operation's answer, built once per process."""
+    adapter = _ADAPTERS.get(operation.id)
+    if adapter is None:
+        adapter = _ADAPTERS[operation.id] = TypeAdapter(operation.response)
+    return adapter
+
+
+class Calls:
+    """The base of the generated :class:`PluginApi`: one client, acting as
+    whoever it acts as (the installation, at its level, or a member)."""
+
+    def __init__(self, client: Client) -> None:
+        self._client = client
+
+    async def _call(
+        self,
+        operation: Operation,
+        *,
+        path: Mapping[str, Any],
+        params: Mapping[str, Any] | None = None,
+        body: Any = None,
+    ) -> Any:
+        query = {
+            name: json.dumps(value) if name in operation.json_query else value
+            for name, value in (params or {}).items()
+            if value is not None
+        }
+        held = frozenset(await self._client.scopes())
+        needs = needed_scopes(operation, {**path, **query}, held)
+        if not any(_writes_imply_reads(scope, held) for scope in needs):
+            raise MissingScope(" ".join(sorted(needs)))
+        relative = operation.path.format_map(
+            {name: quote(str(value), safe="") for name, value in path.items()}
+        )
+        response = await self._client.send(operation.method, relative, query=query, json_body=body)
+        if response.status_code >= 400:
+            detail = None
+            try:
+                answer = response.json()
+                detail = answer.get("detail") if isinstance(answer, dict) else None
+            except ValueError:
+                pass
+            raise InitiativeApiError(response.status_code, detail)
+        if operation.response is None:
+            return None
+        if operation.response is bytes:
+            return response.content
+        try:
+            return response_adapter(operation).validate_json(response.content, strict=True)
+        except ValidationError as exc:
+            raise ResponseShapeError(operation, exc) from None

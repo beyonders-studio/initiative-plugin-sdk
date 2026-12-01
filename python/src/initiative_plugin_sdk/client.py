@@ -58,6 +58,7 @@ from initiative_plugin_sdk.keys import SigningKey, sign_jwt
 from initiative_plugin_sdk.statements import EntitlementStatements, Statement
 
 if TYPE_CHECKING:
+    from initiative_plugin_sdk.api.operations import PluginApi
     from initiative_plugin_sdk.sign_in import SignIn
 
 #: How long a request to Initiative may take, by default.
@@ -535,6 +536,37 @@ class Client:
     async def scopes(self) -> tuple[str, ...]:
         """The scopes the actor's token holds."""
         return (await self.initiative_client.token(self.grant)).scopes
+
+    @property
+    def api(self) -> PluginApi:
+        """Every route Initiative's plug-in API describes, as a typed method on
+        the actor's token, its scope checked before it is sent and its answer
+        checked on arrival (extra ``api``):
+        ``await client.api.update_task(task_id=7, body={...})``."""
+        from initiative_plugin_sdk.api.operations import PluginApi
+
+        return PluginApi(self)
+
+    async def send(
+        self,
+        method: str,
+        path: str,
+        *,
+        query: Mapping[str, Any] | None = None,
+        json_body: object = None,
+    ) -> httpx2.Response:
+        """One request to a community route on the actor's token, answered
+        whatever its status. No scope is checked: :meth:`request` and
+        :attr:`api` check theirs."""
+        route = path if path.startswith("/") else f"/{path}"
+        headers = {"Content-Type": "application/json"} if json_body is not None else {}
+        return await self.initiative_client.send(
+            self.grant,
+            method,
+            f"{COMMUNITY_PREFIX}{route}{_query(query)}",
+            json_body=json_body,
+            headers=headers,
+        )
 
     async def request(
         self,
