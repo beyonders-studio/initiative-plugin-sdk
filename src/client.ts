@@ -22,6 +22,13 @@
  * hold fails before it is sent, naming the scope. Tokens are cached until 30
  * seconds before they expire, concurrent callers share one request, and a
  * call answered 401 is sent once more on a fresh token.
+ *
+ * Initiative refusing is told apart from Initiative not answering: a refusal
+ * is an {@link InitiativeAuthError} (the token endpoint's) or an
+ * {@link InitiativeApiError} (the API's), and stays a refusal however often it
+ * is tried; {@link InitiativeUnavailableError} is a request that failed,
+ * timed out, was rate-limited or met a server error, and may be tried again
+ * later. Every request gives up after {@link REQUEST_TIMEOUT_MS}.
  */
 
 import { randomUUID } from "node:crypto";
@@ -75,6 +82,17 @@ const JWT_BEARER_GRANT = "urn:ietf:params:oauth:grant-type:jwt-bearer";
 const ASSERTION_LIFETIME_SECONDS = 60;
 const TOKEN_EXPIRY_SKEW_SECONDS = 30;
 
+/** How long a request to Initiative may take, by default. */
+export const REQUEST_TIMEOUT_MS = 10_000;
+
+/** The token endpoint's path under the API base. */
+export const TOKEN_PATH = "/plugin-platform/oauth/token";
+
+/** Statuses that say "not now" rather than "no": a timeout, a rate limit, a server error. */
+function unavailableStatus(status: number): boolean {
+  return status === 408 || status === 429 || status >= 500;
+}
+
 /**
  * Community routes are addressed `/c/{community}/…`. With a plug-in's token the
  * community is the token's and the segment is not read, so the client always
@@ -83,8 +101,18 @@ const TOKEN_EXPIRY_SKEW_SECONDS = 30;
 const COMMUNITY_PREFIX = "/c/0";
 
 export interface InitiativeOptions {
-  /** The deployment's API base, such as `https://initiative.example.com/api/v1`. */
+  /** The deployment's API base as the plug-in reaches it, such as `https://initiative.example.com/api/v1`. */
   baseUrl: string;
+  /**
+   * The deployment's API base at its public address, when the plug-in reaches
+   * it at another, such as `http://initiative:8173/api/v1` on a private
+   * network. Initiative takes an assertion only when it is addressed to its
+   * public token endpoint, and Sign in with Initiative sends people to the
+   * public address. Default: `baseUrl`.
+   */
+  publicBaseUrl?: string;
+  /** How long one request may take. Default {@link REQUEST_TIMEOUT_MS}. */
+  timeoutMs?: number;
   /** The plug-in's public id: its OAuth client id. */
   publicId: string;
   /** The plug-in's key, as `loadPrivateKey` gives it. */
@@ -334,6 +362,28 @@ export class InitiativeApiError extends Error {
     super(`Initiative answered ${status}${typeof detail === "string" ? `: ${detail}` : ""}`);
     this.name = "InitiativeApiError";
   }
+
+  /** Whether the call may succeed later as it is: a timeout, a rate limit or a server error. */
+  get retryable(): boolean {
+    return unavailableStatus(this.status);
+  }
+}
+
+/**
+ * Initiative could not be asked: the request failed or timed out, or the
+ * token endpoint was rate-limited or met a server error. Unlike a refusal,
+ * the same request may succeed later.
+ */
+export class InitiativeUnavailableError extends Error {
+  constructor(
+    message: string,
+    /** The status Initiative answered with, or null when it did not answer. */
+    readonly status: number | null,
+    options?: { cause?: unknown }
+  ) {
+    super(message, options);
+    this.name = "InitiativeUnavailableError";
+  }
 }
 
 /**
@@ -371,7 +421,12 @@ interface AccessToken {
 /** Issues, caches and spends the plug-in's tokens. */
 class Tokens {
   readonly baseUrl: string;
+  /** The API base at the deployment's public address. */
+  readonly publicBaseUrl: string;
   readonly endpoint: string;
+  /** What an assertion's `aud` names: the token endpoint at the public address. */
+  readonly audience: string;
+  readonly timeoutMs: number;
   private readonly cache = new Map<string, AccessToken>();
   private readonly inflight = new Map<string, Promise<AccessToken>>();
   readonly fetch: typeof fetch;
@@ -382,9 +437,29 @@ class Tokens {
     if (!options.publicId) throw new TypeError("publicId is the plug-in's public id");
     this.entitlements = options.entitlements;
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
-    this.endpoint = `${this.baseUrl}/plugin-platform/oauth/token`;
+    this.publicBaseUrl = (options.publicBaseUrl ?? options.baseUrl).replace(/\/+$/, "");
+    this.endpoint = `${this.baseUrl}${TOKEN_PATH}`;
+    this.audience = `${this.publicBaseUrl}${TOKEN_PATH}`;
+    this.timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
     this.fetch = options.fetch ?? fetch;
     this.now = options.now ?? Date.now;
+  }
+
+  /**
+   * `fetch` with the request's timeout, answered with Initiative's response
+   * whatever its status, or an {@link InitiativeUnavailableError} when there
+   * was none.
+   */
+  async fetchWithin(url: string, init: RequestInit): Promise<Response> {
+    const timeout = AbortSignal.timeout(this.timeoutMs);
+    const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+    try {
+      return await this.fetch(url, { ...init, signal });
+    } catch (error) {
+      if (init.signal?.aborted) throw error;
+      const reason = timeout.aborted ? `timed out after ${this.timeoutMs} ms` : "failed";
+      throw new InitiativeUnavailableError(`request to ${new URL(url).origin} ${reason}`, null, { cause: error });
+    }
   }
 
   /** A token for the grant, from the cache while it is fresh. */
@@ -396,6 +471,8 @@ class Tokens {
     if (pending) return pending;
     const request = this.issue(grant)
       .then((token) => {
+        const now = this.now();
+        for (const [held, cached] of this.cache) if (cached.expiresAt <= now) this.cache.delete(held);
         this.cache.set(key, token);
         return token;
       })
@@ -413,7 +490,7 @@ class Tokens {
       const { token } = await this.token(grant);
       const headers = new Headers(init.headers);
       headers.set("Authorization", `Bearer ${token}`);
-      const response = await this.fetch(url.startsWith("http") ? url : `${this.baseUrl}${url}`, { ...init, headers });
+      const response = await this.fetchWithin(url.startsWith("http") ? url : `${this.baseUrl}${url}`, { ...init, headers });
       if (response.status !== 401 || attempt > 0) return response;
       this.cache.delete(JSON.stringify(grant));
     }
@@ -456,12 +533,15 @@ class Tokens {
    * token, or an {@link InitiativeAuthError} for the endpoint's refusal.
    */
   async request(form: Array<[string, string]>): Promise<Record<string, unknown>> {
-    const response = await this.fetch(this.endpoint, {
+    const response = await this.fetchWithin(this.endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
       body: new URLSearchParams(form).toString(),
     });
     const body = (await readJson(response)) as Record<string, unknown> | null;
+    if (unavailableStatus(response.status)) {
+      throw new InitiativeUnavailableError(`token endpoint answered ${response.status}`, response.status);
+    }
     if (!response.ok) {
       const error = typeof body?.error === "string" ? body.error : "invalid_response";
       const description =
@@ -496,7 +576,7 @@ class Tokens {
     return signJwt(this.options.key, {
       iss: this.options.publicId,
       sub: subject,
-      aud: this.endpoint,
+      aud: this.audience,
       jti: randomUUID(),
       iat,
       exp: iat + ASSERTION_LIFETIME_SECONDS,
@@ -532,7 +612,7 @@ export class Initiative {
         installations.push({ installation: String(item.installation ?? ""), active: item.active !== false });
       }
       const next = nextLink(response.headers.get("link"));
-      url = next === null ? null : new URL(next, url).toString();
+      url = next === null ? null : sameOrigin(next, url);
     }
     return installations;
   }
@@ -1086,6 +1166,15 @@ function nullableNumber(value: unknown): number | null {
 }
 
 /** The `rel="next"` target of a `Link` header (RFC 8288), or null. */
+/** `link` resolved against `from`, which it must not leave: the token goes only to Initiative. */
+function sameOrigin(link: string, from: string): string {
+  const resolved = new URL(link, from);
+  if (resolved.origin !== new URL(from).origin) {
+    throw new InitiativeApiError(200, `the next page is at another origin (${resolved.origin})`);
+  }
+  return resolved.toString();
+}
+
 function nextLink(header: string | null): string | null {
   for (const part of (header ?? "").split(",")) {
     const match = /^\s*<([^>]*)>\s*;\s*rel="?next"?\s*$/i.exec(part);

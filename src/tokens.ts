@@ -19,6 +19,11 @@
  * deployment's JWKS (only its OKP/Ed25519 keys are read), the signature,
  * `iss` = `initiative`, `aud` = `initiative-plugin:<public id>`, and `exp`/`iat`
  * against the clock with a small leeway. Any other algorithm is refused.
+ *
+ * A deployment configured without a key id publishes its key without a `kid`
+ * and signs without one: such a token is checked against every published key.
+ * Each refusal carries a {@link ContextTokenErrorCode}, the same one every
+ * edition of the SDK gives for the same token (`conformance/tokens.json`).
  */
 
 import { createPublicKey, verify, type KeyObject } from "node:crypto";
@@ -40,6 +45,18 @@ export const JWKS_PATH = "/api/v1/plugin-platform/jwks.json";
 
 /** How long a fetched key set is reused before a refetch is considered. */
 export const JWKS_CACHE_SECONDS = 300;
+
+/**
+ * The least time between two fetches of a key set that a miss, a signature
+ * that did not verify, or a failed fetch may start.
+ */
+export const JWKS_REFETCH_SECONDS = 30;
+
+/** How long one fetch of a key set may take. */
+export const JWKS_TIMEOUT_MS = 10_000;
+
+/** The clock skew a token's `exp` and `iat` are allowed, in seconds. */
+export const TOKEN_LEEWAY_SECONDS = 30;
 
 /** The `iss` every token from Initiative carries. */
 export const INITIATIVE_ISSUER = "initiative";
@@ -151,7 +168,59 @@ export interface IdTokenClaims extends HandoffClaims {
   auth_time?: number;
 }
 
-export class ContextTokenError extends Error {}
+/**
+ * Why a token was refused, checked in this order, so a token that fails more
+ * than one check is refused for the first:
+ *
+ * | Code | |
+ * |---|---|
+ * | `malformed` | not three base64url parts of JSON |
+ * | `type` | the header's `typ` is another kind's |
+ * | `algorithm` | not `EdDSA` |
+ * | `keys_unavailable` | the key set could not be fetched, and none is held |
+ * | `key` | no published key has the token's `kid` |
+ * | `signature` | no published key verifies it |
+ * | `audience` | another plug-in's |
+ * | `issuer` | not Initiative's |
+ * | `expired` | past `exp`, beyond the leeway |
+ * | `not_yet_valid` | `iat` ahead of the clock, beyond the leeway |
+ * | `claims` | a claim is missing, unknown or in a shape Initiative never sends |
+ * | `replayed` | its `jti` was already spent ({@link SPENT_TOKEN_MARGIN_SECONDS}) |
+ */
+export type ContextTokenErrorCode =
+  | "malformed"
+  | "type"
+  | "algorithm"
+  | "keys_unavailable"
+  | "key"
+  | "signature"
+  | "audience"
+  | "issuer"
+  | "expired"
+  | "not_yet_valid"
+  | "claims"
+  | "replayed";
+
+export class ContextTokenError extends Error {
+  constructor(
+    message: string,
+    readonly code: ContextTokenErrorCode = "claims"
+  ) {
+    super(message);
+    this.name = "ContextTokenError";
+  }
+}
+
+/**
+ * How long past its `exp` a spent token's `jti` is kept, in seconds: longer
+ * than the leeway it is still accepted for, with room for clocks that disagree.
+ */
+export const SPENT_TOKEN_MARGIN_SECONDS = 300;
+
+/** Until when, in seconds since the epoch, a token's `jti` is kept once spent. */
+export function spentUntil(claims: Pick<InitiativeTokenClaims, "exp">): number {
+  return claims.exp + TOKEN_LEEWAY_SECONDS + SPENT_TOKEN_MARGIN_SECONDS;
+}
 
 /** The audience a token for `publicId` names. */
 export function audienceFor(publicId: string): string {
@@ -165,19 +234,32 @@ interface Jwk {
   x?: string;
 }
 
+interface PublishedKey {
+  /** Null when the deployment publishes its key without one. */
+  kid: string | null;
+  key: KeyObject;
+}
+
 interface CacheEntry {
-  keys: Map<string, KeyObject>;
+  /** The last set fetched, or null while none has been. */
+  keys: PublishedKey[] | null;
+  /** When `keys` was fetched. */
   fetchedAt: number;
-  /** Whether this set was itself fetched to answer a miss in its window. */
-  refetched: boolean;
+  /** When a fetch was last started, whether or not it succeeded. */
+  attemptedAt: number;
+  inflight: Promise<PublishedKey[]> | null;
 }
 
 /**
- * Fetches and caches a deployment's published verification keys, by `kid`.
+ * Fetches and caches a deployment's published verification keys.
  *
- * An unknown `kid` refetches the set once, so a key rotation (which publishes
- * both keys for a while) resolves without a restart. A second miss inside the
- * same window does not refetch again.
+ * A set is reused for {@link JWKS_CACHE_SECONDS}. A `kid` it lacks, or a
+ * signature none of its keys verifies, fetches it again, so a rotation
+ * resolves without a restart, but never sooner than
+ * {@link JWKS_REFETCH_SECONDS} after the last fetch: a stream of tokens naming
+ * keys that do not exist cannot keep the cache busy, nor keep the real key
+ * out. A fetch that fails keeps the set already held and is not tried again
+ * inside that window either. Callers asking at once share one fetch.
  */
 export class JwksCache {
   private readonly cache = new Map<string, CacheEntry>();
@@ -191,53 +273,108 @@ export class JwksCache {
       cacheSeconds?: number;
       /** Which document to read. Defaults to {@link JWKS_PATH}. */
       path?: string;
+      /** How long one fetch may take. Default {@link JWKS_TIMEOUT_MS}. */
+      timeoutMs?: number;
     } = {}
   ) {}
 
   /** The key for `kid`, fetching the set if it is unknown or stale. */
   async keyFor(baseUrl: string, kid: string): Promise<KeyObject> {
-    const document = new URL(this.options.path ?? JWKS_PATH, baseUrl).toString();
-    const entry = this.cache.get(document);
-    const now = this.options.now?.() ?? Date.now();
-    const ttl = (this.options.cacheSeconds ?? JWKS_CACHE_SECONDS) * 1000;
-    const fresh = entry !== undefined && now - entry.fetchedAt < ttl;
-
-    if (fresh) {
-      const cached = entry!.keys.get(kid);
-      if (cached) return cached;
-      if (entry!.refetched) return missing(document, entry!.keys, kid);
-    }
-    const keys = await this.load(document);
-    this.cache.set(document, { keys, fetchedAt: now, refetched: fresh });
-    const found = keys.get(kid);
-    if (!found) return missing(document, keys, kid);
-    return found;
+    const [key] = await this.keysFor(baseUrl, kid);
+    return key!;
   }
 
-  private async load(document: string): Promise<Map<string, KeyObject>> {
+  /**
+   * The keys a token naming `kid` may be signed with: the one published under
+   * it, or, for a token naming none, every key published. Never empty.
+   */
+  async keysFor(baseUrl: string, kid: string | undefined): Promise<KeyObject[]> {
+    const document = this.document(baseUrl);
+    const entry = this.cache.get(document);
+    const now = this.now();
+    const ttl = (this.options.cacheSeconds ?? JWKS_CACHE_SECONDS) * 1000;
+    if (entry?.keys && now - entry.fetchedAt < ttl) {
+      const held = select(entry.keys, kid);
+      if (held.length) return held;
+    }
+    const keys = await this.fetchSoon(document);
+    const found = select(keys ?? [], kid);
+    if (found.length) return found;
+    if (keys === null) throw new ContextTokenError(`${document} could not be fetched`, "keys_unavailable");
+    throw new ContextTokenError(
+      keys.length === 0
+        ? `${document} published no keys`
+        : `no verification key published for kid ${kid ?? "(none)"}`,
+      "key"
+    );
+  }
+
+  /**
+   * Fetch the set again if the last fetch was at least
+   * {@link JWKS_REFETCH_SECONDS} ago, answering whether a newer set is held:
+   * for a signature the held keys did not verify.
+   */
+  async refresh(baseUrl: string): Promise<boolean> {
+    const document = this.document(baseUrl);
+    const before = this.cache.get(document)?.fetchedAt;
+    await this.fetchSoon(document);
+    return this.cache.get(document)?.fetchedAt !== before;
+  }
+
+  private document(baseUrl: string): string {
+    return new URL(this.options.path ?? JWKS_PATH, baseUrl).toString();
+  }
+
+  private now(): number {
+    return this.options.now?.() ?? Date.now();
+  }
+
+  /** The set held after a fetch, unless one was started too recently; null while none is held. */
+  private async fetchSoon(document: string): Promise<PublishedKey[] | null> {
+    let entry = this.cache.get(document);
+    if (entry?.inflight) return entry.inflight.catch(() => entry!.keys);
+    const now = this.now();
+    if (entry && now - entry.attemptedAt < JWKS_REFETCH_SECONDS * 1000) return entry.keys;
+    entry ??= { keys: null, fetchedAt: 0, attemptedAt: now, inflight: null };
+    entry.attemptedAt = now;
+    this.cache.set(document, entry);
+    const held = entry;
+    held.inflight = this.load(document);
+    try {
+      held.keys = await held.inflight;
+      held.fetchedAt = now;
+    } catch {
+      // Keep what is held: the deployment's key rarely changes, and refusing
+      // every call while its key set is briefly unreachable helps nobody.
+    } finally {
+      held.inflight = null;
+    }
+    return held.keys;
+  }
+
+  private async load(document: string): Promise<PublishedKey[]> {
     const doFetch = this.options.fetchImpl ?? fetch;
-    const response = await doFetch(document);
-    if (response.status === 404) return new Map();
+    const response = await doFetch(document, {
+      signal: AbortSignal.timeout(this.options.timeoutMs ?? JWKS_TIMEOUT_MS),
+    });
+    if (response.status === 404) return [];
     if (!response.ok) {
-      throw new ContextTokenError(`jwks fetch failed with ${response.status}`);
+      throw new ContextTokenError(`jwks fetch failed with ${response.status}`, "keys_unavailable");
     }
     const parsed = (await response.json()) as { keys?: Jwk[] };
-    const keys = new Map<string, KeyObject>();
+    const keys: PublishedKey[] = [];
     for (const jwk of parsed.keys ?? []) {
-      if (jwk.kty !== "OKP" || jwk.crv !== "Ed25519" || !jwk.kid || !jwk.x) continue;
-      keys.set(jwk.kid, createPublicKey({ key: jwk as never, format: "jwk" }));
+      if (jwk.kty !== "OKP" || jwk.crv !== "Ed25519" || !jwk.x) continue;
+      const { kty, crv, x } = jwk;
+      keys.push({ kid: jwk.kid || null, key: createPublicKey({ key: { kty, crv, x } as never, format: "jwk" }) });
     }
     return keys;
   }
 }
 
-/** The same refusal for "no keys published" and "no such key". */
-function missing(document: string, keys: Map<string, unknown>, kid: string): never {
-  throw new ContextTokenError(
-    keys.size === 0
-      ? `${document} published no keys`
-      : `no verification key published for kid ${kid}`
-  );
+/** The keys published under `kid`, or every key for a token that names none. */
+function select(keys: PublishedKey[], kid: string | undefined): KeyObject[] {
+  return keys.filter((published) => kid === undefined || published.kid === kid).map((published) => published.key);
 }
 
 export interface VerifyOptions {
@@ -250,7 +387,7 @@ export interface VerifyOptions {
   issuer?: string;
   /** Milliseconds since the epoch. */
   now?: () => number;
-  /** Tolerance for clock skew, in seconds. Default 30. */
+  /** Tolerance for clock skew, in seconds. Default {@link TOKEN_LEEWAY_SECONDS}. */
   leewaySeconds?: number;
 }
 
@@ -261,7 +398,7 @@ export async function verifyContextToken(
 ): Promise<ContextClaims> {
   const claims = (await verifyInitiativeToken(token, options, CONTEXT_TOKEN_TYPE)) as ContextClaims;
   if (claims.scope !== "endpoint" && claims.scope !== "lifecycle") {
-    throw new ContextTokenError(`not a context token (scope ${String(claims.scope)})`);
+    throw new ContextTokenError(`not a context token (scope ${String(claims.scope)})`, "claims");
   }
   checkCaller(claims);
   return claims;
@@ -283,6 +420,12 @@ function checkCaller(claims: ContextClaims): void {
     ) {
       throw new ContextTokenError("act names no calling plug-in");
     }
+  }
+  if (claims.act === undefined && (claims.actor !== undefined || claims.member !== undefined)) {
+    throw new ContextTokenError("an actor without a calling plug-in");
+  }
+  if (claims.act !== undefined && claims.actor === undefined) {
+    throw new ContextTokenError("a call from another plug-in names no actor");
   }
   if (claims.actor !== undefined && !ACTOR_KINDS.includes(claims.actor)) {
     throw new ContextTokenError(`unknown actor ${String(claims.actor)}`);
@@ -322,8 +465,9 @@ function checkCaller(claims: ContextClaims): void {
 /**
  * Verify a handoff token and return its claims.
  *
- * Single use is yours to enforce: record `jti` until `exp` and refuse a token
- * whose `jti` you have already seen.
+ * Single use is yours to enforce: record `jti` until {@link spentUntil} and
+ * refuse a token whose `jti` you have already seen. The plug-in's server does
+ * this for you.
  */
 export async function verifyHandoffToken(
   token: string,
@@ -336,7 +480,15 @@ export async function verifyHandoffToken(
   if (typeof claims.surface_id !== "string" || !claims.surface_id) {
     throw new ContextTokenError("handoff token names no page");
   }
+  checkInitiative(claims);
   return claims;
+}
+
+/** An initiative a handoff or an ID token names is one, or the page was opened for the whole community. */
+function checkInitiative(claims: HandoffClaims): void {
+  if (claims.initiative_id !== undefined && (!Number.isInteger(claims.initiative_id) || claims.initiative_id <= 0)) {
+    throw new ContextTokenError("initiative_id is not an initiative");
+  }
 }
 
 /**
@@ -364,6 +516,7 @@ export async function verifyIdToken(
   if (typeof claims.surface_id !== "string" || !claims.surface_id) {
     throw new ContextTokenError("ID token names no page");
   }
+  checkInitiative(claims);
   if (options.nonce !== undefined && claims.nonce !== options.nonce) {
     throw new ContextTokenError("ID token does not carry this sign-in's nonce");
   }
@@ -390,6 +543,9 @@ export async function verifyLifecycleToken(
       `token is for hook ${String(claims.hook)}, not ${options.hook}`
     );
   }
+  if (claims.act !== undefined || claims.viewer !== undefined) {
+    throw new ContextTokenError("a hook is Initiative's own call, not another plug-in's or an action's");
+  }
   return claims;
 }
 
@@ -402,54 +558,80 @@ async function verifyInitiativeToken(
 ): Promise<InitiativeTokenClaims> {
   const parts = token.split(".");
   if (parts.length !== 3) {
-    throw new ContextTokenError("not a JWT");
+    throw new ContextTokenError("not a JWT", "malformed");
   }
-  const [rawHeader, rawPayload, rawSignature] = parts;
+  const [rawHeader, rawPayload, rawSignature] = parts as [string, string, string];
 
-  const header = decodeJson(rawHeader) as { alg?: string; kid?: string; typ?: string };
+  const header = decodeJson(rawHeader) as { alg?: unknown; kid?: unknown; typ?: unknown };
+  const claims = decodeJson(rawPayload) as InitiativeTokenClaims;
+  if (!isObject(header) || !isObject(claims)) {
+    throw new ContextTokenError("not a JWT", "malformed");
+  }
   if (header.typ !== typ) {
-    throw new ContextTokenError(`token is typed ${String(header.typ)}, not ${typ}`);
+    throw new ContextTokenError(`token is typed ${String(header.typ)}, not ${typ}`, "type");
   }
   if (header.alg !== "EdDSA") {
-    throw new ContextTokenError(`unexpected algorithm ${header.alg}`);
+    throw new ContextTokenError(`unexpected algorithm ${String(header.alg)}`, "algorithm");
   }
-  if (!header.kid) {
-    throw new ContextTokenError("token names no key");
+  if (header.kid !== undefined && (typeof header.kid !== "string" || !header.kid)) {
+    throw new ContextTokenError("token names no key", "malformed");
   }
 
-  const key = await options.jwks.keyFor(options.baseUrl, header.kid);
+  const kid = header.kid as string | undefined;
   const input = Buffer.from(`${rawHeader}.${rawPayload}`);
-  if (!verify(null, input, key, Buffer.from(rawSignature, "base64url"))) {
-    throw new ContextTokenError("signature did not verify");
+  const signature = Buffer.from(rawSignature, "base64url");
+  const verifies = (keys: KeyObject[]) => keys.some((key) => verify(null, input, key, signature));
+  if (!verifies(await options.jwks.keysFor(options.baseUrl, kid))) {
+    // A deployment that rotated its key without a key id signs with a key the
+    // held set lacks: look once more, no sooner than a refetch is allowed.
+    const fetched = await options.jwks.refresh(options.baseUrl);
+    if (!fetched || !verifies(await options.jwks.keysFor(options.baseUrl, kid))) {
+      throw new ContextTokenError("signature did not verify", "signature");
+    }
   }
 
-  const claims = decodeJson(rawPayload) as InitiativeTokenClaims;
   if (claims.aud !== audience) {
-    throw new ContextTokenError(`token is for ${claims.aud}, not ${audience}`);
+    throw new ContextTokenError(`token is for ${String(claims.aud)}, not ${audience}`, "audience");
   }
   const issuer = options.issuer ?? INITIATIVE_ISSUER;
   if (claims.iss !== issuer) {
-    throw new ContextTokenError(`token is from ${claims.iss}, not ${issuer}`);
+    throw new ContextTokenError(`token is from ${String(claims.iss)}, not ${issuer}`, "issuer");
   }
 
   const seconds = Math.floor((options.now?.() ?? Date.now()) / 1000);
-  const leeway = options.leewaySeconds ?? 30;
-  if (typeof claims.exp !== "number" || claims.exp + leeway < seconds) {
-    throw new ContextTokenError("token has expired");
+  const leeway = options.leewaySeconds ?? TOKEN_LEEWAY_SECONDS;
+  if (!Number.isInteger(claims.exp)) {
+    throw new ContextTokenError("token carries no exp", "claims");
   }
-  if (typeof claims.iat === "number" && claims.iat - leeway > seconds) {
-    throw new ContextTokenError("token is not valid yet");
+  if (claims.exp + leeway < seconds) {
+    throw new ContextTokenError("token has expired", "expired");
+  }
+  if (claims.iat !== undefined && !Number.isInteger(claims.iat)) {
+    throw new ContextTokenError("iat is not a time", "claims");
+  }
+  if (claims.iat !== undefined && claims.iat - leeway > seconds) {
+    throw new ContextTokenError("token is not valid yet", "not_yet_valid");
+  }
+  if (typeof claims.jti !== "string" || !claims.jti) {
+    throw new ContextTokenError("token carries no jti", "claims");
+  }
+  if (typeof claims.community_ref !== "string" || !claims.community_ref) {
+    throw new ContextTokenError("token names no community", "claims");
   }
   if (!COMMUNITY_STATUSES.includes(claims.community_status)) {
-    throw new ContextTokenError(`unknown community status ${String(claims.community_status)}`);
+    throw new ContextTokenError(`unknown community status ${String(claims.community_status)}`, "claims");
   }
   return claims;
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function decodeJson(segment: string): unknown {
   try {
     return JSON.parse(Buffer.from(segment, "base64url").toString("utf-8"));
   } catch {
-    throw new ContextTokenError("not a JWT");
+    throw new ContextTokenError("not a JWT", "malformed");
   }
 }

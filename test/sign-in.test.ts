@@ -106,6 +106,33 @@ describe("SignIn.begin", () => {
   });
 });
 
+describe("SignIn at an internal address", () => {
+  it("sends people to the public address and takes its ID tokens, while reaching Initiative at another", async () => {
+    const INTERNAL = "http://initiative:8173";
+    const reached: string[] = [];
+    const internal = (async (input: string | URL | Request, init: RequestInit = {}) => {
+      const url = String(input);
+      reached.push(url);
+      const publicUrl = url.replace(INTERNAL, ISSUER);
+      return fetchImpl(publicUrl === `${ISSUER}${JWKS_PATH}` || publicUrl === TOKEN_URL ? publicUrl : url, init);
+    }) as typeof fetch;
+    const client = new Initiative({
+      baseUrl: `${INTERNAL}/api/v1`,
+      publicBaseUrl: BASE,
+      publicId: PUBLIC_ID,
+      key: loadPrivateKey(plugin.privateKeyPem, "plugin-1"),
+      fetch: internal,
+      now: () => NOW,
+    }).signIn;
+    const pending = client.begin({ redirectUri: REDIRECT });
+    expect(new URL(pending.url).origin).toBe(ISSUER);
+    idTokenClaims = { nonce: pending.nonce };
+    const signedIn = await client.complete(`${REDIRECT}?code=icd_1&state=${pending.state}&iss=${ISSUER}`, pending);
+    expect(signedIn.claims.iss).toBe(ISSUER);
+    expect(reached.every((url) => url.startsWith(INTERNAL))).toBe(true);
+  });
+});
+
 describe("SignIn.complete", () => {
   it("spends the code with the verifier and the plug-in's key, and checks the ID token", async () => {
     const client = initiative().signIn;
@@ -136,11 +163,20 @@ describe("SignIn.complete", () => {
     expect(forms).toHaveLength(0);
   });
 
+  it("refuses a response that does not name who answered it, before spending anything", async () => {
+    const client = initiative().signIn;
+    const pending = client.begin({ redirectUri: REDIRECT });
+    await expect(client.complete(`${REDIRECT}?code=icd_1&state=${pending.state}`, pending)).rejects.toMatchObject({
+      error: "invalid_request",
+    });
+    expect(forms).toHaveLength(0);
+  });
+
   it("reports the person cancelling as the protocol's error", async () => {
     const client = initiative().signIn;
     const pending = client.begin({ redirectUri: REDIRECT });
     await expect(
-      client.complete(`${REDIRECT}?error=access_denied&state=${pending.state}`, pending)
+      client.complete(`${REDIRECT}?error=access_denied&state=${pending.state}&iss=${ISSUER}`, pending)
     ).rejects.toMatchObject({ error: "access_denied" });
   });
 
@@ -148,15 +184,15 @@ describe("SignIn.complete", () => {
     const client = initiative().signIn;
     const pending = client.begin({ redirectUri: REDIRECT });
     idTokenClaims = { nonce: "someone-elses" };
-    await expect(client.complete(`${REDIRECT}?code=icd_1&state=${pending.state}`, pending)).rejects.toThrow(/nonce/);
+    await expect(client.complete(`${REDIRECT}?code=icd_1&state=${pending.state}&iss=${ISSUER}`, pending)).rejects.toThrow(/nonce/);
 
     idTokenClaims = { nonce: pending.nonce, iss: "initiative" };
-    await expect(client.complete(`${REDIRECT}?code=icd_2&state=${pending.state}`, pending)).rejects.toThrow(
+    await expect(client.complete(`${REDIRECT}?code=icd_2&state=${pending.state}&iss=${ISSUER}`, pending)).rejects.toThrow(
       /from initiative/
     );
 
     idTokenClaims = { nonce: pending.nonce, aud: audienceFor(PUBLIC_ID) };
-    await expect(client.complete(`${REDIRECT}?code=icd_3&state=${pending.state}`, pending)).rejects.toThrow(
+    await expect(client.complete(`${REDIRECT}?code=icd_3&state=${pending.state}&iss=${ISSUER}`, pending)).rejects.toThrow(
       /token is for initiative-plugin:/
     );
   });
@@ -169,6 +205,14 @@ describe("SignIn.refresh", () => {
     expect(forms[0].get("grant_type")).toBe("refresh_token");
     expect(forms[0].get("refresh_token")).toBe("irt_first");
     expect(forms[0].get("client_assertion")).toBeTruthy();
+  });
+
+  it("refuses a renewal answered with an ID token that carries a nonce", async () => {
+    idTokenClaims = { nonce: "the-sign-ins-own" };
+    await expect(initiative().signIn.refresh("irt_first")).rejects.toMatchObject({
+      name: "SignInError",
+      error: "invalid_response",
+    });
   });
 
   it("ends the session when Initiative no longer honours the refresh token", async () => {

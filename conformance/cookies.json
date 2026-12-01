@@ -1,0 +1,98 @@
+{
+  "about": "The plug-in's session cookie, as a request carries it: read from every `Cookie` header, joined with `; `, each cookie `name=value` split on its first `=`, a value in double quotes unquoted, and a name repeated taking its last value. The session and the CSRF check read cookies the same way, so the check can never see fewer of the plug-in's cookies than the session does. `value` is what `cookie` reads as, or null when the request does not carry it.",
+  "cookie": "hoard_session",
+  "cases": [
+    {
+      "name": "one cookie",
+      "headers": [
+        "hoard_session=abc"
+      ],
+      "value": "abc"
+    },
+    {
+      "name": "several in one header",
+      "headers": [
+        "theme=dark; hoard_session=abc; lang=en"
+      ],
+      "value": "abc"
+    },
+    {
+      "name": "a malformed cookie before the session",
+      "headers": [
+        "x=\"a\"b; hoard_session=abc"
+      ],
+      "value": "abc"
+    },
+    {
+      "name": "an unclosed quote before the session",
+      "headers": [
+        "x=\"a; hoard_session=abc"
+      ],
+      "value": "abc"
+    },
+    {
+      "name": "split across headers",
+      "headers": [
+        "theme=dark",
+        "hoard_session=abc"
+      ],
+      "value": "abc"
+    },
+    {
+      "name": "no space after the separator",
+      "headers": [
+        "theme=dark;hoard_session=abc"
+      ],
+      "value": "abc"
+    },
+    {
+      "name": "a name repeated",
+      "headers": [
+        "hoard_session=old; hoard_session=new"
+      ],
+      "value": "new"
+    },
+    {
+      "name": "a cookie with no value before the session",
+      "headers": [
+        "flag; hoard_session=abc"
+      ],
+      "value": "abc"
+    },
+    {
+      "name": "a quoted value",
+      "headers": [
+        "hoard_session=\"abc\""
+      ],
+      "value": "abc"
+    },
+    {
+      "name": "an empty header",
+      "headers": [
+        ""
+      ],
+      "value": null
+    },
+    {
+      "name": "no cookie of the plug-in's",
+      "headers": [
+        "theme=dark"
+      ],
+      "value": null
+    },
+    {
+      "name": "names that only look like it",
+      "headers": [
+        "hoard_session_old=abc; xhoard_session=abc"
+      ],
+      "value": null
+    },
+    {
+      "name": "a value left encoded",
+      "headers": [
+        "hoard_session=a%3Db"
+      ],
+      "value": "a%3Db"
+    }
+  ]
+}

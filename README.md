@@ -904,19 +904,33 @@ speaks `Request` and `Response`. `serve` runs it on `node:http`, on `PORT`
 | `POST /v1/hooks/{name}` | Initiative's hook calls, on a lifecycle token for that hook. |
 | a page's path | The page's handler. |
 
-Every call's token is an EdDSA JWT, verified against the deployment's JWKS,
-which is cached and refetched once for a key it does not know. Only the set's
-Ed25519 keys are read, and a token signed any other way (RS256, ES256, `none`) is
-refused. Each kind carries its own `typ`
-(`initiative-context+jwt` on endpoint and hook calls, `initiative-handoff+jwt` on
-a page handoff), and each path takes only its own kind. Bodies are capped at 5 MiB. A
-refusal answers `{ "error": code, "detail": sentence }`.
+Every call's token is an EdDSA JWT, verified against the deployment's JWKS.
+The key set is cached for five minutes, and fetched again for a key it does not
+know or a signature none of its keys verifies, but never sooner than 30 seconds
+after the last fetch; a fetch that fails keeps the set already held. A token
+naming no key, from a deployment configured without a key id, is checked
+against every key published. Only the set's Ed25519 keys are read, and a token
+signed any other way (RS256, ES256, `none`) is refused. Each kind carries its
+own `typ` (`initiative-context+jwt` on endpoint and hook calls,
+`initiative-handoff+jwt` on a page handoff), and each path takes only its own
+kind. `exp` and `iat` are allowed 30 seconds of clock skew. Bodies are capped
+at 5 MiB. A refusal answers `{ "error": code, "detail": sentence }`.
+
+**Each token is taken once.** Initiative signs a fresh token for every call,
+every retry and every page it opens, so the server records each token's `jti`
+as it takes it, until five minutes past its expiry, and refuses one it has
+seen. The record is this process's own by default; a plug-in run as more
+than one replica gives them one they share as `spentTokens`, any object with
+`spend(jti, until)` that records a `jti` and answers whether it was new, in
+one step, such as a table with a unique `jti`.
 
 | Option | Default | |
 |---|---|---|
 | `baseUrl` | `INITIATIVE_BASE_URL` | Initiative's API as the plug-in reaches it, such as `http://initiative:8173/api/v1`. |
+| `publicBaseUrl` | `INITIATIVE_PUBLIC_BASE_URL`, else `baseUrl` | Initiative's API at its public address, such as `https://initiative.example.com/api/v1`, when `baseUrl` is another. Initiative takes the plug-in's assertions only when they are addressed to its public token endpoint, and Sign in with Initiative sends people there. In a listing's `runtime`, map it from the `app_api_public` fact. |
+| `spentTokens` | this process's own | Where the tokens the plug-in has taken are recorded. Give replicas one they share. |
 | `key` | `INITIATIVE_PLUGIN_PRIVATE_KEY`, `INITIATIVE_PLUGIN_KEY_ID` | The plug-in's key: PEM, PEM with literal `\n`, or base64 of the PEM, and the `kid` it is registered under (default: its RFC 7638 thumbprint). |
-| `dataDir` | `INITIATIVE_PLUGIN_DATA_DIR`, else `data` | With no key given, one is generated on first start and kept here as `plugin-key.pem`. |
+| `dataDir` | `INITIATIVE_PLUGIN_DATA_DIR`, else `data` | With no key given, one is generated on first start and kept here as `plugin-key.pem`. Replicas must share it, or be given the same key: Initiative reads the plug-in's keys from whichever replica answers. |
 | `manifest` | `manifest.json` | The built manifest. |
 | `context` | | Handed to every handler as `context`. |
 | `fetch`, `now`, `log`, `env` | | For tests and other runtimes. |
@@ -1094,11 +1108,21 @@ listingUid: plugin.uid })`, which reads billing's key from
   may not spend credits with `CREDITS_NOT_ALLOWED`, and a spend refuses a
   meter its listing's terms don't name with `METER_NOT_ALLOWED`.
 
-The plug-in authenticates with its key (`private_key_jwt`, RFC 7523). Tokens are
-opaque; the client caches each until shortly before it expires, shares one
-request between concurrent callers, and sends a call answered 401 once more on
-a fresh token. A refusal raises `InitiativeApiError` with Initiative's
-`detail`; the token endpoint's own refusal raises `InitiativeAuthError`.
+The plug-in authenticates with its key (`private_key_jwt`, RFC 7523), in an
+assertion addressed to Initiative's public token endpoint (`publicBaseUrl`).
+Tokens are opaque; the client caches each until shortly before it expires,
+shares one request between concurrent callers, and sends a call answered 401
+once more on a fresh token. Every request gives up after 10 seconds
+(`timeoutMs`).
+
+A refusal stays a refusal however often it is tried; Initiative not answering
+may pass:
+
+| Error | When | |
+|---|---|---|
+| `InitiativeAuthError` | the token endpoint refused (`invalid_grant`, `invalid_target`, `invalid_client`, …) | The plug-in was uninstalled, or removed from that initiative: stop, don't retry. `ConsentRequiredError` is the member's consent. |
+| `InitiativeApiError` | the API answered with an error status, with Initiative's `detail` | `retryable` is true for 408, 429 and 5xx. |
+| `InitiativeUnavailableError` | the request failed or timed out, or the token endpoint answered 408, 429 or 5xx | Try again later. `status` is null when there was no answer. |
 
 ## 6. Publish
 

@@ -13,7 +13,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { manifestOf } from "../src/define.js";
 import { generatePluginKeys, jwkThumbprint, loadPrivateKey, signJwt } from "../src/keys.js";
-import { createPlugin, entitlementMetrics, entitlementMetricsText, serve, type PluginHandler } from "../src/server.js";
+import {
+  MemorySpentTokens,
+  createPlugin,
+  entitlementMetrics,
+  entitlementMetricsText,
+  serve,
+  type PluginHandler,
+} from "../src/server.js";
 import { CONTEXT_TOKEN_TYPE, HANDOFF_TOKEN_TYPE } from "../src/tokens.js";
 import { issuesPlugin, trackerPlugin } from "./support/plugin.js";
 import { BILLING_PUBLIC_PEM, OTHER_PRIVATE_KEY, RSA_PUBLIC_PEM, statement } from "./support/statement.js";
@@ -233,6 +240,34 @@ describe("endpoint calls", () => {
     const { status, body } = await post("/v1/endpoints", { endpoint: "x", filler: "x".repeat(6 * 1024 * 1024) }, contextToken("x"));
     expect(status).toBe(413);
     expect(body).toEqual({ error: "too-large" });
+  });
+});
+
+describe("spent tokens", () => {
+  it("takes each context token for one call", async () => {
+    const token = contextToken("open-tickets");
+    expect((await invoke("open-tickets", { project: "p1" }, token)).status).toBe(200);
+    expect(await invoke("open-tickets", { project: "p1" }, token)).toMatchObject({
+      status: 401,
+      body: { error: "unauthorized", detail: "this token was already used" },
+    });
+  });
+
+  it("takes each lifecycle token for one call", async () => {
+    const token = hookToken("installed");
+    expect((await post("/v1/hooks/installed", {}, token)).status).toBe(204);
+    expect((await post("/v1/hooks/installed", {}, token)).status).toBe(401);
+  });
+
+  it("keeps a spent token past its exp and the leeway, then lets it go", async () => {
+    let seconds = 1_000;
+    const store = new MemorySpentTokens(() => seconds * 1000);
+    expect(await store.spend("j-1", 1_400)).toBe(true);
+    expect(await store.spend("j-1", 1_400)).toBe(false);
+    seconds = 1_400;
+    expect(await store.spend("j-1", 1_800)).toBe(false);
+    seconds = 1_401;
+    expect(await store.spend("j-1", 1_800)).toBe(true);
   });
 });
 
@@ -536,6 +571,24 @@ describe("pages", () => {
     expect((await get("/board/session", { Authorization: `Bearer ${token}` })).status).toBe(401);
   });
 
+  it("refuses a handoff presented again after its exp, while the leeway would still take it", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const token = handoffToken({ iat: now - 50, exp: now - 10 });
+    expect((await get("/board/session", { Authorization: `Bearer ${token}` })).status).toBe(200);
+    expect((await get("/board/session", { Authorization: `Bearer ${token}` })).status).toBe(401);
+  });
+
+  it("refuses a handoff spent on another replica sharing the store", async () => {
+    const spentTokens = new MemorySpentTokens();
+    const first = start({ spentTokens });
+    const second = start({ spentTokens });
+    const token = handoffToken();
+    const open = (replica: PluginHandler) =>
+      replica(new Request("http://plugin.test/board/session", { headers: { Authorization: `Bearer ${token}` } }));
+    expect((await open(first)).status).toBe(200);
+    expect((await open(second)).status).toBe(401);
+  });
+
   it("refuses a handoff for another page, or one not signed by the deployment", async () => {
     expect((await get("/board", { Authorization: `Bearer ${handoffToken({ surface_id: "settings" })}` })).status).toBe(401);
     const foreign = sign({ sub: "uapp_alice", surface_id: "board" }, stranger.privateKeyPem);
@@ -556,6 +609,7 @@ describe("starting", () => {
     expect(statSync(join(dir, "plugin-key.pem")).mode & 0o777).toBe(0o600);
     const again = start({ key: undefined, env: { INITIATIVE_PLUGIN_DATA_DIR: dir } });
     expect((await read(again(new Request("http://plugin.test/.well-known/jwks.json")))).keys[0].kid).toBe(kid);
+    expect(warnings.join("\n")).toMatch(/every replica must share it/);
   });
 
   it("reads Initiative's address and the key from the environment, and logs its fingerprint", async () => {

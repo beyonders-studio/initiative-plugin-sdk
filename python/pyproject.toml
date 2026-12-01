@@ -1,0 +1,63 @@
+[project]
+name = "initiative-plugin-sdk"
+# The same version as the TypeScript edition: one release, both languages
+# (scripts/check-python-version.mjs).
+version = "11.2.0"
+description = "Build a plug-in for Initiative in Python: verify Initiative's calls, call Initiative as an installation or a member, Sign in with Initiative, and the web layer a plug-in's own pages need."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = [
+  "cryptography>=45",
+  "httpx2>=2.16",
+]
+
+[project.optional-dependencies]
+# The ASGI routes Initiative calls, and the web layer: sessions, CSRF and
+# sign-in renewal chains.
+server = ["starlette>=0.46"]
+# The typed client for every route of Initiative's plug-in API (client.api).
+api = ["pydantic>=2.10"]
+# Sign-in renewal chains in the plug-in's own Postgres.
+sql = ["sqlalchemy[asyncio]>=2.0"]
+
+[project.urls]
+Homepage = "https://github.com/beyonders-studio/initiative-plugin-sdk"
+
+[dependency-groups]
+dev = [
+  "asyncpg>=0.30",
+  "datamodel-code-generator>=0.28",
+  "pydantic>=2.10",
+  "pytest>=9.0.3",
+  "pytest-asyncio>=1.3.0",
+  "ruff>=0.16.3",
+  "sqlalchemy[asyncio]>=2.0",
+  "starlette>=0.46",
+  "ty>=0.0.71",
+]
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["initiative_plugin_sdk"]
+
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+asyncio_default_test_loop_scope = "function"
+testpaths = ["tests"]

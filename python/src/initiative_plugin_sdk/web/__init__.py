@@ -1,0 +1,9 @@
+"""What a plug-in's own pages need beside Initiative's protocol (extra ``server``).
+
+| Module | Holds |
+|---|---|
+| :mod:`~initiative_plugin_sdk.web.sessions` | The plug-in's sessions: minted from a handoff or a sign-in, carried in a cookie or as a Bearer token, each only the way it was made to travel |
+| :mod:`~initiative_plugin_sdk.web.csrf` | Refusing an unsafe request that carries the plug-in's cookie from another site |
+| :mod:`~initiative_plugin_sdk.web.sealing` | Sealing what the plug-in hands out and reads back |
+| :mod:`~initiative_plugin_sdk.web.renewals` | Sign in with Initiative's renewals, each spent once, in a chain (extra ``sql``) |
+"""

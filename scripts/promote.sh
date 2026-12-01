@@ -99,6 +99,14 @@ files=(package.json package-lock.json)
 node scripts/generate-plugin-api.mjs >/dev/null
 files+=(schemas/plugin-api.json)
 
+# One release, both languages: the Python edition carries the same version.
+sed -i.bak -E "s/^version = \"[^\"]+\"$/version = \"$new\"/" python/pyproject.toml
+sed -i.bak -E "s/^__version__ = \"[^\"]+\"$/__version__ = \"$new\"/" python/src/initiative_plugin_sdk/__init__.py
+rm -f python/pyproject.toml.bak python/src/initiative_plugin_sdk/__init__.py.bak
+(cd python && uv lock --quiet)
+node scripts/check-python-version.mjs
+files+=(python/pyproject.toml python/src/initiative_plugin_sdk/__init__.py python/uv.lock)
+
 if [[ -f CHANGELOG.md ]]; then
   if ! grep -q '^## \[Unreleased\]' CHANGELOG.md; then
     echo "error: [Unreleased] section missing from CHANGELOG.md" >&2
