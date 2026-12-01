@@ -19,6 +19,7 @@ import {
   Initiative,
   InitiativeApiError,
   InitiativeAuthError,
+  InitiativeUnavailableError,
   loadPrivateKey,
   MissingScopeError,
   reportRestore,
@@ -162,6 +163,88 @@ describe("tokens", () => {
     const error = await client.asInstallation("gapp_1").config().catch((caught) => caught);
     expect(error).toBeInstanceOf(InitiativeAuthError);
     expect(error).toMatchObject({ error: "invalid_client", status: 401 });
+  });
+});
+
+describe("reaching Initiative", () => {
+  const INTERNAL = "http://initiative:8173/api/v1";
+
+  it("addresses the assertion to the public token endpoint when Initiative is reached at another address", async () => {
+    const seen: string[] = [];
+    const internal = (async (input: string | URL | Request, init: RequestInit = {}) => {
+      seen.push(String(input));
+      const form = new URLSearchParams(String(init.body));
+      expect(decode(form.get("client_assertion")!).aud).toBe(TOKEN_URL);
+      return json(200, { access_token: "token-1", token_type: "Bearer", expires_in: 600, scope: "projects:read" });
+    }) as typeof fetch;
+    const client = new Initiative({
+      baseUrl: INTERNAL,
+      publicBaseUrl: BASE,
+      publicId: "acme.tracker",
+      key: loadPrivateKey(keys.privateKeyPem, keys.kid),
+      fetch: internal,
+    });
+    await client.asInstallation("gapp_1").request("GET", "/projects/", { scope: "projects:read" }).catch(() => {});
+    expect(seen[0]).toBe(`${INTERNAL}/plugin-platform/oauth/token`);
+  });
+
+  const answering = (answer: () => Response | Promise<Response>) =>
+    new Initiative({
+      baseUrl: BASE,
+      publicId: "acme.tracker",
+      key: loadPrivateKey(keys.privateKeyPem, keys.kid),
+      fetch: (async () => answer()) as typeof fetch,
+      timeoutMs: 50,
+    });
+
+  it("tells a rate limit, a timeout or a server error at the token endpoint from a refusal", async () => {
+    for (const status of [408, 429, 500, 502, 503]) {
+      const error = await answering(() => json(status, { error: "Rate limit exceeded: 100 per 1 minute" }))
+        .asInstallation("gapp_1")
+        .request("GET", "/projects/", { scope: "projects:read" })
+        .catch((caught) => caught);
+      expect(error).toBeInstanceOf(InitiativeUnavailableError);
+      expect(error).toMatchObject({ status });
+    }
+    for (const [status, code] of [
+      [400, "invalid_target"],
+      [400, "invalid_grant"],
+      [401, "invalid_client"],
+    ] as const) {
+      const error = await answering(() => json(status, { error: code }))
+        .asInstallation("gapp_1")
+        .request("GET", "/projects/", { scope: "projects:read" })
+        .catch((caught) => caught);
+      expect(error).toBeInstanceOf(InitiativeAuthError);
+      expect(error).toMatchObject({ error: code, status });
+    }
+  });
+
+  it("reports a request that failed or took too long as Initiative being unavailable", async () => {
+    const failed = await answering(() => Promise.reject(new TypeError("fetch failed")))
+      .asInstallation("gapp_1")
+      .request("GET", "/projects/", { scope: "projects:read" })
+      .catch((caught) => caught);
+    expect(failed).toBeInstanceOf(InitiativeUnavailableError);
+    expect(failed).toMatchObject({ status: null });
+
+    const hanging = new Initiative({
+      baseUrl: BASE,
+      publicId: "acme.tracker",
+      key: loadPrivateKey(keys.privateKeyPem, keys.kid),
+      timeoutMs: 20,
+      fetch: ((_input: string | URL | Request, init: RequestInit = {}) =>
+        new Promise((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(init.signal?.reason)))) as typeof fetch,
+    });
+    const slow = (await hanging.asInstallation("gapp_1").request("GET", "/projects/", { scope: "projects:read" }).catch((caught) => caught)) as Error;
+    expect(slow).toBeInstanceOf(InitiativeUnavailableError);
+    expect(String(slow.message)).toMatch(/timed out/);
+  });
+
+  it("marks an API error that may pass as retryable", () => {
+    expect(new InitiativeApiError(503, null).retryable).toBe(true);
+    expect(new InitiativeApiError(429, null).retryable).toBe(true);
+    expect(new InitiativeApiError(404, null).retryable).toBe(false);
   });
 });
 
@@ -572,6 +655,17 @@ describe("the installation itself", () => {
     ]);
     const [form] = tokenForms();
     expect(form.get("installation")).toBeNull();
+  });
+
+  it("does not follow a next page to another origin", async () => {
+    answers.set("GET /api/v1/plugin-platform/installations", () =>
+      json(200, [{ installation: "gapp_1", active: true }], {
+        Link: '<https://elsewhere.example/api/v1/plugin-platform/installations?page=2>; rel="next"',
+      })
+    );
+    const error = await initiative().installations().catch((caught) => caught);
+    expect(error).toBeInstanceOf(InitiativeApiError);
+    expect(sent.some((one) => one.url.startsWith("https://elsewhere.example"))).toBe(false);
   });
 });
 

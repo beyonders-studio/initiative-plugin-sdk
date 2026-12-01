@@ -73,6 +73,23 @@ function options(fetchImpl: typeof fetch) {
   };
 }
 
+async function refusalCode(promise: Promise<unknown>): Promise<string> {
+  const failure = await promise.then(
+    () => null,
+    (caught) => caught
+  );
+  if (!(failure instanceof ContextTokenError)) throw new Error(`expected a ContextTokenError, got ${String(failure)}`);
+  return failure.code;
+}
+
+/** A token whose header names no key, as a deployment configured without a key id signs. */
+function signJwtWithoutKid(key: ReturnType<typeof loadPrivateKey>, payload: Record<string, unknown>): string {
+  const header = Buffer.from(JSON.stringify({ alg: "EdDSA", typ: CONTEXT_TOKEN_TYPE })).toString("base64url");
+  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  const signature = sign(null, Buffer.from(`${header}.${body}`), key.key).toString("base64url");
+  return `${header}.${body}.${signature}`;
+}
+
 async function refusal(promise: Promise<unknown>): Promise<string> {
   const failure = await promise.then(
     () => null,
@@ -144,8 +161,11 @@ describe("verifyContextToken", () => {
     for (const [extra, message] of [
       [{ act: "acme.automations" }, "act names no calling plug-in"],
       [{ act: { sub: "" } }, "act names no calling plug-in"],
-      [{ actor: "robot" }, "unknown actor robot"],
-      [{ actor: "member" }, "a member call names no member"],
+      [{ act: { sub: "acme.automations" } }, "a call from another plug-in names no actor"],
+      [{ actor: "installation" }, "an actor without a calling plug-in"],
+      [{ member: "m-1" }, "an actor without a calling plug-in"],
+      [{ act: { sub: "acme.automations" }, actor: "robot" }, "unknown actor robot"],
+      [{ act: { sub: "acme.automations" }, actor: "member" }, "a member call names no member"],
       [{ initiative_id: 0 }, "initiative_id is not an initiative"],
     ] as const) {
       const token = signJwt(signing, contextClaims(extra), CONTEXT_TOKEN_TYPE);
@@ -256,23 +276,95 @@ describe("verifyContextToken", () => {
     expect(await refusal(verifyContextToken("a.b.c", options(fetchImpl)))).toBe("not a JWT");
   });
 
-  it("refetches once for an unknown kid, so a rotation resolves", async () => {
+  it("refetches for an unknown kid, so a rotation resolves, but no sooner than 30 s after the last fetch", async () => {
     const next = generatePluginKeys({ kid: "platform-2" });
     const both = { keys: [...platform.jwks.keys, ...next.jwks.keys] };
     const { urls, fetchImpl } = jwksFetch([platform.jwks, both]);
+    let seconds = NOW;
+    const opts = {
+      ...options(fetchImpl),
+      jwks: new JwksCache({ fetchImpl, now: () => seconds * 1000 }),
+      now: () => seconds * 1000,
+    };
+    const at = (offset: number, extra: Record<string, unknown> = {}) =>
+      contextClaims({ iat: NOW + offset, exp: NOW + offset + 60, ...extra });
+
+    await verifyContextToken(signJwt(signing, at(0), CONTEXT_TOKEN_TYPE), opts);
+    const rotatedKey = loadPrivateKey(next.privateKeyPem, "platform-2");
+
+    // Inside the window the new key is not looked for yet.
+    seconds = NOW + 10;
+    expect(await refusal(verifyContextToken(signJwt(rotatedKey, at(10), CONTEXT_TOKEN_TYPE), opts))).toContain(
+      "platform-2"
+    );
+    expect(urls).toHaveLength(1);
+
+    seconds = NOW + 30;
+    await verifyContextToken(signJwt(rotatedKey, at(30), CONTEXT_TOKEN_TYPE), opts);
+    expect(urls).toHaveLength(2);
+
+    // A kid nobody published cannot make the cache fetch again inside the window.
+    const unknown = loadPrivateKey(next.privateKeyPem, "platform-9");
+    for (const offset of [31, 40, 59]) {
+      seconds = NOW + offset;
+      expect(await refusal(verifyContextToken(signJwt(unknown, at(offset), CONTEXT_TOKEN_TYPE), opts))).toContain(
+        "platform-9"
+      );
+    }
+    expect(urls).toHaveLength(2);
+  });
+
+  it("checks a token naming no key against every key published without one", async () => {
+    const keyless = { keys: platform.jwks.keys.map(({ kid: _kid, ...key }) => key) };
+    const { fetchImpl } = jwksFetch([keyless]);
+    const unnamed = loadPrivateKey(platform.privateKeyPem);
+    const token = signJwtWithoutKid(unnamed, contextClaims());
+    const verified = await verifyContextToken(token, options(fetchImpl));
+    expect(verified.community_ref).toBeTruthy();
+
+    const other = generatePluginKeys();
+    const forged = signJwtWithoutKid(loadPrivateKey(other.privateKeyPem), contextClaims());
+    expect(await refusalCode(verifyContextToken(forged, options(fetchImpl)))).toBe("signature");
+  });
+
+  it("keeps the key set it holds when a refetch fails, and does not retry inside the window", async () => {
+    let seconds = NOW;
+    let failing = false;
+    const urls: string[] = [];
+    const fetchImpl = (async (input: string | URL | Request) => {
+      urls.push(String(input));
+      return failing ? new Response("down", { status: 503 }) : new Response(JSON.stringify(platform.jwks));
+    }) as typeof fetch;
+    const opts = {
+      ...options(fetchImpl),
+      jwks: new JwksCache({ fetchImpl, now: () => seconds * 1000, cacheSeconds: 60 }),
+      now: () => seconds * 1000,
+    };
+    await verifyContextToken(signJwt(signing, contextClaims({ iat: NOW, exp: NOW + 60 }), CONTEXT_TOKEN_TYPE), opts);
+    failing = true;
+    for (const offset of [61, 62, 80]) {
+      seconds = NOW + offset;
+      const token = signJwt(signing, contextClaims({ iat: NOW + offset, exp: NOW + offset + 60 }), CONTEXT_TOKEN_TYPE);
+      await verifyContextToken(token, opts);
+    }
+    expect(urls).toHaveLength(2);
+  });
+
+  it("refuses with a code naming the first check that failed", async () => {
+    const { fetchImpl } = jwksFetch();
     const opts = options(fetchImpl);
-
-    await verifyContextToken(signJwt(signing, contextClaims(), CONTEXT_TOKEN_TYPE), opts);
-    const rotated = signJwt(loadPrivateKey(next.privateKeyPem, "platform-2"), contextClaims(), CONTEXT_TOKEN_TYPE);
-    await verifyContextToken(rotated, opts);
-    expect(urls).toHaveLength(2);
-
-    // A kid nobody published, against a set that was itself refetched in this
-    // window: refused without another fetch.
-    const unknown = signJwt(loadPrivateKey(next.privateKeyPem, "platform-9"), contextClaims(), CONTEXT_TOKEN_TYPE);
-    expect(await refusal(verifyContextToken(unknown, opts))).toContain("platform-9");
-    expect(await refusal(verifyContextToken(unknown, opts))).toContain("platform-9");
-    expect(urls).toHaveLength(2);
+    const cases: Array<[string, string]> = [
+      ["abc", "malformed"],
+      [signJwt(signing, contextClaims(), HANDOFF_TOKEN_TYPE), "type"],
+      [signJwt(signing, contextClaims({ aud: audienceFor("acme.other") }), CONTEXT_TOKEN_TYPE), "audience"],
+      [signJwt(signing, contextClaims({ iss: "elsewhere" }), CONTEXT_TOKEN_TYPE), "issuer"],
+      [signJwt(signing, contextClaims({ exp: NOW - 31 }), CONTEXT_TOKEN_TYPE), "expired"],
+      [signJwt(signing, contextClaims({ iat: NOW + 31 }), CONTEXT_TOKEN_TYPE), "not_yet_valid"],
+      [signJwt(signing, contextClaims({ jti: "" }), CONTEXT_TOKEN_TYPE), "claims"],
+    ];
+    for (const [token, code] of cases) expect(await refusalCode(verifyContextToken(token, opts))).toBe(code);
+    expect(await verifyContextToken(signJwt(signing, contextClaims({ exp: NOW - 30 }), CONTEXT_TOKEN_TYPE), opts)).toBeTruthy();
+    expect(await verifyContextToken(signJwt(signing, contextClaims({ iat: NOW + 30 }), CONTEXT_TOKEN_TYPE), opts)).toBeTruthy();
   });
 });
 

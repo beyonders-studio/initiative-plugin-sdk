@@ -33,6 +33,8 @@ const REFRESH_TOKEN_GRANT = "refresh_token";
 /** What Initiative's token endpoint client gives this module. */
 interface TokenEndpoint {
   readonly baseUrl: string;
+  /** The API base at the deployment's public address, where people are sent. */
+  readonly publicBaseUrl: string;
   readonly fetch: typeof fetch;
   readonly now: () => number;
   request(form: Array<[string, string]>): Promise<Record<string, unknown>>;
@@ -79,13 +81,16 @@ export class SignIn {
   /** The deployment's own address: the ID token's issuer. */
   readonly issuer: string;
   private readonly jwks: JwksCache;
+  /** Where the deployment's keys are read: its address as the plug-in reaches it. */
+  private readonly keysAt: string;
 
   constructor(
     private readonly tokens: TokenEndpoint,
     private readonly options: Pick<InitiativeOptions, "publicId">
   ) {
-    this.issuer = tokens.baseUrl.replace(/\/api\/v1$/, "");
+    this.issuer = tokens.publicBaseUrl.replace(/\/api\/v1$/, "");
     this.jwks = new JwksCache({ fetchImpl: tokens.fetch, now: tokens.now });
+    this.keysAt = tokens.baseUrl.replace(/\/api\/v1$/, "");
   }
 
   /**
@@ -123,9 +128,14 @@ export class SignIn {
       returned instanceof URLSearchParams
         ? returned
         : new URL(returned.toString(), "http://returned.invalid").searchParams;
-    // RFC 9207: the response names who answered it.
+    // RFC 9207: the response names who answered it, and Initiative always
+    // does (its discovery document says so), so a response that does not is
+    // not Initiative's.
     const issuer = params.get("iss");
-    if (issuer !== null && issuer !== this.issuer) {
+    if (issuer === null) {
+      throw new SignInError("invalid_request", "the response does not name who answered it");
+    }
+    if (issuer !== this.issuer) {
       throw new SignInError("invalid_request", `the response is from ${issuer}, not ${this.issuer}`);
     }
     if (params.get("state") !== pending.state) {
@@ -176,7 +186,7 @@ export class SignIn {
     }
     const claims = await verifyIdToken(idToken, {
       publicId: this.options.publicId,
-      baseUrl: this.issuer,
+      baseUrl: this.keysAt,
       jwks: this.jwks,
       issuer: this.issuer,
       now: this.tokens.now,

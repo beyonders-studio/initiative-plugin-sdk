@@ -48,10 +48,12 @@ import {
   COMMUNITY_STATUSES,
   ContextTokenError,
   JwksCache,
+  spentUntil,
   verifyContextToken,
   verifyHandoffToken,
   verifyLifecycleToken,
   type CommunityStatus,
+  type InitiativeTokenClaims,
   type VerifyOptions,
 } from "./tokens.js";
 import { pluginDocument, MANIFEST_PATH } from "./validate.js";
@@ -91,6 +93,41 @@ const JWKS_ROUTE = "/.well-known/jwks.json";
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
 
 /**
+ * Where the plug-in records the tokens it has taken, so that none is taken
+ * twice: every token Initiative sends is for one call, and a page's handoff
+ * for one opening.
+ *
+ * The default, {@link MemorySpentTokens}, is this process's own. A plug-in run
+ * as more than one replica gives every replica the same store, such as a
+ * table with a unique `jti` (`INSERT … ON CONFLICT DO NOTHING`), so a token
+ * spent on one is refused by the others.
+ */
+export interface SpentTokens {
+  /**
+   * Record `jti` as spent until `until`, in seconds since the epoch, when it
+   * is not already: answers whether it was not. Whether it was spent and the
+   * recording are one step, so two calls at once cannot both answer true.
+   */
+  spend(jti: string, until: number): Promise<boolean>;
+}
+
+/** A {@link SpentTokens} held in this process. */
+export class MemorySpentTokens implements SpentTokens {
+  private readonly spent = new Map<string, number>();
+
+  /** `now` in milliseconds since the epoch. */
+  constructor(private readonly now: () => number = Date.now) {}
+
+  async spend(jti: string, until: number): Promise<boolean> {
+    const seconds = Math.floor(this.now() / 1000);
+    for (const [held, expires] of this.spent) if (expires < seconds) this.spent.delete(held);
+    if (this.spent.has(jti)) return false;
+    this.spent.set(jti, until);
+    return true;
+  }
+}
+
+/**
  * A handler's refusal: answered with `status` and `{ error: code, detail }`.
  * Anything else a handler throws is answered 500.
  */
@@ -114,6 +151,18 @@ export interface Logger {
 export type PluginOptions = {
   /** Initiative's API base as the plug-in reaches it. Default: `INITIATIVE_BASE_URL`. */
   baseUrl?: string;
+  /**
+   * Initiative's API base at its public address, when the plug-in reaches it
+   * at another: what the plug-in's assertions are addressed to, and where Sign
+   * in with Initiative sends people. Default: `INITIATIVE_PUBLIC_BASE_URL`,
+   * else `baseUrl`.
+   */
+  publicBaseUrl?: string;
+  /**
+   * Where the tokens the plug-in has taken are recorded. Default: this
+   * process's own, which is enough for a single replica only.
+   */
+  spentTokens?: SpentTokens;
   /**
    * The plug-in's key: a PEM, a PEM with literal `\n`, or base64 of the PEM, and
    * the `kid` it is registered under (default: its thumbprint). Default:
@@ -152,11 +201,12 @@ export function createPlugin(
   const env = options.env ?? process.env;
   const baseUrl = options.baseUrl ?? env.INITIATIVE_BASE_URL;
   if (!baseUrl) throw new TypeError("Initiative's address is required: set INITIATIVE_BASE_URL");
+  const publicBaseUrl = options.publicBaseUrl ?? env.INITIATIVE_PUBLIC_BASE_URL ?? baseUrl;
   const log = options.log ?? consoleLogger;
   const fetchImpl = options.fetch ?? fetch;
   const now = options.now ?? Date.now;
   const context = (options.context ?? {}) as PluginContext;
-  const key = pluginKey(options, env);
+  const key = pluginKey(options, env, log);
   const manifest = builtManifest(plugin, options.manifest);
   const document = JSON.stringify(pluginDocument(manifest, { uid: plugin.uid, name: plugin.name }));
   const served = publicJwks(key);
@@ -168,7 +218,15 @@ export function createPlugin(
     issuerKeyPem: env[ENTITLEMENT_ISSUER_KEY_ENV] ?? null,
     warn: (message) => log.warn(message),
   });
-  const initiative = new Initiative({ baseUrl, publicId: plugin.publicId, key, fetch: fetchImpl, now, entitlements });
+  const initiative = new Initiative({
+    baseUrl,
+    publicBaseUrl,
+    publicId: plugin.publicId,
+    key,
+    fetch: fetchImpl,
+    now,
+    entitlements,
+  });
   const verify: VerifyOptions = { publicId: plugin.publicId, baseUrl, jwks: new JwksCache({ fetchImpl, now }), now };
   const endpoints = new Map<string, Exclude<EndpointDeclaration, { map: string }>>(
     Object.entries(plugin.endpoints ?? {}).flatMap(([name, endpoint]) =>
@@ -183,7 +241,7 @@ export function createPlugin(
     actionKinds.set(id, [...(actionKinds.get(id) ?? []), ...action.on]);
   }
   const pages = Object.entries(plugin.pages ?? {}).filter(([, page]) => page.handler);
-  const spent = new Map<string, number>();
+  const spent = options.spentTokens ?? new MemorySpentTokens(now);
 
   const base = (
     claims: { community_ref: string; community_status: CommunityStatus },
@@ -362,10 +420,6 @@ export function createPlugin(
       const claims = await verified(request, (token) => verifyHandoffToken(token, verify));
       if (claims instanceof Response) return claims;
       if (claims.surface_id !== id) return refuse(401, "unauthorized", `this token is for '${claims.surface_id}', not '${id}'`);
-      const seconds = Math.floor(now() / 1000);
-      for (const [jti, exp] of spent) if (exp < seconds) spent.delete(jti);
-      if (spent.has(claims.jti)) return refuse(401, "unauthorized", "this handoff token was already used");
-      spent.set(claims.jti, claims.exp);
       handoff = {
         ...base(claims, claims.initiative_id === undefined ? {} : { initiative: claims.initiative_id }),
         page: id,
@@ -378,17 +432,25 @@ export function createPlugin(
     return declaration.handler!({ request, handoff });
   }
 
-  /** The token's claims, or the 401 to answer with. */
-  async function verified<T>(request: Request, check: (token: string) => Promise<T>): Promise<T | Response> {
+  /** The token's claims, spent, or the 401 to answer with. */
+  async function verified<T extends InitiativeTokenClaims>(
+    request: Request,
+    check: (token: string) => Promise<T>
+  ): Promise<T | Response> {
     const header = request.headers.get("authorization") ?? "";
     const token = header.startsWith("Bearer ") ? header.slice("Bearer ".length).trim() : "";
     if (!token) return refuse(401, "unauthorized", "a bearer token is required");
+    let claims: T;
     try {
-      return await check(token);
+      claims = await check(token);
     } catch (error) {
       if (error instanceof ContextTokenError) return refuse(401, "unauthorized", error.message);
       throw error;
     }
+    if (!(await spent.spend(claims.jti, spentUntil(claims)))) {
+      return refuse(401, "unauthorized", "this token was already used");
+    }
+    return claims;
   }
 
   /** What a handler answered, or the refusal it threw. Anything else is logged and answered 500. */
@@ -467,8 +529,15 @@ function headersOf(incoming: IncomingHttpHeaders): Headers {
   return headers;
 }
 
-/** The plug-in's key: given, from the environment, or generated once and kept. */
-function pluginKey(options: PluginOptions, env: Record<string, string | undefined>): PluginSigningKey {
+/**
+ * The plug-in's key: given, from the environment, or generated once and kept.
+ *
+ * A generated key is this replica's own. Initiative reads the plug-in's
+ * published key set from whichever replica answers, so replicas that each
+ * generated their own are refused in turn: give every replica the same key,
+ * or the same data directory.
+ */
+function pluginKey(options: PluginOptions, env: Record<string, string | undefined>, log: Logger): PluginSigningKey {
   const given = options.key?.privateKey ?? env.INITIATIVE_PLUGIN_PRIVATE_KEY;
   if (given) return loadPrivateKey(pemText(given), options.key?.kid ?? env.INITIATIVE_PLUGIN_KEY_ID);
   const dir = options.dataDir ?? env.INITIATIVE_PLUGIN_DATA_DIR ?? "data";
@@ -477,6 +546,9 @@ function pluginKey(options: PluginOptions, env: Record<string, string | undefine
     mkdirSync(dir, { recursive: true });
     writeFileSync(path, generatePluginKeys().privateKeyPem, { mode: 0o600, flag: "wx" });
   }
+  log.warn(
+    `signing with the key kept in ${path}: every replica must share it, or set INITIATIVE_PLUGIN_PRIVATE_KEY`
+  );
   return loadPrivateKey(readFileSync(path, "utf-8"));
 }
 
