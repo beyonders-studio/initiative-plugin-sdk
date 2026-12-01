@@ -404,8 +404,11 @@ class Initiative:
                 error, description if isinstance(description, str) else None, response.status_code
             )
         if not isinstance(body, dict) or text(body.get("access_token")) is None:
-            raise InitiativeRefused(
-                "invalid_response", "token response carried no access_token", response.status_code
+            # A success or a redirect that carries no token, such as a
+            # proxy's page, has issued nothing and refused nothing.
+            raise InitiativeUnavailable(
+                f"token endpoint answered {response.status_code} without a token",
+                response.status_code,
             )
         token_type = body.get("token_type")
         if isinstance(token_type, str) and token_type.lower() != "bearer":

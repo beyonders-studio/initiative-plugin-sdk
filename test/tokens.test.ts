@@ -173,6 +173,16 @@ describe("verifyContextToken", () => {
     }
   });
 
+  it("reads the key set only from the deployment's own address, following no redirect", async () => {
+    const asked: Array<RequestInit["redirect"]> = [];
+    const fetchImpl = (async (_input: string | URL | Request, init: RequestInit = {}) => {
+      asked.push(init.redirect);
+      return new Response(JSON.stringify(platform.jwks), { status: 200 });
+    }) as typeof fetch;
+    await verifyContextToken(signJwt(signing, contextClaims(), CONTEXT_TOKEN_TYPE), options(fetchImpl));
+    expect(asked).toEqual(["error"]);
+  });
+
   it("finds the JWKS from the API base too", async () => {
     const { urls, fetchImpl } = jwksFetch();
     await verifyContextToken(signJwt(signing, contextClaims(), CONTEXT_TOKEN_TYPE), {
