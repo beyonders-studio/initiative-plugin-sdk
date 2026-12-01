@@ -1,4 +1,4 @@
-/** Counters, declared as a tool plug-in: the README's example. */
+/** Counters, declared as a tool plug-in: the guide's example (docs/tool-plugins.md). */
 
 import type { LayoutCardField, Manifest, Tool } from "../../src/manifest.js";
 
