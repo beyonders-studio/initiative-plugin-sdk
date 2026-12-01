@@ -74,11 +74,17 @@ _NAME = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 
 
 class SignInEnded(Exception):
-    """The person must sign in again. ``reason`` says why, for the log."""
+    """The person must sign in again. ``reason`` says why, for the log.
 
-    def __init__(self, reason: str) -> None:
+    ``ended_now`` says whether this presentation ended the sign-in. It is false
+    when the chain had ended before (``reason`` is then why it ended), and when
+    it was left as it was (``in_flight``, ``unknown``), so a plug-in recording
+    each sign-in that ends records it once."""
+
+    def __init__(self, reason: str, *, ended_now: bool = False) -> None:
         super().__init__(reason)
         self.reason = reason
+        self.ended_now = ended_now
 
 
 class RenewalUnavailable(Exception):
@@ -308,9 +314,9 @@ class RenewalChains:
                 .first()
             )
             if claimed_row is None:
-                reason = await self._refuse_unclaimed(db, secret_hash)
+                reason, ended_now = await self._refuse_unclaimed(db, secret_hash)
                 await db.commit()
-                raise SignInEnded(reason)
+                raise SignInEnded(reason, ended_now=ended_now)
             claimed = Claimed(**dict(claimed_row))
             if (client is not None and claimed.client != client) or not _same_client(
                 claimed.client_key, client_key
@@ -319,16 +325,16 @@ class RenewalChains:
                     "a renewal was presented by another client; its sign-in is ended (row %s)",
                     claimed.id,
                 )
-                await self._end(db, claimed.id, "misused")
+                ended_now = await self._end(db, claimed.id, "misused")
                 await db.commit()
-                raise SignInEnded("misused")
+                raise SignInEnded("misused", ended_now=ended_now)
             await db.commit()
 
         try:
             initiative_refresh, answer = await ask(claimed)
-        except SignInEnded:
+        except SignInEnded as ended:
             async with session() as db:
-                await self._end(db, claimed.id, "ended")
+                ended.ended_now = await self._end(db, claimed.id, "ended")
                 await db.commit()
             raise
         except Exception:
@@ -383,26 +389,30 @@ class RenewalChains:
         """Delete rows of chains that ended or ran out more than ``keep_ended`` ago."""
         await db.execute(self._sweep, {"cutoff": self._now() - self.keep_ended})
 
-    async def _end(self, db: AsyncSession, row_id: uuid.UUID, reason: str) -> None:
+    async def _end(self, db: AsyncSession, row_id: uuid.UUID, reason: str) -> bool:
+        """End the chain, answering whether any of it was live (or in flight)
+        until now."""
+        ended = False
         # Until a pass finds nothing left: a renewal that committed while the
         # chain was being ended is ended too.
         while (await db.execute(self._end_chain, {"id": row_id, "reason": reason})).first():
-            pass
+            ended = True
+        return ended
 
-    async def _refuse_unclaimed(self, db: AsyncSession, secret_hash: bytes) -> str:
+    async def _refuse_unclaimed(self, db: AsyncSession, secret_hash: bytes) -> tuple[str, bool]:
+        """Why a renewal could not be claimed, and whether refusing it ended
+        its chain."""
         row = (await db.execute(self._find, {"hash": secret_hash})).first()
         if row is None:
-            return "unknown"
+            return "unknown", False
         if (await db.execute(self._has_child, {"id": row.id})).first() is not None:
             logger.warning(
                 "a renewal was presented again after it was renewed; its sign-in is ended (row %s)",
                 row.id,
             )
-            await self._end(db, row.id, "reused")
-            return "reused"
+            return "reused", await self._end(db, row.id, "reused")
         if row.revoked_at is None:
-            await self._end(db, row.id, "expired")
-            return "expired"
+            return "expired", await self._end(db, row.id, "expired")
         # Claimed by a renewal still asking Initiative (the same client
         # retrying, perhaps), or a chain that already ended: left as it is.
-        return "in_flight" if row.revoked_reason == "renewed" else row.revoked_reason
+        return ("in_flight" if row.revoked_reason == "renewed" else row.revoked_reason), False
