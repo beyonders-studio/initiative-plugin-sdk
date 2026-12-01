@@ -40,7 +40,7 @@ import secrets
 import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, runtime_checkable
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from starlette.requests import Request
@@ -51,7 +51,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from initiative_plugin_sdk._jws import json_segment, whole_number
 from initiative_plugin_sdk.tokens import HandoffClaims
 from initiative_plugin_sdk.web._ended import RenewalUnavailable, SignInEnded
-from initiative_plugin_sdk.web.sealing import Sealer, Unsealable
+from initiative_plugin_sdk.web.sealing import Unsealable
 from initiative_plugin_sdk.web.sessions import SessionRefused, Sessions
 
 __all__ = [
@@ -59,6 +59,7 @@ __all__ = [
     "McpAuthorization",
     "McpSignIns",
     "RenewalUnavailable",
+    "Seals",
     "SignInEnded",
 ]
 
@@ -75,6 +76,11 @@ CODE_LIFETIME = 120
 MAX_BODY_BYTES = 16 * 1024
 #: The ``client`` a sign-in's renewal chain is opened for.
 CLIENT = "mcp"
+#: The longest user agent handed to the plug-in's renewals.
+USER_AGENT_LIMIT = 512
+#: Where the gate leaves the ``Authorization`` it checked, in the request's
+#: state, for the MCP server to carry to the routes its tools call.
+VERIFIED_AUTHORIZATION = "initiative_plugin_sdk_mcp_authorization"
 
 _MOST_REDIRECT_URIS = 8
 _LONGEST_REDIRECT_URI = 512
@@ -150,6 +156,21 @@ class Admitted:
         )
 
 
+@runtime_checkable
+class Seals(Protocol):
+    """What seals the registrations and codes handed out here: a
+    :class:`~initiative_plugin_sdk.web.sealing.Sealer`, or the plug-in's own."""
+
+    def seal(self, use: str, payload: Mapping[str, Any]) -> str:
+        """``payload`` sealed for ``use``."""
+        ...
+
+    def unseal(self, use: str, sealed: str, *, max_age: float | None = None) -> dict[str, Any]:
+        """The payload sealed for ``use``, or :class:`~initiative_plugin_sdk.web.sealing.Unsealable`;
+        one sealed more than ``max_age`` seconds ago is refused."""
+        ...
+
+
 class McpSignIns(Protocol):
     """What the plug-in's Sign in with Initiative does for an MCP client."""
 
@@ -163,8 +184,8 @@ class McpSignIns(Protocol):
         ...
 
     async def renew(self, renewal: str, *, client_key: str, user_agent: str | None) -> Admitted:
-        """Spend ``renewal``, made for the client ``client_key`` names, asking
-        Initiative again. Raises :class:`SignInEnded` when the person must sign
+        """Spend ``renewal`` through its chain as a client of the kind
+        :data:`CLIENT` that ``client_key`` names, asking Initiative again. Raises :class:`SignInEnded` when the person must sign
         in again and :class:`RenewalUnavailable` when Initiative did not
         answer, leaving the renewal as it was."""
         ...
@@ -231,6 +252,11 @@ def client_key(client_id: str) -> str:
     return "mcp-" + hashlib.sha256(client_id.encode()).hexdigest()[:32]
 
 
+def _same(presented: str, expected: str) -> bool:
+    """Whether two values are equal, compared in constant time as UTF-8."""
+    return secrets.compare_digest(presented.encode(), expected.encode())
+
+
 def _s256(verifier: str) -> str:
     digest = hashlib.sha256(verifier.encode("ascii")).digest()
     return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
@@ -271,15 +297,17 @@ class McpAuthorization:
 
     ``sessions`` mints and checks the clients' sessions, ``sealer`` seals their
     registrations and codes, and ``sign_ins`` is the plug-in's Sign in with
-    Initiative. While ``enabled`` answers false, every route here and the MCP
-    server answer 404."""
+    Initiative. ``sessions`` and ``sealer`` may each be given as a function
+    answering one, read every time it is used, for a plug-in whose keys are
+    loaded after its routes are built. While ``enabled`` answers false, every
+    route here and the MCP server answer 404."""
 
     def __init__(
         self,
         *,
         origin: str,
-        sessions: Sessions,
-        sealer: Sealer,
+        sessions: Sessions | Callable[[], Sessions],
+        sealer: Seals | Callable[[], Seals],
         sign_ins: McpSignIns,
         mcp_path: str = MCP_PATH,
         oauth_path: str = OAUTH_PATH,
@@ -287,13 +315,25 @@ class McpAuthorization:
         clock: Callable[[], float] = time.time,
     ) -> None:
         self.origin = origin.rstrip("/")
-        self.sessions = sessions
-        self.sealer = sealer
+        self._sessions = sessions
+        self._sealer = sealer
         self.sign_ins = sign_ins
         self.mcp_path = mcp_path.rstrip("/")
         self.oauth_path = oauth_path.rstrip("/")
         self.enabled = enabled
         self._clock = clock
+
+    @property
+    def sessions(self) -> Sessions:
+        """The sessions the clients' are minted and checked by."""
+        sessions = self._sessions
+        return sessions if isinstance(sessions, Sessions) else sessions()
+
+    @property
+    def sealer(self) -> Seals:
+        """What seals the registrations and codes handed out here."""
+        sealer = self._sealer
+        return sealer if isinstance(sealer, Seals) else sealer()
 
     # --- where things are -------------------------------------------------------
 
@@ -389,7 +429,8 @@ class McpAuthorization:
         raw = await _bounded_body(request)
         try:
             body = json.loads(raw) if raw else None
-        except ValueError:
+        except (ValueError, RecursionError):
+            # Anything that is not a JSON document of reasonable depth.
             body = None
         if not isinstance(body, dict):
             return _error("invalid_client_metadata")
@@ -533,7 +574,7 @@ class McpAuthorization:
         if not self._names_this_resource(form.get("resource")):
             return _error("invalid_target")
         key = client_key(client_id)
-        user_agent = request.headers.get("user-agent")
+        user_agent = (request.headers.get("user-agent") or "")[:USER_AGENT_LIMIT] or None
         grant_type = form.get("grant_type")
         if grant_type == "refresh_token":
             refresh_token = form.get("refresh_token", "")
@@ -559,9 +600,9 @@ class McpAuthorization:
         ):
             return _error("invalid_grant")
         if not (
-            secrets.compare_digest(_s256(verifier), challenge)
-            and secrets.compare_digest(key, made_for)
-            and secrets.compare_digest(form.get("redirect_uri", ""), redirect_uri)
+            _same(_s256(verifier), challenge)
+            and _same(key, made_for)
+            and _same(form.get("redirect_uri", ""), redirect_uri)
         ):
             await self.sign_ins.end(renewal, misused=True)
             return _error("invalid_grant")
@@ -621,19 +662,26 @@ class McpGate:
         self.authorization = authorization
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "websocket":
+            # The MCP server answers over HTTP only.
+            await send({"type": "websocket.close", "code": 1008})
+            return
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
         if not self.authorization.enabled():
             await _answer(send, 404, b'{"detail":"Not Found"}', [])
             return
-        authorization = next(
-            (value.decode("latin-1") for key, value in scope["headers"] if key == b"authorization"),
-            None,
-        )
-        if authorization is None:
+        presented = [
+            value.decode("latin-1") for key, value in scope["headers"] if key == b"authorization"
+        ]
+        if not presented:
             await self._refuse(send, presented=False)
             return
+        if len(presented) > 1:
+            await self._refuse(send, presented=True)
+            return
+        authorization = presented[0]
         scheme, _, token = authorization.partition(" ")
         try:
             session = (
@@ -646,7 +694,9 @@ class McpGate:
         if session is None or session.via != CLIENT:
             await self._refuse(send, presented=True)
             return
-        await self.app(scope, receive, send)
+        # The one Authorization checked here is the one a tool's call carries.
+        state = {**scope.get("state", {}), VERIFIED_AUTHORIZATION: authorization}
+        await self.app({**scope, "state": state}, receive, send)
 
     async def _refuse(self, send: Send, *, presented: bool) -> None:
         challenge = f'Bearer resource_metadata="{self.authorization.resource_metadata_url}"'

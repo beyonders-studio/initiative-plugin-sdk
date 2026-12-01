@@ -42,6 +42,7 @@ class SignIns:
         self.ended: list[tuple[str, bool]] = []
         self.spent: set[str] = set()
         self.renewed: list[tuple[str, str]] = []
+        self.user_agents: list[str | None] = []
         self.refuse: Exception | None = None
         self.count = 0
 
@@ -51,6 +52,7 @@ class SignIns:
 
     async def renew(self, renewal: str, *, client_key: str, user_agent: str | None) -> Admitted:
         self.renewed.append((renewal, client_key))
+        self.user_agents.append(user_agent)
         if self.refuse is not None:
             raise self.refuse
         self.count += 1
@@ -417,3 +419,84 @@ def test_nothing_answers_while_it_is_not_enabled(client: TestClient, enabled: li
         client.post("/api/v1/mcp/"),
     ):
         assert answer.status_code == 404
+
+
+def test_a_body_nested_past_reading_is_refused(client: TestClient) -> None:
+    answer = client.post(
+        "/api/v1/auth/oauth/register",
+        content=b"[" * 12_000,
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert (answer.status_code, answer.json()) == (400, {"error": "invalid_client_metadata"})
+
+
+def test_a_code_with_a_redirect_uri_of_any_text_is_compared_not_crashed_on(
+    client: TestClient, authorization: McpAuthorization, sign_ins: SignIns
+) -> None:
+    client_id, code = signed_in_code(client, authorization, sign_ins)
+
+    answer = exchange(client, client_id, code, redirect_uri="http://127.0.0.1:33418/caf\u00e9")
+
+    assert (answer.status_code, answer.json()) == (400, {"error": "invalid_grant"})
+    assert sign_ins.ended == [("r0", True)]
+
+
+def test_the_user_agent_handed_on_is_capped(client: TestClient, sign_ins: SignIns) -> None:
+    client_id = register(client)["client_id"]
+
+    client.post(
+        "/api/v1/auth/oauth/token",
+        data={"grant_type": "refresh_token", "client_id": client_id, "refresh_token": "r5"},
+        headers={"User-Agent": "a" * 5000},
+    )
+
+    assert sign_ins.user_agents == ["a" * 512]
+
+
+def test_the_gate_refuses_two_authorizations(client: TestClient, sessions: Sessions) -> None:
+    token = sessions.mint(
+        organization_id=7,
+        community_ref="gref_1",
+        member_ref="uref_alice",
+        page="stock",
+        initiative_id=None,
+        admin=False,
+        via="mcp",
+    )
+    bearer = ("Authorization", f"Bearer {token}")
+
+    answer = client.post("/api/v1/mcp/", headers=[bearer, bearer])
+
+    assert answer.status_code == 401
+    assert 'error="invalid_token"' in answer.headers["www-authenticate"]
+
+
+def test_sessions_and_sealer_may_be_read_when_used(sign_ins: SignIns) -> None:
+    built: list[str] = []
+    sessions = Sessions(app="hoard", key=generate_key("s-2"), cookie_secure=True)
+    sealer = Sealer("t" * 32, namespace="hoard")
+
+    def current_sessions() -> Sessions:
+        built.append("sessions")
+        return sessions
+
+    def current_sealer() -> Sealer:
+        built.append("sealer")
+        return sealer
+
+    authorization = McpAuthorization(
+        origin=ORIGIN, sessions=current_sessions, sealer=current_sealer, sign_ins=sign_ins
+    )
+    assert built == []
+    client = TestClient(Starlette(routes=authorization.routes), base_url=ORIGIN)
+
+    client_id = register(client)["client_id"]
+    tokens = client.post(
+        "/api/v1/auth/oauth/token",
+        data={"grant_type": "refresh_token", "client_id": client_id, "refresh_token": "r5"},
+    ).json()
+
+    assert sealer.unseal("mcp-client", client_id)["r"] == [REDIRECT]
+    assert sessions.verify(tokens["access_token"]).via == "mcp"
+    assert {"sessions", "sealer"} <= set(built)

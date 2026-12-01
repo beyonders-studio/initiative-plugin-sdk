@@ -78,9 +78,13 @@ def _app() -> tuple[FastAPI, McpServer]:
     app = FastAPI(lifespan=lifespan)
 
     @app.get("/api/v1/me", tags=["auth"])
-    async def read_me(claims: Session) -> dict[str, Any]:
+    async def read_me(claims: Session, request: Request) -> dict[str, Any]:
         """Who signed the client in, per :func:`read_me`."""
-        return {"member_ref": claims.member_ref, "organization_id": claims.organization_id}
+        return {
+            "member_ref": claims.member_ref,
+            "organization_id": claims.organization_id,
+            "headers": sorted(request.headers.keys()),
+        }
 
     @app.post("/api/v1/counts", tags=["stock"])
     async def count_lots(
@@ -176,10 +180,32 @@ def test_a_tool_calls_its_route_as_the_person_who_signed_the_client_in(
     assert called.status_code == 200, called.text
     result = called.json()["result"]
     assert result.get("isError") is not True
-    assert json.loads(result["content"][0]["text"]) == {
-        "member_ref": "uref_alice",
-        "organization_id": 7,
-    }
+    me = json.loads(result["content"][0]["text"])
+    assert (me["member_ref"], me["organization_id"]) == ("uref_alice", 7)
+
+
+def test_a_tool_call_carries_only_the_session_the_gate_checked(client: TestClient) -> None:
+    called = client.post(
+        "/api/v1/mcp/",
+        json={
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "read_me", "arguments": {}},
+        },
+        headers={
+            "Authorization": f"Bearer {_token()}",
+            "Accept": "application/json, text/event-stream",
+            "X-Forwarded-For": "203.0.113.9",
+            "X-Custom": "from-the-client",
+            "Origin": ORIGIN,
+        },
+    )
+
+    me = json.loads(called.json()["result"]["content"][0]["text"])
+    assert "authorization" in me["headers"]
+    for sent_by_the_client in ("x-forwarded-for", "x-custom", "origin"):
+        assert sent_by_the_client not in me["headers"]
 
 
 def test_the_server_answers_without_its_trailing_slash(client: TestClient) -> None:
