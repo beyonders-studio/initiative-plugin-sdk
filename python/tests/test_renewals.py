@@ -100,9 +100,13 @@ async def test_a_renewal_presented_again_ends_the_whole_chain(session) -> None: 
     renewed = await CHAINS.renew(session, first, client_key=None, ask=answered)
     with pytest.raises(SignInEnded) as ended:
         await CHAINS.renew(session, first, client_key=None, ask=answered)
-    assert ended.value.reason == "reused"
-    with pytest.raises(SignInEnded):
+    assert (ended.value.reason, ended.value.ended_now) == ("reused", True)
+    with pytest.raises(SignInEnded) as after:
         await CHAINS.renew(session, renewed.renewal, client_key=None, ask=answered)
+    assert (after.value.reason, after.value.ended_now) == ("reused", False)
+    with pytest.raises(SignInEnded) as again:
+        await CHAINS.renew(session, first, client_key=None, ask=answered)
+    assert (again.value.reason, again.value.ended_now) == ("reused", False)
     assert {reason for reason, _ in await rows(session)} == {"renewed", "reused"}
 
 
@@ -125,8 +129,9 @@ async def test_initiative_refusing_ends_the_chain(session) -> None:  # noqa: ANN
     async def refused(claimed: Claimed) -> tuple[str, str]:
         raise SignInEnded("invalid_grant")
 
-    with pytest.raises(SignInEnded):
+    with pytest.raises(SignInEnded) as ended:
         await CHAINS.renew(session, first, client_key=None, ask=refused)
+    assert (ended.value.reason, ended.value.ended_now) == ("invalid_grant", True)
     assert await rows(session) == [("ended", True)]
 
 
@@ -134,9 +139,10 @@ async def test_a_renewal_from_another_client_ends_the_chain(session) -> None:  #
     first = await opened(session, client_key="install-1")
     with pytest.raises(SignInEnded) as ended:
         await CHAINS.renew(session, first, client_key="install-2", ask=answered)
-    assert ended.value.reason == "misused"
-    with pytest.raises(SignInEnded):
+    assert (ended.value.reason, ended.value.ended_now) == ("misused", True)
+    with pytest.raises(SignInEnded) as after:
         await CHAINS.renew(session, first, client_key="install-1", ask=answered)
+    assert (after.value.reason, after.value.ended_now) == ("misused", False)
 
 
 async def test_a_renewal_presented_by_another_kind_of_client_ends_the_chain(session) -> None:  # noqa: ANN001
@@ -163,7 +169,7 @@ async def test_a_second_presentation_in_flight_is_refused_without_ending_anythin
     await asked.wait()
     with pytest.raises(SignInEnded) as refused:
         await CHAINS.renew(session, first, client_key=None, ask=answered)
-    assert refused.value.reason == "in_flight"
+    assert (refused.value.reason, refused.value.ended_now) == ("in_flight", False)
     release.set()
     renewed = await renewing
     assert (await CHAINS.renew(session, renewed.renewal, client_key=None, ask=answered)).answer
@@ -178,8 +184,9 @@ async def test_ending_a_chain_while_a_renewal_asks_initiative_stops_that_renewal
             await db.commit()
         return await answered(claimed)
 
-    with pytest.raises(SignInEnded):
+    with pytest.raises(SignInEnded) as ended:
         await CHAINS.renew(session, first, client_key=None, ask=signed_out_meanwhile)
+    assert (ended.value.reason, ended.value.ended_now) == ("signed_out", False)
     assert await rows(session) == [("signed_out", True)]
 
 
@@ -187,7 +194,7 @@ async def test_a_renewal_that_ran_out_ends_its_chain(session) -> None:  # noqa: 
     first = await opened(session, idle=timedelta(seconds=-1))
     with pytest.raises(SignInEnded) as ended:
         await CHAINS.renew(session, first, client_key=None, ask=answered)
-    assert ended.value.reason == "expired"
+    assert (ended.value.reason, ended.value.ended_now) == ("expired", True)
 
 
 async def test_a_newer_sign_in_on_the_same_client_replaces_the_old(session) -> None:  # noqa: ANN001
@@ -202,4 +209,4 @@ async def test_a_newer_sign_in_on_the_same_client_replaces_the_old(session) -> N
 async def test_an_unknown_renewal_is_refused(session) -> None:  # noqa: ANN001
     with pytest.raises(SignInEnded) as refused:
         await CHAINS.renew(session, "nonsense", client_key=None, ask=answered)
-    assert refused.value.reason == "unknown"
+    assert (refused.value.reason, refused.value.ended_now) == ("unknown", False)

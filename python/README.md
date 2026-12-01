@@ -107,7 +107,8 @@ token, and an MCP client's only on the routes named as tools (`mcp_routes`).
 `web.csrf.SameOriginOnly` refuses an unsafe request carrying the plug-in's
 cookie from another site. `web.renewals.RenewalChains` keeps Sign in with
 Initiative going with renewals each spent once: one presented again ends the
-whole chain.
+whole chain. A refused renewal raises `SignInEnded`, whose `ended_now` says
+whether that presentation ended the sign-in or found it already ended.
 
 ## Developing
 
