@@ -107,7 +107,9 @@ async def test_asks_for_a_member_token_with_the_member_as_subject(initiative: In
     )
 
 
-async def test_caches_tokens_and_shares_one_request_between_callers(initiative: Initiative_) -> None:
+async def test_caches_tokens_and_shares_one_request_between_callers(
+    initiative: Initiative_,
+) -> None:
     initiative.routes["GET /api/v1/c/0/projects/"] = httpx2.Response(200, json=[])
     client = initiative.initiative().as_installation("gref_1")
     await asyncio.gather(
@@ -131,11 +133,17 @@ async def test_drops_expired_tokens_from_the_cache(initiative: Initiative_) -> N
     assert len(sdk._cache) == 1
 
 
-async def test_sends_a_call_answered_401_once_more_on_a_fresh_token(initiative: Initiative_) -> None:
-    answers = iter([httpx2.Response(401, json={"detail": "expired"}), httpx2.Response(200, json=[])])
+async def test_sends_a_call_answered_401_once_more_on_a_fresh_token(
+    initiative: Initiative_,
+) -> None:
+    answers = iter(
+        [httpx2.Response(401, json={"detail": "expired"}), httpx2.Response(200, json=[])]
+    )
     initiative.routes["GET /api/v1/c/0/projects/"] = lambda request: next(answers)
-    await initiative.initiative().as_installation("gref_1").request(
-        "GET", "/projects/", scope="projects:read"
+    await (
+        initiative.initiative()
+        .as_installation("gref_1")
+        .request("GET", "/projects/", scope="projects:read")
     )
     assert [one.headers["authorization"] for one in initiative.calls()] == [
         "Bearer token-1",
@@ -187,7 +195,10 @@ async def test_follows_pages_but_never_off_initiatives_origin(initiative: Initia
     )
     initiative.routes["GET /api/v1/plugin-platform/installations"] = lambda request: next(pages)
     found = await initiative.initiative().installations()
-    assert [(one.installation, one.active) for one in found] == [("gref_1", True), ("gref_2", False)]
+    assert [(one.installation, one.active) for one in found] == [
+        ("gref_1", True),
+        ("gref_2", False),
+    ]
 
     initiative.routes["GET /api/v1/plugin-platform/installations"] = httpx2.Response(
         200,

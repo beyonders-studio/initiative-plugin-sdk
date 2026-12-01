@@ -238,3 +238,16 @@ async def test_sign_in_response(case: dict[str, Any]) -> None:
     else:
         assert spent == []
         assert failed.value.error == case["expect"]
+
+
+COOKIES = vectors("cookies.json")
+
+
+@pytest.mark.parametrize("case", COOKIES["cases"], ids=[case["name"] for case in COOKIES["cases"]])
+def test_cookies(case: dict[str, Any]) -> None:
+    from initiative_plugin_sdk.web.csrf import SameOriginOnly
+    from initiative_plugin_sdk.web.sessions import cookies_of
+
+    assert cookies_of(case["headers"]).get(COOKIES["cookie"]) == case["value"]
+    check = SameOriginOnly(None, cookie_names=[COOKIES["cookie"]], origins=[])  # type: ignore[arg-type]
+    assert check.carries_cookie(case["headers"]) == (case["value"] is not None)

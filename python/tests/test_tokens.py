@@ -48,7 +48,11 @@ class Keys:
     def answer(self, request: httpx2.Request) -> httpx2.Response:
         self.fetches += 1
         document = self.documents[min(self.fetches, len(self.documents)) - 1]
-        return document if isinstance(document, httpx2.Response) else httpx2.Response(200, json=document)
+        return (
+            document
+            if isinstance(document, httpx2.Response)
+            else httpx2.Response(200, json=document)
+        )
 
     def verifier(self, **options: Any) -> TokenVerifier:
         http = httpx2.AsyncClient(transport=httpx2.MockTransport(self.answer))
@@ -103,7 +107,9 @@ async def test_with_no_keys_held_a_failed_fetch_is_keys_unavailable() -> None:
 
 
 async def test_a_key_rotated_without_an_id_is_fetched_after_a_signature_fails() -> None:
-    keyless = lambda key: {"keys": [{k: v for k, v in public_jwks(key)["keys"][0].items() if k != "kid"}]}  # noqa: E731
+    def keyless(key: Any) -> dict[str, Any]:
+        return {"keys": [{k: v for k, v in public_jwks(key)["keys"][0].items() if k != "kid"}]}
+
     rotated = generate_key("unnamed")
     keys = Keys(keyless(PLATFORM), keyless(rotated))
     verifier = keys.verifier()
@@ -113,7 +119,9 @@ async def test_a_key_rotated_without_an_id_is_fetched_after_a_signature_fails() 
         # Re-sign with a header naming no key, as a deployment without a key id does.
         from initiative_plugin_sdk._jws import b64url_encode, encode_segment
 
-        signing_input = f"{encode_segment({'alg': 'EdDSA', 'typ': CONTEXT_TOKEN_TYPE})}.{token.split('.')[1]}"
+        signing_input = (
+            f"{encode_segment({'alg': 'EdDSA', 'typ': CONTEXT_TOKEN_TYPE})}.{token.split('.')[1]}"
+        )
         return f"{signing_input}.{b64url_encode(key.private_key.sign(signing_input.encode()))}"
 
     await verifier.context(unnamed(PLATFORM, NOW))

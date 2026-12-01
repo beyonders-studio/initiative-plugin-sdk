@@ -283,6 +283,31 @@ const statements = {
 };
 
 // ---------------------------------------------------------------------------
+// cookies.json: the cookies a request carries.
+
+const cookie = (name, headers, value) => ({ name, headers, value });
+const cookies = {
+  about:
+    "The plug-in's session cookie, as a request carries it: read from every `Cookie` header, joined with `; `, each cookie `name=value` split on its first `=`, a value in double quotes unquoted, and a name repeated taking its last value. The session and the CSRF check read cookies the same way, so the check can never see fewer of the plug-in's cookies than the session does. `value` is what `cookie` reads as, or null when the request does not carry it.",
+  cookie: "hoard_session",
+  cases: [
+    cookie("one cookie", ["hoard_session=abc"], "abc"),
+    cookie("several in one header", ["theme=dark; hoard_session=abc; lang=en"], "abc"),
+    cookie("a malformed cookie before the session", ['x="a"b; hoard_session=abc'], "abc"),
+    cookie("an unclosed quote before the session", ['x="a; hoard_session=abc'], "abc"),
+    cookie("split across headers", ["theme=dark", "hoard_session=abc"], "abc"),
+    cookie("no space after the separator", ["theme=dark;hoard_session=abc"], "abc"),
+    cookie("a name repeated", ["hoard_session=old; hoard_session=new"], "new"),
+    cookie("a cookie with no value before the session", ["flag; hoard_session=abc"], "abc"),
+    cookie("a quoted value", ['hoard_session="abc"'], "abc"),
+    cookie("an empty header", [""], null),
+    cookie("no cookie of the plug-in's", ["theme=dark"], null),
+    cookie("names that only look like it", ["hoard_session_old=abc; xhoard_session=abc"], null),
+    cookie("a value left encoded", ["hoard_session=a%3Db"], "a%3Db"),
+  ],
+};
+
+// ---------------------------------------------------------------------------
 
 const files = {
   "tokens.json": tokens,
@@ -290,6 +315,7 @@ const files = {
   "assertion.json": assertion,
   "sign-in-response.json": signInResponse,
   "statements.json": statements,
+  "cookies.json": cookies,
 };
 
 let stale = 0;

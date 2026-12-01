@@ -208,9 +208,10 @@ class SpentTokens(Protocol):
 
     A plug-in run as more than one replica gives every replica the same
     store, such as a table with a unique ``jti``
-    (``INSERT … ON CONFLICT DO NOTHING``)."""
+    (``INSERT … ON CONFLICT DO NOTHING``). ``community_ref`` is the community
+    the token is for, so a store may keep each community's apart."""
 
-    async def spend(self, jti: str, until: int) -> bool:
+    async def spend(self, jti: str, until: int, *, community_ref: str) -> bool:
         """Record ``jti`` as spent until ``until`` (seconds since the epoch)
         when it is not already, answering whether it was not. Whether it was
         spent and the recording are one step."""
@@ -224,7 +225,7 @@ class MemorySpentTokens:
         self._clock = clock
         self._spent: dict[str, int] = {}
 
-    async def spend(self, jti: str, until: int) -> bool:
+    async def spend(self, jti: str, until: int, *, community_ref: str = "") -> bool:
         now = int(self._clock())
         for held in [held for held, expires in self._spent.items() if expires < now]:
             del self._spent[held]

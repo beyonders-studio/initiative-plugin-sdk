@@ -100,7 +100,8 @@ const MAX_BODY_BYTES = 5 * 1024 * 1024;
  * The default, {@link MemorySpentTokens}, is this process's own. A plug-in run
  * as more than one replica gives every replica the same store, such as a
  * table with a unique `jti` (`INSERT … ON CONFLICT DO NOTHING`), so a token
- * spent on one is refused by the others.
+ * spent on one is refused by the others. `community` is the community the
+ * token is for, so a store may keep each community's apart.
  */
 export interface SpentTokens {
   /**
@@ -108,7 +109,7 @@ export interface SpentTokens {
    * is not already: answers whether it was not. Whether it was spent and the
    * recording are one step, so two calls at once cannot both answer true.
    */
-  spend(jti: string, until: number): Promise<boolean>;
+  spend(jti: string, until: number, community: string): Promise<boolean>;
 }
 
 /** A {@link SpentTokens} held in this process. */
@@ -118,7 +119,7 @@ export class MemorySpentTokens implements SpentTokens {
   /** `now` in milliseconds since the epoch. */
   constructor(private readonly now: () => number = Date.now) {}
 
-  async spend(jti: string, until: number): Promise<boolean> {
+  async spend(jti: string, until: number, _community?: string): Promise<boolean> {
     const seconds = Math.floor(this.now() / 1000);
     for (const [held, expires] of this.spent) if (expires < seconds) this.spent.delete(held);
     if (this.spent.has(jti)) return false;
@@ -447,7 +448,7 @@ export function createPlugin(
       if (error instanceof ContextTokenError) return refuse(401, "unauthorized", error.message);
       throw error;
     }
-    if (!(await spent.spend(claims.jti, spentUntil(claims)))) {
+    if (!(await spent.spend(claims.jti, spentUntil(claims), claims.community_ref))) {
       return refuse(401, "unauthorized", "this token was already used");
     }
     return claims;

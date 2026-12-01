@@ -12,6 +12,7 @@ here: add the case, regenerate, and make every edition pass it.
 | `assertion.json` | Where a plug-in's assertion is addressed when it reaches Initiative at a private address |
 | `sign-in-response.json` | Checking the address a person comes back to from Sign in with Initiative before its code is spent |
 | `statements.json` | Billing's entitlement statements, with versions numbered by the microsecond |
+| `cookies.json` | Reading the plug-in's session cookie, the same way for the session and the CSRF check (the web layer; TypeScript runs it once it has one) |
 
 Each file's `about` says how to run its cases.
 
