@@ -139,6 +139,16 @@ async def test_a_renewal_from_another_client_ends_the_chain(session) -> None:  #
         await CHAINS.renew(session, first, client_key="install-1", ask=answered)
 
 
+async def test_a_renewal_presented_by_another_kind_of_client_ends_the_chain(session) -> None:  # noqa: ANN001
+    first = await opened(session)
+    with pytest.raises(SignInEnded) as ended:
+        await CHAINS.renew(session, first, client_key=None, client="browser", ask=answered)
+    assert ended.value.reason == "misused"
+    second = await opened(session)
+    with pytest.raises(SignInEnded):
+        await CHAINS.renew(session, second, client_key="install-1", ask=answered)
+
+
 async def test_a_second_presentation_in_flight_is_refused_without_ending_anything(session) -> None:  # noqa: ANN001
     first = await opened(session)
     asked = asyncio.Event()
