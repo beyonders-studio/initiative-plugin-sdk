@@ -670,24 +670,6 @@ class Client:
             raise
         return statements.verify(body.get("statement"))
 
-    async def credits(self) -> dict[str, Any]:
-        """Where the community stands with its credits, and this listing's rates."""
-        return await self._installation_call("GET", "/credits")
-
-    async def spend_credits(self, key: str, units: Mapping[str, int]) -> dict[str, Any]:
-        """Spend the community's credits on work already done. The same
-        ``key`` again is the same spend, so retrying one is harmless."""
-        if not key:
-            raise ValueError("key is required")
-        if not units:
-            raise ValueError("units names at least one meter")
-        for meter, count in units.items():
-            if whole_number(count) is None or count < 0:
-                raise ValueError(f"units of {meter} is a whole number, zero or more, not {count}")
-        return await self._installation_call(
-            "POST", "/credits/spends", {"key": key, "units": dict(units)}
-        )
-
     async def request_consent(
         self,
         *,

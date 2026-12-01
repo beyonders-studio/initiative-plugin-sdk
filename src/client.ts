@@ -45,7 +45,6 @@ import type { Actor, BackupCall, ItemRef, RestoreCall } from "./define.js";
 import { signJwt, type PluginSigningKey } from "./keys.js";
 import { SignIn } from "./sign-in.js";
 import type { EntitlementStatements } from "./statements.js";
-import type { CommunityStatus } from "./tokens.js";
 
 export {
   generatePluginKeys,
@@ -250,51 +249,6 @@ export interface Entitlement {
   active: boolean;
   /** Why, when billing says: `term_full` is a community billing gives no seat. */
   reason: string | null;
-}
-
-/**
- * Where the community stands with its credits, as this install sees it, and
- * this listing's rates.
- */
-export interface Credits {
-  /** The community's status: work that spends credits starts only while it is `active`. */
-  status: CommunityStatus;
-  /** Whether the statement billing holds for this install is active. True when there is none. */
-  statementActive: boolean;
-  /** The community's credits each month, or null for unlimited. */
-  allowance: number | null;
-  /** What this month has drawn from the allowance. */
-  used: number;
-  /** The extra credits left beyond the allowance. */
-  extrasLeft: number;
-  /** What is left to spend, or null while the allowance is unlimited. */
-  remaining: number | null;
-  /** Credits per unit of each meter, by meter, so work can be counted before it is done. */
-  rates: Record<string, number>;
-}
-
-/** Work already done, to spend the community's credits on. */
-export interface CreditSpend {
-  /**
-   * The spend's own key, at most 128 characters. The same key again is the
-   * same spend: Initiative answers the first and spends nothing more, so a
-   * spend repeated or retried changes nothing.
-   */
-  key: string;
-  /** Whole units of work by meter, each a meter the listing's terms name. */
-  units: Record<string, number>;
-}
-
-/** What a spend came to, what covered it, and what is left after it. */
-export interface SpentCredits {
-  /** The units at the listing's rates, rounded up to a whole credit. */
-  credits: number;
-  fromAllowance: number;
-  fromExtras: number;
-  /** What neither the allowance nor the extras covered. */
-  uncovered: number;
-  /** What is left to spend, or null while the allowance is unlimited. */
-  remaining: number | null;
 }
 
 export interface ConsentRequest {
@@ -869,53 +823,6 @@ export class Client {
     return statements.verify(isRecord(body) ? body.statement : undefined, this.grant.installation);
   }
 
-  /**
-   * Where the community stands with its credits, and this listing's rates.
-   * Without billing the allowance is unlimited. Refused with 403
-   * `CREDITS_NOT_ALLOWED` for a listing that may not spend them, which is
-   * every listing on a deployment whose listings carry no terms.
-   */
-  async credits(): Promise<Credits> {
-    const body = (await this.installationCall("GET", "/credits")) as Record<string, unknown>;
-    return {
-      status: String(body.status ?? "") as CommunityStatus,
-      statementActive: body.statement_active === true,
-      allowance: nullableNumber(body.allowance),
-      used: Number(body.used ?? 0),
-      extrasLeft: Number(body.extras_left ?? 0),
-      remaining: nullableNumber(body.remaining),
-      rates: isRecord(body.rates) ? (body.rates as Record<string, number>) : {},
-    };
-  }
-
-  /**
-   * Spend the community's credits on work already done. The allowance is
-   * drawn first, then the extras. Without billing nothing is recorded. Refused
-   * with 403 `CREDITS_NOT_ALLOWED` for a listing that may not spend them, and
-   * `METER_NOT_ALLOWED` for a meter the listing's terms don't name.
-   */
-  async spendCredits(spend: CreditSpend): Promise<SpentCredits> {
-    if (!spend.key) throw new TypeError("key is required");
-    const units = Object.entries(spend.units);
-    if (!units.length) throw new TypeError("units names at least one meter");
-    for (const [meter, count] of units) {
-      if (!Number.isSafeInteger(count) || count < 0) {
-        throw new TypeError(`units of ${meter} is a whole number, zero or more, not ${count}`);
-      }
-    }
-    const body = (await this.installationCall("POST", "/credits/spends", {
-      key: spend.key,
-      units: spend.units,
-    })) as Record<string, unknown>;
-    return {
-      credits: Number(body.credits ?? 0),
-      fromAllowance: Number(body.from_allowance ?? 0),
-      fromExtras: Number(body.from_extras ?? 0),
-      uncovered: Number(body.uncovered ?? 0),
-      remaining: nullableNumber(body.remaining),
-    };
-  }
-
   /** Ask a member to let the plug-in act for them, on Initiative's own consent screen. */
   async requestConsent(request: ConsentRequest): Promise<Record<string, unknown>> {
     const body = await this.send(this.installationGrant(), "POST", "/plugin-platform/consent-requests", {
@@ -1160,9 +1067,6 @@ function nullableString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
 
-function nullableNumber(value: unknown): number | null {
-  return typeof value === "number" ? value : null;
-}
 
 /** The `rel="next"` target of a `Link` header (RFC 8288), or null. */
 /** `link` resolved against `from`, which it must not leave: the token goes only to Initiative. */
