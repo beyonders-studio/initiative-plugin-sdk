@@ -389,10 +389,12 @@ class Initiative:
         if response.is_error:
             error = body.get("error") if isinstance(body, dict) else None
             description = body.get("error_description") if isinstance(body, dict) else None
-            if not isinstance(error, str):
-                error, description = (
-                    "invalid_response",
-                    f"token endpoint answered {response.status_code}",
+            # A refusal is the protocol's (RFC 6749 §5.2): an answer that names
+            # no error, such as a proxy's, has not refused anything.
+            if not isinstance(error, str) or not error:
+                raise InitiativeUnavailable(
+                    f"token endpoint answered {response.status_code} without an error",
+                    response.status_code,
                 )
             if error == "consent_required":
                 raise ConsentRequired(

@@ -543,15 +543,14 @@ class Tokens {
       throw new InitiativeUnavailableError(`token endpoint answered ${response.status}`, response.status);
     }
     if (!response.ok) {
-      const error = typeof body?.error === "string" ? body.error : "invalid_response";
-      const description =
-        typeof body?.error_description === "string"
-          ? body.error_description
-          : typeof body?.error === "string"
-            ? undefined
-            : `token endpoint answered ${response.status}`;
-      if (error === "consent_required") throw new ConsentRequiredError(description, response.status);
-      throw new InitiativeAuthError(error, description, response.status);
+      // A refusal is the protocol's (RFC 6749 §5.2): an answer that names no
+      // error, such as a proxy's, has not refused anything.
+      if (typeof body?.error !== "string" || !body.error) {
+        throw new InitiativeUnavailableError(`token endpoint answered ${response.status} without an error`, response.status);
+      }
+      const description = typeof body.error_description === "string" ? body.error_description : undefined;
+      if (body.error === "consent_required") throw new ConsentRequiredError(description, response.status);
+      throw new InitiativeAuthError(body.error, description, response.status);
     }
     if (typeof body?.access_token !== "string" || !body.access_token) {
       throw new InitiativeAuthError("invalid_response", "token response carried no access_token", response.status);

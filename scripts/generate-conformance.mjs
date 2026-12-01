@@ -105,6 +105,7 @@ const tokenCases = [
   ["no exp", "context", context(endpointClaims({ exp: undefined })), refused("claims")],
   ["no jti", "context", context(endpointClaims({ jti: undefined })), refused("claims")],
   ["no community", "context", context(endpointClaims({ community_ref: undefined })), refused("claims")],
+  ["an install that is not one", "context", context(endpointClaims({ plugin_install_id: "3" })), refused("claims")],
   ["an unknown scope", "context", context(endpointClaims({ scope: "admin" })), refused("claims")],
   ["an actor without a calling plug-in", "context", context(endpointClaims({ actor: "installation" })), refused("claims")],
   ["a member without a calling plug-in", "context", context(endpointClaims({ member: "uref_alice" })), refused("claims")],
@@ -189,7 +190,7 @@ const tokens = {
 
 const tokenEndpoint = {
   about:
-    "Answers from Initiative's token endpoint, and what each means. `token`: a token was issued. `refused`, with the OAuth `error`: Initiative said no, and saying it again will not change that. `consent_required`: the member's consent is missing. `unavailable`: Initiative did not answer, or answered with a timeout, a rate limit or a server error; the same request may succeed later. `body` is sent as JSON, and null as no body at all; `text` is sent as it is; `failure` is a request that got no answer (`network`) or none in time (`timeout`).",
+    "Answers from Initiative's token endpoint, and what each means. `token`: a token was issued. `refused`, with the OAuth `error`: Initiative said no in the protocol (RFC 6749 §5.2), and saying it again will not change that; an answer naming no OAuth error has refused nothing. `consent_required`: the member's consent is missing. `unavailable`: Initiative did not answer, or answered with a timeout, a rate limit or a server error; the same request may succeed later. `body` is sent as JSON, and null as no body at all; `text` is sent as it is; `failure` is a request that got no answer (`network`) or none in time (`timeout`).",
   cases: [
     { name: "a token", status: 200, body: { access_token: "iat_1", token_type: "Bearer", expires_in: 600, scope: "projects:read" }, expect: "token" },
     { name: "a token of another type", status: 200, body: { access_token: "iat_1", token_type: "mac", expires_in: 600 }, expect: "refused", error: "invalid_response" },
@@ -198,7 +199,8 @@ const tokenEndpoint = {
     { name: "uninstalled", status: 400, body: { error: "invalid_grant", error_description: "unknown installation" }, expect: "refused", error: "invalid_grant" },
     { name: "an assertion Initiative does not take", status: 401, body: { error: "invalid_client" }, expect: "refused", error: "invalid_client" },
     { name: "a scope not granted", status: 400, body: { error: "invalid_scope" }, expect: "refused", error: "invalid_scope" },
-    { name: "a refusal that is not JSON", status: 400, text: "Bad Request", expect: "refused", error: "invalid_response" },
+    { name: "an error that is not JSON", status: 400, text: "Bad Request", expect: "unavailable" },
+    { name: "an error that names no OAuth error", status: 400, body: { detail: "not oauth" }, expect: "unavailable" },
     { name: "the member's consent is missing", status: 400, body: { error: "consent_required", error_description: "no live consent" }, expect: "consent_required" },
     { name: "rate-limited", status: 429, body: { error: "Rate limit exceeded: 100 per 1 minute" }, expect: "unavailable" },
     { name: "a timeout", status: 408, body: null, expect: "unavailable" },
