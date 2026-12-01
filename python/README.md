@@ -36,11 +36,15 @@ from initiative_plugin_sdk.server import EndpointCall, HookCall, Platform
 from initiative_plugin_sdk.statements import EntitlementStatements
 from initiative_plugin_sdk.tokens import TokenVerifier
 
-async def installed(call: HookCall) -> None:
-    ...  # call.community_ref is the community, from the verified token only
+
+async def installed(
+    call: HookCall,
+) -> None: ...  # call.community_ref is the community, from the verified token only
+
 
 async def open_tickets(call: EndpointCall) -> dict:
     return {"open": 3}
+
 
 platform = Platform(
     verifier=TokenVerifier(public_id="acme.tracker", base_url="http://initiative:8173"),
@@ -72,7 +76,7 @@ from initiative_plugin_sdk.client import Initiative
 from initiative_plugin_sdk.keys import load_private_key
 
 initiative = Initiative(
-    base_url="http://initiative:8173/api/v1",                # where the plug-in reaches it
+    base_url="http://initiative:8173/api/v1",  # where the plug-in reaches it
     public_base_url="https://initiative.example.com/api/v1",  # its public address
     public_id="acme.tracker",
     key=load_private_key(os.environ["INITIATIVE_PLUGIN_PRIVATE_KEY"]),

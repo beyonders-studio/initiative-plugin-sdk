@@ -409,18 +409,24 @@ def render(spec: dict[str, Any]) -> dict[Path, str]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--check", action="store_true", help="fail if the modules are stale")
     args = parser.parse_args()
     modules = render(json.loads(SPEC.read_text(encoding="utf-8")))
     if args.check:
         stale = [
-            path for path, text in modules.items()
+            path
+            for path, text in modules.items()
             if not path.is_file() or path.read_text(encoding="utf-8") != text
         ]
         if stale:
             names = ", ".join(str(path.relative_to(PYTHON)) for path in stale)
-            print(f"stale: {names}\nrun: uv run python scripts/generate_plugin_api.py", file=sys.stderr)
+            print(
+                f"stale: {names}\nrun: uv run python scripts/generate_plugin_api.py",
+                file=sys.stderr,
+            )
             return 1
         print("the typed client is what schemas/plugin-api.json generates")
         return 0
