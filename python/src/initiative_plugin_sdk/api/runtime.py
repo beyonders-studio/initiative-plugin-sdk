@@ -23,6 +23,14 @@ a newer Initiative does not break an older plug-in. Any other status raises
 
 A query parameter Initiative publishes as ``content: application/json`` goes
 as one JSON string; every other one goes as it is, a list repeating its key.
+
+**A plug-in may send each call its own way.** Every call is built into a
+:class:`Call` and handed to :meth:`Calls.send_call`, which by default checks
+the call's scopes against the client's token and sends it there. A plug-in
+that asks for a token narrowed to the scopes each call needs overrides
+:meth:`~Calls.send_call` (and, for errors of its own,
+:meth:`~Calls.call_refused` and :meth:`~Calls.call_misshapen`); the SDK
+still builds the request and checks the answer.
 """
 
 from __future__ import annotations
@@ -38,6 +46,8 @@ from pydantic import TypeAdapter, ValidationError
 from initiative_plugin_sdk.client import InitiativeApiError, MissingScope
 
 if TYPE_CHECKING:
+    import httpx2
+
     from initiative_plugin_sdk.client import Client
 
 
@@ -152,12 +162,74 @@ def response_adapter(operation: Operation) -> TypeAdapter[Any]:
     return adapter
 
 
+@dataclass(frozen=True)
+class Call:
+    """One call to an operation, built and ready to send."""
+
+    operation: Operation
+    #: The route, relative to the community, its path parameters quoted.
+    path: str
+    #: The query, a parameter Initiative publishes as JSON as one JSON
+    #: string, and none whose value is ``None``.
+    query: Mapping[str, Any]
+    body: Any
+    #: The call's arguments, path and query, which a scope may be picked by.
+    arguments: Mapping[str, Any]
+
+    @property
+    def scopes_follow_token(self) -> bool:
+        """Whether the scopes that admit the call are read off what the token
+        holds (a tool plug-in's): otherwise they are known before any token is."""
+        return isinstance(self.operation.scope, ScopeOfTool)
+
+    def scopes(self, held: frozenset[str] = frozenset()) -> frozenset[str]:
+        """The scopes that admit the call, any one of them, or
+        :class:`~initiative_plugin_sdk.client.MissingScope` when none can.
+        ``held`` is what the token carries, read only when
+        :attr:`scopes_follow_token`."""
+        return needed_scopes(self.operation, self.arguments, held)
+
+
 class Calls:
     """The base of the generated :class:`PluginApi`: one client, acting as
-    whoever it acts as (the installation, at its level, or a member)."""
+    whoever it acts as (the installation, at its level, or a member).
 
-    def __init__(self, client: Client) -> None:
+    ``client`` may be left out by a plug-in that overrides :meth:`send_call`."""
+
+    def __init__(self, client: Client | None = None) -> None:
         self._client = client
+
+    async def send_call(self, call: Call) -> httpx2.Response:
+        """Send ``call``, answering Initiative's response whatever its status.
+
+        By default the call's scopes are checked against what the client's
+        token holds (a write scope admitting its read), and nothing is sent
+        without one; then it goes on that token. Override this to send each
+        call another way, such as on a token asked for with ``call.scopes()``."""
+        client = self._client
+        if client is None:
+            raise TypeError("a PluginApi without a client sends its calls itself (send_call)")
+        held = frozenset(await client.scopes())
+        needs = call.scopes(held)
+        if not any(_writes_imply_reads(scope, held) for scope in needs):
+            raise MissingScope(" ".join(sorted(needs)))
+        return await client.send(
+            call.operation.method, call.path, query=call.query, json_body=call.body
+        )
+
+    def call_refused(self, call: Call, response: httpx2.Response) -> Exception:
+        """What a call answered with a status of 400 or more raises."""
+        detail = None
+        try:
+            answer = response.json()
+            detail = answer.get("detail") if isinstance(answer, dict) else None
+        except ValueError:
+            pass
+        return InitiativeApiError(response.status_code, detail)
+
+    def call_misshapen(self, call: Call, error: ValidationError) -> Exception:
+        """What a call answered in a shape other than its operation's raises."""
+        return ResponseShapeError(call.operation, error)
 
     async def _call(
         self,
@@ -172,22 +244,18 @@ class Calls:
             for name, value in (params or {}).items()
             if value is not None
         }
-        held = frozenset(await self._client.scopes())
-        needs = needed_scopes(operation, {**path, **query}, held)
-        if not any(_writes_imply_reads(scope, held) for scope in needs):
-            raise MissingScope(" ".join(sorted(needs)))
-        relative = operation.path.format_map(
-            {name: quote(str(value), safe="") for name, value in path.items()}
+        call = Call(
+            operation=operation,
+            path=operation.path.format_map(
+                {name: quote(str(value), safe="") for name, value in path.items()}
+            ),
+            query=query,
+            body=body,
+            arguments={**path, **query},
         )
-        response = await self._client.send(operation.method, relative, query=query, json_body=body)
+        response = await self.send_call(call)
         if response.status_code >= 400:
-            detail = None
-            try:
-                answer = response.json()
-                detail = answer.get("detail") if isinstance(answer, dict) else None
-            except ValueError:
-                pass
-            raise InitiativeApiError(response.status_code, detail)
+            raise self.call_refused(call, response)
         if operation.response is None:
             return None
         if operation.response is bytes:
@@ -195,4 +263,4 @@ class Calls:
         try:
             return response_adapter(operation).validate_json(response.content, strict=True)
         except ValidationError as exc:
-            raise ResponseShapeError(operation, exc) from None
+            raise self.call_misshapen(call, exc) from None

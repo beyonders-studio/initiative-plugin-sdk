@@ -117,3 +117,53 @@ async def test_a_tool_scope_is_matched_by_its_uid() -> None:
         await api.read_plugin_tool(kind="rows.K7M2QX8N4TVB9C")
     with pytest.raises(MissingScope):
         await api.read_plugin_tool(kind="rows.ZZZZZZZZZZZZZZ")
+
+
+async def test_a_plug_in_may_send_each_call_its_own_way() -> None:
+    from pydantic import ValidationError
+
+    from initiative_plugin_sdk.api.operations import PluginApi
+    from initiative_plugin_sdk.api.runtime import Call
+
+    class Mine(Exception):
+        pass
+
+    sent: list[tuple[Call, frozenset[str]]] = []
+
+    class OwnWay(PluginApi):
+        def __init__(self, answer: httpx2.Response) -> None:
+            super().__init__()
+            self.answer = answer
+
+        async def send_call(self, call: Call) -> httpx2.Response:
+            sent.append((call, call.scopes()))
+            return self.answer
+
+        def call_refused(self, call: Call, response: httpx2.Response) -> Exception:
+            return Mine(call.operation.id, response.status_code)
+
+        def call_misshapen(self, call: Call, error: ValidationError) -> Exception:
+            return Mine(call.operation.id, "shape")
+
+    assert await OwnWay(httpx2.Response(200, json=[TAG])).list_tags() == [TAG]
+    call, scopes = sent[0]
+    assert (call.operation.id, call.path, scopes) == ("list_tags", "/tags/", {"tags:read"})
+    assert not call.scopes_follow_token
+
+    with pytest.raises(Mine) as refused:
+        await OwnWay(httpx2.Response(404, json={"detail": "PROJECT_NOT_FOUND"})).read_project(
+            project_id=7
+        )
+    assert refused.value.args == ("read_project", 404)
+    assert sent[1][0].path == "/projects/7"
+
+    with pytest.raises(Mine) as misshapen:
+        await OwnWay(httpx2.Response(200, json={"nope": 1})).list_tags()
+    assert misshapen.value.args == ("list_tags", "shape")
+
+
+async def test_the_default_way_needs_a_client() -> None:
+    from initiative_plugin_sdk.api.operations import PluginApi
+
+    with pytest.raises(TypeError, match="send_call"):
+        await PluginApi().list_tags()
