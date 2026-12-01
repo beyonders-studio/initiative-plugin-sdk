@@ -1,0 +1,28 @@
+{
+  "about": "The assertion a plug-in signs to authenticate at the token endpoint. Initiative takes it only when `aud` is its public token endpoint exactly, while the request may go to an address only the deployment reaches. For each case: the token request goes to `request`, and the assertion carries `iss` and `sub` = the public id, `aud` as given, and a lifetime of 60 seconds.",
+  "publicId": "acme.tracker",
+  "lifetimeSeconds": 60,
+  "cases": [
+    {
+      "name": "reached at its public address",
+      "baseUrl": "https://initiative.example.com/api/v1",
+      "publicBaseUrl": null,
+      "request": "https://initiative.example.com/api/v1/plugin-platform/oauth/token",
+      "aud": "https://initiative.example.com/api/v1/plugin-platform/oauth/token"
+    },
+    {
+      "name": "reached at a private address",
+      "baseUrl": "http://initiative:8173/api/v1",
+      "publicBaseUrl": "https://initiative.example.com/api/v1",
+      "request": "http://initiative:8173/api/v1/plugin-platform/oauth/token",
+      "aud": "https://initiative.example.com/api/v1/plugin-platform/oauth/token"
+    },
+    {
+      "name": "addresses written with a trailing slash",
+      "baseUrl": "http://initiative:8173/api/v1/",
+      "publicBaseUrl": "https://initiative.example.com/api/v1/",
+      "request": "http://initiative:8173/api/v1/plugin-platform/oauth/token",
+      "aud": "https://initiative.example.com/api/v1/plugin-platform/oauth/token"
+    }
+  ]
+}

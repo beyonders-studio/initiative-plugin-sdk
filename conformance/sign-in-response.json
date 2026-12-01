@@ -1,0 +1,42 @@
+{
+  "about": "The address Initiative sends a person back to after Sign in with Initiative, checked before the code is spent. The sign-in was started with `state`, against the deployment at `issuer`. `expect` is `code` (spend it) or the error the sign-in fails with: `invalid_request` for a response that is not this sign-in's or not Initiative's, or the protocol's own error, which Initiative sends with its issuer and the state.",
+  "issuer": "https://initiative.example.com",
+  "state": "state-1",
+  "cases": [
+    {
+      "name": "a code",
+      "query": "code=icd_1&state=state-1&iss=https%3A%2F%2Finitiative.example.com",
+      "expect": "code"
+    },
+    {
+      "name": "a code from a response naming no issuer",
+      "query": "code=icd_1&state=state-1",
+      "expect": "invalid_request"
+    },
+    {
+      "name": "a code from another issuer",
+      "query": "code=icd_1&state=state-1&iss=https%3A%2F%2Felsewhere.example",
+      "expect": "invalid_request"
+    },
+    {
+      "name": "another sign-in's code",
+      "query": "code=icd_1&state=state-2&iss=https%3A%2F%2Finitiative.example.com",
+      "expect": "invalid_request"
+    },
+    {
+      "name": "no code",
+      "query": "state=state-1&iss=https%3A%2F%2Finitiative.example.com",
+      "expect": "invalid_request"
+    },
+    {
+      "name": "the person cancelled",
+      "query": "error=access_denied&state=state-1&iss=https%3A%2F%2Finitiative.example.com",
+      "expect": "access_denied"
+    },
+    {
+      "name": "an error naming no issuer",
+      "query": "error=access_denied&state=state-1",
+      "expect": "invalid_request"
+    }
+  ]
+}
