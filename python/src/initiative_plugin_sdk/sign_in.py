@@ -172,6 +172,10 @@ class SignIn:
                 "invalid_response", "the token response carries no ID token or refresh token"
             )
         claims = await self._verifier.id_token(id_token, issuer=self.issuer, nonce=nonce)
+        # A renewal answers with a fresh ID token that carries no nonce: one
+        # that does is the sign-in's own, answered again.
+        if nonce is None and claims.nonce is not None:
+            raise SignInError("invalid_response", "a renewal's ID token carries no nonce")
         return SignedIn(
             claims=claims, id_token=id_token, refresh_token=refresh_token, expires_at=claims.exp
         )

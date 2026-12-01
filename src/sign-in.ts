@@ -192,6 +192,11 @@ export class SignIn {
       now: this.tokens.now,
       ...(nonce !== undefined ? { nonce } : {}),
     });
+    // A renewal answers with a fresh ID token that carries no nonce: one that
+    // does is the sign-in's own, answered again.
+    if (nonce === undefined && claims.nonce !== undefined) {
+      throw new SignInError("invalid_response", "a renewal's ID token carries no nonce");
+    }
     return { claims, idToken, refreshToken, expiresAt: claims.exp * 1000 };
   }
 }

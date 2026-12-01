@@ -124,6 +124,9 @@ const tokenCases = [
   ["a context token presented as a handoff", "handoff", context(handoffClaims()), refused("type")],
   ["a handoff naming no member", "handoff", jws(header(HANDOFF), handoffClaims({ sub: undefined })), refused("claims")],
   ["a handoff naming no page", "handoff", jws(header(HANDOFF), handoffClaims({ surface_id: undefined })), refused("claims")],
+  ["a handoff opened for the whole community", "handoff", jws(header(HANDOFF), handoffClaims({ initiative_id: undefined })), ok],
+  ["a handoff naming an initiative that is not one", "handoff", jws(header(HANDOFF), handoffClaims({ initiative_id: "4" })), refused("claims")],
+  ["a handoff naming initiative 0", "handoff", jws(header(HANDOFF), handoffClaims({ initiative_id: 0 })), refused("claims")],
 ];
 
 const tokenKeyless = [

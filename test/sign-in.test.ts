@@ -207,6 +207,14 @@ describe("SignIn.refresh", () => {
     expect(forms[0].get("client_assertion")).toBeTruthy();
   });
 
+  it("refuses a renewal answered with an ID token that carries a nonce", async () => {
+    idTokenClaims = { nonce: "the-sign-ins-own" };
+    await expect(initiative().signIn.refresh("irt_first")).rejects.toMatchObject({
+      name: "SignInError",
+      error: "invalid_response",
+    });
+  });
+
   it("ends the session when Initiative no longer honours the refresh token", async () => {
     refusal = { error: "invalid_grant", error_description: "signed out" };
     await expect(initiative().signIn.refresh("irt_first")).rejects.toMatchObject({

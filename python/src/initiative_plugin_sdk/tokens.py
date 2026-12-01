@@ -596,16 +596,19 @@ def _member_and_page(payload: Mapping[str, Any], kind: str) -> tuple[str, str]:
     page = text(payload.get("surface_id"))
     if page is None:
         raise TokenRefused(f"{kind} names no page")
+    if "initiative_id" in payload:
+        initiative_id = whole_number(payload["initiative_id"])
+        if initiative_id is None or initiative_id <= 0:
+            raise TokenRefused("initiative_id is not an initiative")
     return member, page
 
 
 def _handoff_fields(payload: Mapping[str, Any], member: str, page: str) -> dict[str, Any]:
-    initiative_id = whole_number(payload.get("initiative_id"))
     permissions = payload.get("permissions")
     return {
         "member": member,
         "page": page,
-        "initiative_id": initiative_id if initiative_id and initiative_id > 0 else None,
+        "initiative_id": whole_number(payload.get("initiative_id")),
         "community_admin": payload.get("community_admin") is True,
         "initiative_moderator": payload.get("initiative_moderator") is True,
         "permissions": tuple(p for p in permissions if isinstance(p, str))

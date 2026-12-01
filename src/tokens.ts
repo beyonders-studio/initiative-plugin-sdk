@@ -480,7 +480,15 @@ export async function verifyHandoffToken(
   if (typeof claims.surface_id !== "string" || !claims.surface_id) {
     throw new ContextTokenError("handoff token names no page");
   }
+  checkInitiative(claims);
   return claims;
+}
+
+/** An initiative a handoff or an ID token names is one, or the page was opened for the whole community. */
+function checkInitiative(claims: HandoffClaims): void {
+  if (claims.initiative_id !== undefined && (!Number.isInteger(claims.initiative_id) || claims.initiative_id <= 0)) {
+    throw new ContextTokenError("initiative_id is not an initiative");
+  }
 }
 
 /**
@@ -508,6 +516,7 @@ export async function verifyIdToken(
   if (typeof claims.surface_id !== "string" || !claims.surface_id) {
     throw new ContextTokenError("ID token names no page");
   }
+  checkInitiative(claims);
   if (options.nonce !== undefined && claims.nonce !== options.nonce) {
     throw new ContextTokenError("ID token does not carry this sign-in's nonce");
   }
