@@ -109,6 +109,12 @@ class Renewed[T]:
     answer: T
 
 
+def _same_client(issued: str | None, presented: str | None) -> bool:
+    if issued is None or presented is None:
+        return issued is None and presented is None
+    return secrets.compare_digest(issued, presented)
+
+
 def _hash(secret: str) -> bytes:
     return hashlib.sha256(secret.encode("utf-8")).digest()
 
@@ -278,10 +284,13 @@ class RenewalChains:
         *,
         client_key: str | None,
         ask: Callable[[Claimed], Awaitable[tuple[str, T]]],
+        client: str | None = None,
         user_agent: str | None = None,
         idle: timedelta | None = None,
     ) -> Renewed[T]:
-        """Spend ``renewal``, presented by the client ``client_key`` names.
+        """Spend ``renewal``, presented by the client ``client_key`` names (and,
+        when given, a client of the kind ``client``): one issued to another
+        ends its chain.
 
         ``session()`` opens a session scoped to the community the renewal
         belongs to. ``ask(claimed)`` asks Initiative with the chain's refresh
@@ -303,8 +312,8 @@ class RenewalChains:
                 await db.commit()
                 raise SignInEnded(reason)
             claimed = Claimed(**dict(claimed_row))
-            if claimed.client_key is not None and not secrets.compare_digest(
-                claimed.client_key, client_key or ""
+            if (client is not None and claimed.client != client) or not _same_client(
+                claimed.client_key, client_key
             ):
                 logger.warning(
                     "a renewal was presented by another client; its sign-in is ended (row %s)",
