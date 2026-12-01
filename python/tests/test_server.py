@@ -203,6 +203,35 @@ def test_refuses_a_statement_before_its_handler_runs(client: TestClient, seen: l
     assert seen == []
 
 
+def test_refuses_every_statement_without_billings_key(seen: list[Any]) -> None:
+    keys = httpx2.AsyncClient(
+        transport=httpx2.MockTransport(
+            lambda request: httpx2.Response(200, json=public_jwks(PLATFORM))
+        )
+    )
+
+    async def entitlement(call: HookCall) -> None:
+        seen.append(call)
+
+    platform = Platform(
+        verifier=TokenVerifier(
+            public_id=PUBLIC_ID, base_url="https://initiative.example.com", jwks=JwksCache(keys)
+        ),
+        hooks={"entitlement": entitlement},
+        jwks={"keys": []},
+    )
+    client = TestClient(Starlette(routes=platform.routes()))
+    body = {"statement": "abc", "values": {"active": True}}
+
+    answer = post(client, "/v1/hooks/entitlement", body, hook_token("entitlement"))
+
+    assert (answer.status_code, answer.json()) == (
+        422,
+        {"error": "statement-refused", "detail": "no-key"},
+    )
+    assert seen == []
+
+
 def test_refuses_a_body_too_large_after_checking_the_token(client: TestClient) -> None:
     big = {"endpoint": OPEN, "params": {"blob": "x" * (5 * 1024 * 1024)}}
     assert post(client, "/v1/endpoints", big, None).status_code == 401

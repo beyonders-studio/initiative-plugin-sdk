@@ -229,7 +229,11 @@ class Platform:
         if not isinstance(raw, dict):
             return refusal(400, "invalid-request", "expected a json object")
         statement = None
-        if name == "entitlement" and self.statements is not None:
+        if name == "entitlement":
+            # Billing's signed statement, checked against billing's key: a
+            # plug-in that holds no key takes no statement.
+            if self.statements is None:
+                return refusal(422, "statement-refused", "no-key")
             try:
                 statement = self.statements.verify(raw.get("statement"))
             except StatementRefused as refused:
@@ -274,7 +278,7 @@ class Platform:
             chunks.append(chunk)
         try:
             return json.loads(b"".join(chunks))
-        except (ValueError, UnicodeDecodeError):
+        except (ValueError, UnicodeDecodeError, RecursionError):
             return None
 
     async def _answered(self, run: Callable[[], Awaitable[Any]], what: str) -> Any:
