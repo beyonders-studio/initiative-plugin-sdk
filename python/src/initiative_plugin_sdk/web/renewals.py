@@ -12,8 +12,9 @@ first to its live one.
   nothing is held across that call.
 * **Presented again, it ends the whole chain.** A renewal already replaced is
   a copy, and whoever holds it must not keep the sign-in going (``reused``).
-  One claimed by a renewal still in flight is refused and left alone: it may
-  be the same client retrying.
+  One claimed by a renewal still in flight is left alone and answered as
+  unavailable (:class:`RenewalUnavailable`), to be presented again: once the
+  renewal in flight has been replaced, presenting it again ends the chain.
 * **Initiative not answering is nobody's fault.** The claim is given back,
   to be tried again.
 * **Ending is final.** Ending a chain walks to its first row and down through
@@ -181,7 +182,8 @@ class RenewalChains:
         """)
         self._live_for_client = text(f"""
             SELECT id FROM {t}
-            WHERE client = :client AND client_key = :client_key AND revoked_at IS NULL
+            WHERE client = :client AND client_key = :client_key AND subject = :subject
+              AND revoked_at IS NULL
         """)
         self._sweep = text(f"DELETE FROM {t} WHERE revoked_at < :cutoff OR expires_at < :cutoff")
 
@@ -258,11 +260,16 @@ class RenewalChains:
         )
         return secret
 
-    async def replace(self, db: AsyncSession, *, client: str, client_key: str) -> int:
-        """End every live chain of one client (a phone app signing in again),
-        before a new one opens. Answers how many were ended."""
+    async def replace(self, db: AsyncSession, *, client: str, client_key: str, subject: str) -> int:
+        """End every live chain one member (``subject``) holds on one client
+        (a phone app signing in again), before a new one opens. Another
+        member's chains on the same client are theirs, and are left alone.
+        Answers how many were ended."""
         rows = (
-            await db.execute(self._live_for_client, {"client": client, "client_key": client_key})
+            await db.execute(
+                self._live_for_client,
+                {"client": client, "client_key": client_key, "subject": subject},
+            )
         ).all()
         for row in rows:
             await self._end(db, row.id, "replaced")
@@ -273,15 +280,15 @@ class RenewalChains:
         session: Callable[[], AbstractAsyncContextManager[AsyncSession]],
         renewal: str,
         *,
+        client: str,
         client_key: str | None,
         ask: Callable[[Claimed], Awaitable[tuple[str, T]]],
-        client: str | None = None,
         user_agent: str | None = None,
         idle: timedelta | None = None,
     ) -> Renewed[T]:
-        """Spend ``renewal``, presented by the client ``client_key`` names (and,
-        when given, a client of the kind ``client``): one issued to another
-        ends its chain.
+        """Spend ``renewal``, presented by a client of the kind ``client``
+        (``browser``, ``device``, ``mcp``) that ``client_key`` names: one
+        issued to another kind of client, or to another client, ends its chain.
 
         ``session()`` opens a session scoped to the community the renewal
         belongs to. ``ask(claimed)`` asks Initiative with the chain's refresh
@@ -290,7 +297,9 @@ class RenewalChains:
         back. It raises :class:`RenewalUnavailable` when Initiative did not
         answer (the renewal is given back) and :class:`SignInEnded` when the
         sign-in must end (the chain is ended). Raises :class:`SignInEnded`
-        whenever the person must sign in again."""
+        whenever the person must sign in again, and :class:`RenewalUnavailable`
+        itself when the renewal is claimed by a presentation still asking
+        Initiative: it is left as it is, to be presented again."""
         secret_hash = _hash(renewal)
         async with session() as db:
             claimed_row = (
@@ -301,11 +310,12 @@ class RenewalChains:
             if claimed_row is None:
                 reason, ended_now = await self._refuse_unclaimed(db, secret_hash)
                 await db.commit()
+                if reason == "in_flight":
+                    # Left as it is, for the client to present again.
+                    raise RenewalUnavailable("in_flight")
                 raise SignInEnded(reason, ended_now=ended_now)
             claimed = Claimed(**dict(claimed_row))
-            if (client is not None and claimed.client != client) or not _same_client(
-                claimed.client_key, client_key
-            ):
+            if claimed.client != client or not _same_client(claimed.client_key, client_key):
                 logger.warning(
                     "a renewal was presented by another client; its sign-in is ended (row %s)",
                     claimed.id,
