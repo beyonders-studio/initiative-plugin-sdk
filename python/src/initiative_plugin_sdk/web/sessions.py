@@ -18,8 +18,12 @@ How a session was made says how it may travel (``via``):
 :meth:`Sessions.from_request` takes each only the way it was made to travel:
 with an ``Authorization`` header the cookie is not read, a Bearer session must
 be a Bearer kind, a cookie's a cookie kind. An MCP client's session reaches
-only the routes the plug-in names as its tools (``mcp_routes``): a route is
-not a tool until it is named.
+only the routes the plug-in names as its tools (``mcp_routes``, by
+:func:`route_key`): a route is not a tool until it is named, and a plug-in
+that names none takes no MCP client's session anywhere.
+
+Served over https, the cookie is ``__Host-<app>_session``: sent only to the
+origin that set it, which no other host can set or overwrite.
 """
 
 from __future__ import annotations
@@ -110,13 +114,20 @@ _OWN = frozenset(
 )
 
 
+def route_key(endpoint: object) -> str:
+    """How a route is named among an MCP client's tools: by the function
+    that answers it, wherever the route is mounted. Pass the matched route's
+    ``endpoint`` as :meth:`Sessions.from_request`'s ``route``."""
+    return f"{getattr(endpoint, '__module__', '')}.{getattr(endpoint, '__qualname__', '')}"
+
+
 class Sessions:
     """Signs and checks one plug-in's sessions, under its own name: ``iss``
-    is ``app``, ``aud`` is ``<app>:session``, the cookie ``<app>_session``.
+    is ``app``, ``aud`` is ``<app>:session``, the cookie ``__Host-<app>_session``
+    over https and ``<app>_session`` otherwise.
 
-    ``key`` signs; a deployment may hold only ``public_key`` to verify
-    sessions another replica signed. ``cookie_secure`` is whether the plug-in
-    is served over https."""
+    ``key`` signs and checks. ``cookie_secure`` is whether the plug-in is
+    served over https."""
 
     def __init__(
         self,
@@ -132,7 +143,8 @@ class Sessions:
         if key is None:
             raise ValueError("a session key is required")
         self.app = app
-        self.cookie_name = f"{app}_session"
+        #: ``__Host-`` binds the cookie to this origin, and needs ``Secure``.
+        self.cookie_name = f"__Host-{app}_session" if cookie_secure else f"{app}_session"
         self.cookie_secure = cookie_secure
         self._key = key
         self._audience = f"{app}:session"
@@ -285,18 +297,21 @@ class Sessions:
     ) -> SessionClaims:
         """The request's session, taken only the way it was made to travel.
 
-        With ``mcp_routes``, an MCP client's session is taken only on a route
-        named there (``route``, the matched route's name): every other route
-        refuses it."""
-        authorization = connection.headers.get("authorization")
-        if authorization is not None:
-            scheme, _, token = authorization.partition(" ")
+        An MCP client's session is taken only on a route ``mcp_routes`` names
+        (``route``, the matched route's :func:`route_key`); without
+        ``mcp_routes`` it is taken nowhere. A request carrying more than one
+        ``Authorization`` header is refused."""
+        authorizations = connection.headers.getlist("authorization")
+        if len(authorizations) > 1:
+            raise SessionRefused("more than one Authorization header")
+        if authorizations:
+            scheme, _, token = authorizations[0].partition(" ")
             if scheme.lower() != "bearer" or not token.strip():
                 raise SessionRefused("not a Bearer session")
             session = self.verify(token.strip())
             if session.via not in BEARER_VIAS:
                 raise SessionRefused("this session travels in the cookie")
-            if session.via == "mcp" and mcp_routes is not None and route not in mcp_routes:
+            if session.via == "mcp" and (mcp_routes is None or route not in mcp_routes):
                 raise SessionRefused("an MCP client's session reaches only the plug-in's tools")
             return session
         token = request_cookies(connection).get(self.cookie_name)
@@ -323,5 +338,14 @@ class Sessions:
             path="/",
         )
 
-    def clear_cookie(self, response: Response) -> None:
-        response.delete_cookie(self.cookie_name, httponly=True, secure=self.cookie_secure, path="/")
+    def clear_cookie(self, response: Response, *, framed: bool) -> None:
+        """End a cookie session, with the attributes :meth:`set_cookie` gave
+        it: a browser keeps a cross-site cookie that a deletion without
+        ``SameSite=None`` names."""
+        response.delete_cookie(
+            self.cookie_name,
+            httponly=True,
+            secure=self.cookie_secure,
+            samesite="none" if framed and self.cookie_secure else "lax",
+            path="/",
+        )

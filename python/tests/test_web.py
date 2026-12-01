@@ -12,7 +12,7 @@ from starlette.testclient import TestClient
 from initiative_plugin_sdk.keys import generate_key
 from initiative_plugin_sdk.web.csrf import SameOriginOnly
 from initiative_plugin_sdk.web.sealing import Sealer, Unsealable
-from initiative_plugin_sdk.web.sessions import SessionRefused, Sessions
+from initiative_plugin_sdk.web.sessions import SessionRefused, Sessions, route_key
 
 NOW = 1_780_000_000
 
@@ -95,17 +95,47 @@ def test_each_session_travels_only_the_way_it_was_made_to() -> None:
     client = app_with(store)
     frame = mint(store)
     device = mint(store, via="device")
-    assert client.get("/whoami", headers={"Cookie": f"hoard_session={frame}"}).json() == {
+    assert client.get("/whoami", headers={"Cookie": f"__Host-hoard_session={frame}"}).json() == {
         "via": "frame"
     }
     assert client.get("/whoami", headers={"Authorization": f"Bearer {device}"}).json() == {
         "via": "device"
     }
     assert client.get("/whoami", headers={"Authorization": f"Bearer {frame}"}).status_code == 401
-    assert client.get("/whoami", headers={"Cookie": f"hoard_session={device}"}).status_code == 401
+    assert (
+        client.get("/whoami", headers={"Cookie": f"__Host-hoard_session={device}"}).status_code
+        == 401
+    )
     # An Authorization header means the cookie is not read.
-    both = {"Authorization": "Bearer nonsense", "Cookie": f"hoard_session={frame}"}
+    both = {"Authorization": "Bearer nonsense", "Cookie": f"__Host-hoard_session={frame}"}
     assert client.get("/whoami", headers=both).status_code == 401
+    # Nor is the cookie read under the name a host other than this one could set.
+    assert client.get("/whoami", headers={"Cookie": f"hoard_session={frame}"}).status_code == 401
+
+
+def test_the_cookie_is_bound_to_its_origin_over_https() -> None:
+    assert sessions().cookie_name == "__Host-hoard_session"
+    plain = Sessions(app="hoard", key=generate_key("s-1"), cookie_secure=False)
+    assert plain.cookie_name == "hoard_session"
+
+
+@pytest.mark.parametrize("framed", [True, False])
+def test_a_cookie_is_cleared_as_it_was_set(framed: bool) -> None:
+    store = sessions(clock=__import__("time").time())
+    setting, clearing = Response(), Response()
+    store.set_cookie(setting, mint(store), framed=framed)
+    store.clear_cookie(clearing, framed=framed)
+
+    def attributes(response: Response) -> set[str]:
+        header = response.headers["set-cookie"].lower()
+        return {
+            part.strip()
+            for part in header.split(";")[1:]
+            if not part.strip().startswith(("max-age", "expires"))
+        }
+
+    assert attributes(clearing) == attributes(setting)
+    assert ("samesite=none" in attributes(clearing)) is framed
 
 
 def test_an_mcp_clients_session_reaches_only_the_named_tools() -> None:
@@ -117,6 +147,34 @@ def test_an_mcp_clients_session_reaches_only_the_named_tools() -> None:
     # A phone app's session reaches every route.
     device = {"Authorization": f"Bearer {mint(store, via='device')}"}
     assert client.get("/whoami", headers=device).status_code == 200
+
+
+def test_an_mcp_clients_session_reaches_nothing_where_no_tools_are_named() -> None:
+    store = sessions(clock=__import__("time").time())
+    client = app_with(store)
+    mcp = {"Authorization": f"Bearer {mint(store, via='mcp')}"}
+    assert client.get("/tool", headers=mcp).status_code == 401
+    assert client.get("/whoami", headers=mcp).status_code == 401
+
+
+def test_a_request_carrying_two_authorizations_is_refused() -> None:
+    store = sessions(clock=__import__("time").time())
+    client = app_with(store)
+    device = f"Bearer {mint(store, via='device')}"
+    answer = client.get("/whoami", headers=[("Authorization", device), ("Authorization", device)])
+    assert answer.json() == {"refused": "more than one Authorization header"}
+
+
+def test_a_route_is_named_by_the_function_that_answers_it() -> None:
+    assert route_key(app_with) == f"{__name__}.app_with"
+
+
+def test_a_session_too_deeply_nested_to_read_is_refused() -> None:
+    from initiative_plugin_sdk._jws import b64url_encode
+
+    deep = b64url_encode(b"[" * 20_000)
+    with pytest.raises(SessionRefused):
+        sessions().verify(f"{deep}.{deep}.sig")
 
 
 def guarded() -> TestClient:
