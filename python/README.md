@@ -97,20 +97,44 @@ token endpoint.
 | `InitiativeRefused` | the token endpoint refused (`invalid_grant`, `invalid_target`, …) | Uninstalled, or removed from that initiative: stop, don't retry |
 | `ConsentRequired` | a member's consent is missing | |
 | `InitiativeApiError` | the API answered with an error status | `retryable` for 408, 429 and 5xx |
-| `InitiativeUnavailable` | no answer, a timeout, or the token endpoint answering 408, 429 or 5xx, or an error naming no OAuth error | Try again later |
+| `InitiativeUnavailable` | no answer, a timeout, or the token endpoint answering 408, 429 or 5xx, an error naming no OAuth error, a redirect, or a success carrying no token | Try again later |
 | `MissingScope` | the token does not hold the call's scope | Nothing was sent |
+
+A plug-in that sends its calls its own way, on a token it asks for with the
+scopes each call needs, subclasses `PluginApi` and overrides `send_call(call)`:
+`call` is the built request (`path`, `query`, `body`) and its `operation`, and
+`call.scopes(held)` names the scopes that admit it (`held` is read only when
+`call.scopes_follow_token`, for a tool plug-in's scope). The SDK still builds
+the request and checks the answer; `call_refused` and `call_misshapen` answer
+the errors a refusal and a misshapen answer raise.
 
 ## The plug-in's own pages
 
 `web.sessions.Sessions` mints the plug-in's session from a handoff or a
 sign-in. `from_request` takes each session only the way it was made to travel:
 `frame` and `browser` sessions in the cookie, `device` and `mcp` as a Bearer
-token, and an MCP client's only on the routes named as tools (`mcp_routes`).
+token. An MCP client's session is taken only on the routes named as tools
+(`mcp_routes`, by `route_key` of the matched endpoint as `route`), and nowhere
+without them. A request carrying two `Authorization` headers is refused.
+
+Served over https, the cookie is `__Host-<app>_session` (`<app>_session`
+otherwise), so no other host can set it. A plug-in that named the cookie
+before sees each open session once more as signed out: a framed page
+exchanges a fresh handoff. `clear_cookie(response, framed=...)` clears it with
+the attributes it was set with.
+
 `web.csrf.SameOriginOnly` refuses an unsafe request carrying the plug-in's
-cookie from another site. `web.renewals.RenewalChains` keeps Sign in with
-Initiative going with renewals each spent once: one presented again ends the
-whole chain. A refused renewal raises `SignInEnded`, whose `ended_now` says
-whether that presentation ended the sign-in or found it already ended.
+cookie from another site.
+
+`web.renewals.RenewalChains` keeps Sign in with Initiative going with renewals
+each spent once: one presented again ends the whole chain. `renew` takes the
+kind of client (`browser`, `device`, `mcp`) and its key, and a renewal issued
+to another ends its chain. `replace` ends the chains one member (`subject`)
+holds on one client. A refused renewal raises `SignInEnded`, whose `ended_now`
+says whether that presentation ended the sign-in or found it already ended. A
+renewal another presentation is still renewing raises `RenewalUnavailable`
+from `renew` itself, as Initiative not answering does: the client keeps it and
+presents it again.
 
 ## An MCP server
 
@@ -121,7 +145,9 @@ signed in as the person through Sign in with Initiative.
 through: registration, authorize, token and revocation, and their metadata.
 It takes only loopback redirect URIs and PKCE `S256`, and it mints the
 client's session itself (`via` `mcp`, no longer than Initiative's ID token).
-The plug-in gives it its sign-in as an `McpSignIns`:
+Its `sessions` and `sealer` (anything with `seal` and `unseal`, `Seals`) may be
+given as functions, read each time they are used. The plug-in gives it its
+sign-in as an `McpSignIns`:
 
 - `start` sends the person to Initiative. At the plug-in's return path, the
   plug-in admits them, opens a renewal chain for client `mcp` and the pending
@@ -134,7 +160,9 @@ The plug-in gives it its sign-in as an `McpSignIns`:
 `tools` filter names, each named after its function and shaped for a model.
 `mount` serves it behind the authorization server's gate. Pass the server's
 `routes` as `Sessions.from_request`'s `mcp_routes`, with `route_key` of the
-matched endpoint as `route`, so a client's session reaches only the tools.
+matched endpoint as `route`, so a client's session reaches only the tools. A
+tool's call to its route carries the session the gate checked and none of the
+client's other headers. Extra `mcp` needs `fastmcp-slim` 4.2.6 or later.
 
 ## Developing
 
