@@ -28,6 +28,8 @@ Python 3.12 or later. The core needs only `cryptography` and `httpx2`.
 | `initiative_plugin_sdk.server` | The routes Initiative calls, as Starlette routes | `server` |
 | `initiative_plugin_sdk.web` | Sessions, CSRF and sealing for the plug-in's own pages | `server` |
 | `initiative_plugin_sdk.web.renewals` | Sign-in renewal chains, each renewal spent once | `sql` |
+| `initiative_plugin_sdk.web.oauth` | The authorization server an MCP client signs in through | `server` |
+| `initiative_plugin_sdk.web.mcp` | The plug-in's MCP server: its own FastAPI routes as tools | `mcp` |
 
 ## Taking Initiative's calls
 
@@ -109,6 +111,30 @@ cookie from another site. `web.renewals.RenewalChains` keeps Sign in with
 Initiative going with renewals each spent once: one presented again ends the
 whole chain. A refused renewal raises `SignInEnded`, whose `ended_now` says
 whether that presentation ended the sign-in or found it already ended.
+
+## An MCP server
+
+An assistant on the person's computer reaches the plug-in as an MCP client,
+signed in as the person through Sign in with Initiative.
+
+`web.oauth.McpAuthorization` is the OAuth 2.1 authorization server it signs in
+through: registration, authorize, token and revocation, and their metadata.
+It takes only loopback redirect URIs and PKCE `S256`, and it mints the
+client's session itself (`via` `mcp`, no longer than Initiative's ID token).
+The plug-in gives it its sign-in as an `McpSignIns`:
+
+- `start` sends the person to Initiative. At the plug-in's return path, the
+  plug-in admits them, opens a renewal chain for client `mcp` and the pending
+  sign-in's `client_key`, and answers `signed_in`, or `refused`.
+- `renew` spends a renewal through the chain and answers `Admitted`.
+- `end` ends a sign-in.
+- `spend` records a code as spent once.
+
+`web.mcp.build_server` makes the plug-in's FastAPI routes tools, only those its
+`tools` filter names, each named after its function and shaped for a model.
+`mount` serves it behind the authorization server's gate. Pass the server's
+`routes` as `Sessions.from_request`'s `mcp_routes`, with `route_key` of the
+matched endpoint as `route`, so a client's session reaches only the tools.
 
 ## Developing
 
