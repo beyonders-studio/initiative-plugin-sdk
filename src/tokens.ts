@@ -618,6 +618,9 @@ async function verifyInitiativeToken(
   if (typeof claims.community_ref !== "string" || !claims.community_ref) {
     throw new ContextTokenError("token names no community", "claims");
   }
+  if (claims.plugin_install_id !== undefined && !Number.isInteger(claims.plugin_install_id)) {
+    throw new ContextTokenError("plugin_install_id is not an install", "claims");
+  }
   if (!COMMUNITY_STATUSES.includes(claims.community_status)) {
     throw new ContextTokenError(`unknown community status ${String(claims.community_status)}`, "claims");
   }

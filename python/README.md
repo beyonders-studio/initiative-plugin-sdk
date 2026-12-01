@@ -95,7 +95,7 @@ token endpoint.
 | `InitiativeRefused` | the token endpoint refused (`invalid_grant`, `invalid_target`, …) | Uninstalled, or removed from that initiative: stop, don't retry |
 | `ConsentRequired` | a member's consent is missing | |
 | `InitiativeApiError` | the API answered with an error status | `retryable` for 408, 429 and 5xx |
-| `InitiativeUnavailable` | no answer, a timeout, or the token endpoint answering 408, 429 or 5xx | Try again later |
+| `InitiativeUnavailable` | no answer, a timeout, or the token endpoint answering 408, 429 or 5xx, or an error naming no OAuth error | Try again later |
 | `MissingScope` | the token does not hold the call's scope | Nothing was sent |
 
 ## The plug-in's own pages

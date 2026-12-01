@@ -1122,7 +1122,7 @@ may pass:
 |---|---|---|
 | `InitiativeAuthError` | the token endpoint refused (`invalid_grant`, `invalid_target`, `invalid_client`, …) | The plug-in was uninstalled, or removed from that initiative: stop, don't retry. `ConsentRequiredError` is the member's consent. |
 | `InitiativeApiError` | the API answered with an error status, with Initiative's `detail` | `retryable` is true for 408, 429 and 5xx. |
-| `InitiativeUnavailableError` | the request failed or timed out, or the token endpoint answered 408, 429 or 5xx | Try again later. `status` is null when there was no answer. |
+| `InitiativeUnavailableError` | the request failed or timed out, or the token endpoint answered 408, 429 or 5xx, or an error naming no OAuth error | Try again later. `status` is null when there was no answer. |
 
 ## 6. Publish
 

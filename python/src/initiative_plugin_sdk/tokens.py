@@ -508,6 +508,8 @@ class TokenVerifier:
         community_ref = text(payload.get("community_ref"))
         if community_ref is None:
             raise TokenRefused("token names no community")
+        if "plugin_install_id" in payload and whole_number(payload["plugin_install_id"]) is None:
+            raise TokenRefused("plugin_install_id is not an install")
         status = payload.get("community_status")
         if status not in COMMUNITY_STATUSES:
             raise TokenRefused(f"unknown community status {status}")
