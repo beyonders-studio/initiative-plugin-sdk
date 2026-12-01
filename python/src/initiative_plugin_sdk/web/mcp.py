@@ -24,6 +24,10 @@ The tools' routes (:attr:`McpServer.routes`) are what the plug-in's session
 check passes as ``mcp_routes`` (:meth:`~initiative_plugin_sdk.web.sessions.Sessions.from_request`),
 so a client's session reaches nothing the server does not offer, whether it
 goes through the server or around it.
+
+A tool's call to its route carries one header of the client's: the
+``Authorization`` the gate checked. Nothing else the client sent reaches the
+route.
 """
 
 from __future__ import annotations
@@ -38,13 +42,14 @@ import httpx2
 from fastapi import FastAPI
 from fastapi.routing import APIRoute, iter_route_contexts
 from fastmcp import FastMCP
-from fastmcp.server.dependencies import get_http_headers
+from fastmcp.server.dependencies import get_http_request
 from fastmcp.server.http import StarletteWithLifespan
 from fastmcp.server.providers.openapi import MCPType, RouteMap
 from fastmcp.utilities.openapi.models import HTTPRoute
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from initiative_plugin_sdk.web.oauth import McpAuthorization
+from initiative_plugin_sdk.web.oauth import VERIFIED_AUTHORIZATION, McpAuthorization
+from initiative_plugin_sdk.web.sessions import route_key
 
 __all__ = ["McpServer", "ToolFilter", "build_server", "mount", "route_key"]
 
@@ -61,14 +66,6 @@ _SUBSCHEMA_LIST_KEYS = ("anyOf", "oneOf", "allOf", "prefixItems")
 _SPHINX_ROLE = re.compile(r":(?:func|class|data|meth|attr|mod):`([^`]+)`")
 _DOUBLE_BACKTICKS = re.compile(r"``([^`]+)``")
 _DEF_REF = re.compile(r'"#/\$defs/([^"]+)"')
-
-
-def route_key(endpoint: object) -> str:
-    """How a route is named among an MCP client's tools: by the function
-    that answers it, wherever the route is mounted. Pass the matched route's
-    ``endpoint`` as :meth:`~initiative_plugin_sdk.web.sessions.Sessions.from_request`'s
-    ``route``."""
-    return f"{getattr(endpoint, '__module__', '')}.{getattr(endpoint, '__qualname__', '')}"
 
 
 @dataclass(frozen=True)
@@ -147,15 +144,25 @@ def _shape(route: HTTPRoute, component: Any, description: str | None) -> None:
         component.output_schema = None
 
 
-async def _forward_authorization(request: httpx2.Request) -> None:
-    """Carry the MCP client's session to the route a tool calls.
+def _verified_authorization() -> str | None:
+    """The ``Authorization`` the gate checked on the MCP request in hand."""
+    try:
+        state = get_http_request().state
+    except RuntimeError:
+        return None
+    verified = getattr(state, VERIFIED_AUTHORIZATION, None)
+    return verified if isinstance(verified, str) else None
 
-    A client's headers are not forwarded unless named; the session is named
-    here so the route authenticates the person who signed the client in, and
-    never anyone else."""
-    authorization = get_http_headers(include={"authorization"}).get("authorization")
-    if authorization:
-        request.headers["authorization"] = authorization
+
+async def _forward_authorization(request: httpx2.Request) -> None:
+    """Carry the MCP client's session, exactly as the gate checked it, to the
+    route a tool calls, so the route authenticates the person who signed the
+    client in and never anyone else. Without one the call carries none."""
+    verified = _verified_authorization()
+    if verified is None:
+        request.headers.pop("authorization", None)
+    else:
+        request.headers["authorization"] = verified
 
 
 # --- the server ----------------------------------------------------------------------
@@ -211,6 +218,9 @@ def build_server(
         route_map_fn=route_type,
         mcp_component_fn=shape,
         mcp_names=names,
+        # The client's headers stay with the MCP request: the route gets only
+        # the session, which _forward_authorization sets.
+        forward_client_headers=False,
         httpx_client_kwargs={
             "event_hooks": {"request": [_forward_authorization]},
             "timeout": timeout,

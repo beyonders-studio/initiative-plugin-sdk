@@ -408,7 +408,9 @@ class Tokens {
     const timeout = AbortSignal.timeout(this.timeoutMs);
     const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
     try {
-      return await this.fetch(url, { ...init, signal });
+      // A redirect is followed nowhere: what is sent to Initiative goes only
+      // to the address it was sent to. One is a failure, so unavailable.
+      return await this.fetch(url, { redirect: "error", ...init, signal });
     } catch (error) {
       if (init.signal?.aborted) throw error;
       const reason = timeout.aborted ? `timed out after ${this.timeoutMs} ms` : "failed";
@@ -507,7 +509,9 @@ class Tokens {
       throw new InitiativeAuthError(body.error, description, response.status);
     }
     if (typeof body?.access_token !== "string" || !body.access_token) {
-      throw new InitiativeAuthError("invalid_response", "token response carried no access_token", response.status);
+      // A success that carries no token, such as a proxy's page, has issued
+      // nothing and refused nothing.
+      throw new InitiativeUnavailableError(`token endpoint answered ${response.status} without a token`, response.status);
     }
     if (typeof body.token_type === "string" && body.token_type.toLowerCase() !== "bearer") {
       throw new InitiativeAuthError("invalid_response", `unexpected token_type ${body.token_type}`, response.status);

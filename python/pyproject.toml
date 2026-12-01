@@ -22,7 +22,7 @@ api = ["pydantic>=2.10"]
 # Sign-in renewal chains in the plug-in's own Postgres.
 sql = ["sqlalchemy[asyncio]>=2.0"]
 # The plug-in's MCP server: its FastAPI routes as tools (web.mcp).
-mcp = ["fastapi>=0.162", "fastmcp-slim[server]>=4.1.6", "starlette>=0.46"]
+mcp = ["fastapi>=0.162", "fastmcp-slim[server]>=4.2.6", "starlette>=0.46"]
 
 [project.urls]
 Homepage = "https://github.com/beyonders-studio/initiative-plugin-sdk"
@@ -32,7 +32,7 @@ dev = [
   "asyncpg>=0.30",
   "datamodel-code-generator>=0.28",
   "fastapi>=0.162",
-  "fastmcp-slim[server]>=4.1.6",
+  "fastmcp-slim[server]>=4.2.6",
   "pydantic>=2.10",
   "pytest>=9.0.3",
   "pytest-asyncio>=1.3.0",

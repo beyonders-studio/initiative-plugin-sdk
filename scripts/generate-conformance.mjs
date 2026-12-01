@@ -190,11 +190,13 @@ const tokens = {
 
 const tokenEndpoint = {
   about:
-    "Answers from Initiative's token endpoint, and what each means. `token`: a token was issued. `refused`, with the OAuth `error`: Initiative said no in the protocol (RFC 6749 §5.2), and saying it again will not change that; an answer naming no OAuth error has refused nothing. `consent_required`: the member's consent is missing. `unavailable`: Initiative did not answer, or answered with a timeout, a rate limit or a server error; the same request may succeed later. `body` is sent as JSON, and null as no body at all; `text` is sent as it is; `failure` is a request that got no answer (`network`) or none in time (`timeout`).",
+    "Answers from Initiative's token endpoint, and what each means. `token`: a token was issued. `refused`, with the OAuth `error`: Initiative said no in the protocol (RFC 6749 §5.2), and saying it again will not change that; an answer naming no OAuth error has refused nothing. `consent_required`: the member's consent is missing. `unavailable`: Initiative did not answer, or answered with a timeout, a rate limit, a server error, a redirect, or a success that carries no token (a maintenance page, say); the same request may succeed later. `body` is sent as JSON, and null as no body at all; `text` is sent as it is; `failure` is a request that got no answer (`network`) or none in time (`timeout`).",
   cases: [
     { name: "a token", status: 200, body: { access_token: "iat_1", token_type: "Bearer", expires_in: 600, scope: "projects:read" }, expect: "token" },
     { name: "a token of another type", status: 200, body: { access_token: "iat_1", token_type: "mac", expires_in: 600 }, expect: "refused", error: "invalid_response" },
-    { name: "a success carrying no token", status: 200, body: { token_type: "Bearer" }, expect: "refused", error: "invalid_response" },
+    { name: "a success carrying no token", status: 200, body: { token_type: "Bearer" }, expect: "unavailable" },
+    { name: "a success that is a page", status: 200, text: "<html>Back soon</html>", expect: "unavailable" },
+    { name: "a redirect", status: 302, body: null, expect: "unavailable" },
     { name: "removed from that initiative", status: 400, body: { error: "invalid_target", error_description: "the installation is not placed in that initiative" }, expect: "refused", error: "invalid_target" },
     { name: "uninstalled", status: 400, body: { error: "invalid_grant", error_description: "unknown installation" }, expect: "refused", error: "invalid_grant" },
     { name: "an assertion Initiative does not take", status: 401, body: { error: "invalid_client" }, expect: "refused", error: "invalid_client" },

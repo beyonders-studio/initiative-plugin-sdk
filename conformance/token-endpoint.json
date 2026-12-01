@@ -1,5 +1,5 @@
 {
-  "about": "Answers from Initiative's token endpoint, and what each means. `token`: a token was issued. `refused`, with the OAuth `error`: Initiative said no in the protocol (RFC 6749 §5.2), and saying it again will not change that; an answer naming no OAuth error has refused nothing. `consent_required`: the member's consent is missing. `unavailable`: Initiative did not answer, or answered with a timeout, a rate limit or a server error; the same request may succeed later. `body` is sent as JSON, and null as no body at all; `text` is sent as it is; `failure` is a request that got no answer (`network`) or none in time (`timeout`).",
+  "about": "Answers from Initiative's token endpoint, and what each means. `token`: a token was issued. `refused`, with the OAuth `error`: Initiative said no in the protocol (RFC 6749 §5.2), and saying it again will not change that; an answer naming no OAuth error has refused nothing. `consent_required`: the member's consent is missing. `unavailable`: Initiative did not answer, or answered with a timeout, a rate limit, a server error, a redirect, or a success that carries no token (a maintenance page, say); the same request may succeed later. `body` is sent as JSON, and null as no body at all; `text` is sent as it is; `failure` is a request that got no answer (`network`) or none in time (`timeout`).",
   "cases": [
     {
       "name": "a token",
@@ -29,8 +29,19 @@
       "body": {
         "token_type": "Bearer"
       },
-      "expect": "refused",
-      "error": "invalid_response"
+      "expect": "unavailable"
+    },
+    {
+      "name": "a success that is a page",
+      "status": 200,
+      "text": "<html>Back soon</html>",
+      "expect": "unavailable"
+    },
+    {
+      "name": "a redirect",
+      "status": 302,
+      "body": null,
+      "expect": "unavailable"
     },
     {
       "name": "removed from that initiative",

@@ -69,7 +69,7 @@ class Sealer:
         try:
             raw = b64url_decode(sealed)
             body = json.loads(self._aead(use).decrypt(raw[:12], raw[12:], use.encode()))
-        except (ValueError, InvalidTag, TypeError) as exc:
+        except (ValueError, InvalidTag, TypeError, RecursionError) as exc:
             raise Unsealable(use) from exc
         if (
             not isinstance(body, dict)

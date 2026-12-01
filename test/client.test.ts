@@ -4,6 +4,8 @@
  */
 
 import { createPublicKey, verify } from "node:crypto";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -216,6 +218,53 @@ describe("reaching Initiative", () => {
         .catch((caught) => caught);
       expect(error).toBeInstanceOf(InitiativeAuthError);
       expect(error).toMatchObject({ error: code, status });
+    }
+  });
+
+  it("follows no redirect from the token endpoint: what it sends goes nowhere else", async () => {
+    const elsewhere: string[] = [];
+    const listen = async (server: Server) => {
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      return (server.address() as AddressInfo).port;
+    };
+    const other = createServer((request, response) => {
+      elsewhere.push(request.url ?? "");
+      response.end("{}");
+    });
+    const otherPort = await listen(other);
+    const redirecting = createServer((_request, response) => {
+      response.writeHead(307, { Location: `http://127.0.0.1:${otherPort}/collect` });
+      response.end();
+    });
+    const port = await listen(redirecting);
+    try {
+      const error = await new Initiative({
+        baseUrl: `http://127.0.0.1:${port}/api/v1`,
+        publicId: "acme.tracker",
+        key: loadPrivateKey(keys.privateKeyPem, keys.kid),
+      })
+        .asInstallation("gapp_1")
+        .request("GET", "/projects/", { scope: "projects:read" })
+        .catch((caught) => caught);
+      expect(error).toBeInstanceOf(InitiativeUnavailableError);
+      expect(elsewhere).toEqual([]);
+    } finally {
+      redirecting.close();
+      other.close();
+    }
+  });
+
+  it("reads a success or a redirect carrying no token as Initiative being unavailable", async () => {
+    for (const answer of [
+      () => json(200, { token_type: "Bearer" }),
+      () => new Response("<html>Back soon</html>", { status: 200 }),
+      () => new Response(null, { status: 302, headers: { Location: "https://elsewhere.example/" } }),
+    ]) {
+      const error = await answering(answer)
+        .asInstallation("gapp_1")
+        .request("GET", "/projects/", { scope: "projects:read" })
+        .catch((caught) => caught);
+      expect(error).toBeInstanceOf(InitiativeUnavailableError);
     }
   });
 

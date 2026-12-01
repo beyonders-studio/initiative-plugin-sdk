@@ -355,6 +355,8 @@ export class JwksCache {
   private async load(document: string): Promise<PublishedKey[]> {
     const doFetch = this.options.fetchImpl ?? fetch;
     const response = await doFetch(document, {
+      // Keys are read only from the deployment's own address.
+      redirect: "error",
       signal: AbortSignal.timeout(this.options.timeoutMs ?? JWKS_TIMEOUT_MS),
     });
     if (response.status === 404) return [];

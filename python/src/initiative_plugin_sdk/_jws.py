@@ -28,10 +28,11 @@ def b64url_decode(text: str) -> bytes:
 
 
 def json_segment(text: str) -> Any:
-    """A segment's JSON, or ``ValueError``."""
+    """A segment's JSON, or ``ValueError``: nested deeper than a reader
+    follows is not JSON here either."""
     try:
         return json.loads(b64url_decode(text).decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
         raise ValueError("not JSON") from exc
 
 
