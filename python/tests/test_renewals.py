@@ -228,6 +228,17 @@ async def test_ending_a_chain_while_a_renewal_asks_initiative_stops_that_renewal
     assert await rows(session) == [("signed_out", True)]
 
 
+async def test_ending_says_whether_it_ended_the_sign_in(session) -> None:  # noqa: ANN001
+    first = await opened(session)
+    async with session() as db:
+        assert await CHAINS.end(db, first)
+        await db.commit()
+    async with session() as db:
+        assert not await CHAINS.end(db, first)
+        assert not await CHAINS.end(db, "not-a-renewal")
+    assert await rows(session) == [("signed_out", True)]
+
+
 async def test_a_renewal_that_ran_out_ends_its_chain(session) -> None:  # noqa: ANN001
     first = await opened(session, idle=timedelta(seconds=-1))
     with pytest.raises(SignInEnded) as ended:

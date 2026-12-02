@@ -661,7 +661,8 @@ class Client:
 
     async def entitlement(self) -> Statement | None:
         """The community's current entitlement statement, verified as the
-        ``entitlement`` hook's is, or ``None`` when billing has made none."""
+        ``entitlement`` hook's is, for this client's installation, or ``None``
+        when billing has made none."""
         statements = self.initiative_client.entitlements
         if statements is None:
             raise ValueError("reading an entitlement needs `entitlements` on Initiative")
@@ -671,7 +672,7 @@ class Client:
             if exc.status == 404:
                 return None
             raise
-        return statements.verify(body.get("statement"))
+        return statements.verify(body.get("statement"), community_ref=self.grant.installation)
 
     async def request_consent(
         self,

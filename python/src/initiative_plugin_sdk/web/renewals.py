@@ -373,12 +373,14 @@ class RenewalChains:
         self, db: AsyncSession, renewal: str, *, reason: EndReason = "signed_out"
     ) -> bool:
         """End the sign-in ``renewal`` belongs to, wherever its chain has got
-        to (the caller commits). Answers whether there was one."""
+        to (the caller commits). Answers whether this call ended it: false for
+        a renewal the plug-in does not know, and for a sign-in that had
+        already ended, so a plug-in recording each sign-in that ends records
+        it once."""
         row = (await db.execute(self._find, {"hash": _hash(renewal)})).first()
         if row is None:
             return False
-        await self._end(db, row.id, reason)
-        return True
+        return await self._end(db, row.id, reason)
 
     async def sweep(self, db: AsyncSession) -> None:
         """Delete rows of chains that ended or ran out more than ``keep_ended`` ago."""

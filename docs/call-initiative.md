@@ -111,8 +111,8 @@ listingUid: plugin.uid })`, which reads billing's key from
   token, `client.reportConfigStatus({ state, detail })`, and
   `client.emitEvent({ eventType, payload, initiativeId })`.
 - What the community holds of the plug-in: `client.entitlement()` reads the
-  statement the `entitlement` hook delivers, verified the same way, or null
-  when there is none.
+  statement the `entitlement` hook delivers, verified the same way for the
+  client's installation, or null when there is none.
 
 The plug-in authenticates with its key (`private_key_jwt`, RFC 7523), in an
 assertion addressed to Initiative's public token endpoint (`publicBaseUrl`).

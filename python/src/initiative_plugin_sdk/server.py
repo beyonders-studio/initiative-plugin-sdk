@@ -235,7 +235,9 @@ class Platform:
             if self.statements is None:
                 return refusal(422, "statement-refused", "no-key")
             try:
-                statement = self.statements.verify(raw.get("statement"))
+                statement = self.statements.verify(
+                    raw.get("statement"), community_ref=claims.community_ref
+                )
             except StatementRefused as refused:
                 return refusal(422, "statement-refused", refused.reason)
         answer = await self._answered(

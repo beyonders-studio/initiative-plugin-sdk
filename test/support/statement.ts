@@ -32,6 +32,8 @@ export function statement(
     iss: "initiative-billing",
     listing_uid: TRACKER_UID,
     community_ref: "bref_1",
+    // The community the tests' tokens name, as the plug-in knows it.
+    sub: "gapp_1",
     version: 4,
     values: { monthly_allowance: 30000, packs_purchased: 0 },
     iat: 1_780_000_000,

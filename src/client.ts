@@ -241,6 +241,8 @@ export interface InstallationEvent {
  * claims.
  */
 export interface Entitlement {
+  /** The community it is for: the plug-in's own reference, which billing signed as `sub`. */
+  communityRef: string;
   /** Rises with every new statement for the community. */
   version: number;
   /** The statement, whole. Its keys are agreed between the plug-in and the issuer. */
@@ -811,7 +813,8 @@ export class Client {
    * The current entitlement statement for this community, or null when billing
    * has made none. The same signed statement the `entitlement` hook delivers,
    * verified the same way: read it to catch up after a restart, or when the
-   * hook has not come. A statement that does not verify throws
+   * hook has not come. A statement that does not verify, or names another
+   * community than this client's installation, throws
    * {@link EntitlementStatementError}.
    */
   async entitlement(): Promise<Entitlement | null> {

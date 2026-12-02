@@ -252,10 +252,14 @@ const signInResponse = {
 // ---------------------------------------------------------------------------
 // statements.json: billing's entitlement statements.
 
+// The community the statement is checked for: the plug-in's own reference,
+// as the hook's or the call's token names it.
+const STATEMENT_COMMUNITY = "gref_1";
 const statementClaims = (extra = {}) => ({
   iss: "initiative-billing",
   listing_uid: LISTING_UID,
   community_ref: "bref_1",
+  sub: STATEMENT_COMMUNITY,
   version: 4,
   values: { monthly_allowance: 30000, packs_purchased: 0 },
   iat: NOW,
@@ -267,8 +271,9 @@ const accepted = (version, active = true, reason = null) => ({ ok: true, version
 
 const statements = {
   about:
-    "Billing's signed entitlement statements, verified with billing's public key (`issuerKey`, SPKI PEM) for the listing `listingUid`. `expect` is acceptance, with the version and whether the community holds the plug-in, or refusal with the reason of the first check that fails. Billing numbers versions by the microsecond, so a version is a whole number from 1 to 2^53 − 1: a store must hold 64 bits.",
+    "Billing's signed entitlement statements, verified with billing's public key (`issuerKey`, SPKI PEM) for the listing `listingUid` and the community `communityRef`, the plug-in's own reference that the statement's `sub` must name. `expect` is acceptance, with the version and whether the community holds the plug-in, or refusal with the reason of the first check that fails. Billing numbers versions by the microsecond, so a version is a whole number from 1 to 2^53 − 1: a store must hold 64 bits.",
   listingUid: LISTING_UID,
+  communityRef: STATEMENT_COMMUNITY,
   issuerKey: createPublicKey(billing).export({ type: "spki", format: "pem" }).toString(),
   cases: [
     { name: "a statement", statement: statementOf(), expect: accepted(4) },
@@ -281,6 +286,10 @@ const statements = {
     { name: "values that are not an object", statement: statementOf({ values: [1] }), expect: { ok: false, reason: "claims" } },
     { name: "a community given no seat", statement: statementOf({ version: 5, values: { active: false, reason: "term_full" } }), expect: accepted(5, false, "term_full") },
     { name: "another plug-in's statement", statement: statementOf({ listing_uid: "ZZZZZZZZZZZZZZ" }), expect: { ok: false, reason: "listing" } },
+    { name: "another community's statement", statement: statementOf({ sub: "gref_2" }), expect: { ok: false, reason: "community" } },
+    { name: "a statement naming no community", statement: statementOf({ sub: undefined }), expect: { ok: false, reason: "community" } },
+    { name: "a community named by a number", statement: statementOf({ sub: 1 }), expect: { ok: false, reason: "community" } },
+    { name: "billing's own reference as the community", statement: statementOf({ sub: "bref_1" }), expect: { ok: false, reason: "community" } },
     { name: "another issuer", statement: statementOf({ iss: "initiative" }), expect: { ok: false, reason: "iss" } },
     { name: "signed by another key", statement: statementOf({}, {}, stranger), expect: { ok: false, reason: "signature" } },
     { name: "another type", statement: statementOf({}, { typ: "JWT" }), expect: { ok: false, reason: "typ" } },

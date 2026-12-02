@@ -553,6 +553,7 @@ describe("the installation itself", () => {
     );
     const client = initiative().asInstallation("gapp_1");
     expect(await client.entitlement()).toEqual({
+      communityRef: "gapp_1",
       version: 5,
       values: { monthly_allowance: 30000 },
       active: true,
@@ -577,6 +578,10 @@ describe("the installation itself", () => {
       json(200, { statement: statement({ listing_uid: "M3N4P5Q6R7S8T9" }) })
     );
     await expect(client.entitlement()).rejects.toMatchObject({ name: "EntitlementStatementError", reason: "listing" });
+    answers.set("GET /api/v1/plugin-platform/installation/entitlement", () =>
+      json(200, { statement: statement({ sub: "gapp_2" }) })
+    );
+    await expect(client.entitlement()).rejects.toMatchObject({ name: "EntitlementStatementError", reason: "community" });
     answers.set("GET /api/v1/plugin-platform/installation/entitlement", () => json(200, { version: 4, values: {} }));
     await expect(client.entitlement()).rejects.toBeInstanceOf(EntitlementStatementError);
   });

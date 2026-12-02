@@ -198,7 +198,7 @@ describe("conformance: statements", () => {
     it(vector.name, () => {
       let answer: Record<string, unknown>;
       try {
-        const { version, active, reason } = statements.verify(vector.statement, "gref_1");
+        const { version, active, reason } = statements.verify(vector.statement, file.communityRef);
         answer = { ok: true, version, active, reason };
       } catch (error) {
         if (!(error instanceof EntitlementStatementError)) throw error;
