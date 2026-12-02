@@ -25,7 +25,7 @@
 import type { ReturnValueType } from "./contract.js";
 
 /** The widget API version these scenes are written in. */
-export const WIDGET_API_VERSION = 1;
+export const WIDGET_API_VERSION = 2;
 
 type Scalar<T> = T extends "int" ? number : T extends "bool" ? boolean : string;
 type TypeOf<S> = S extends ReturnValueType ? S : S extends { type: infer T } ? T : never;
@@ -203,19 +203,41 @@ export interface TableNode {
   rows: Array<Record<string, TableCell>>;
 }
 
+/** An Initiative item a scene names, by community, kind (Initiative's own
+ *  name for it, as the plug-in API's kinds are written) and id. Initiative
+ *  opens it on its own page for the item, where the item's own access
+ *  applies; a scene names no URL. */
+export interface ItemRef {
+  community_id: number;
+  kind: string;
+  id: number;
+}
+
 export interface BoardCard {
   title: string;
   chips?: string[];
   /** Epoch milliseconds. */
   date?: number;
+  /** `date` is a calendar day at UTC midnight rather than an instant. */
+  date_only?: boolean;
   progress?: number;
   caption?: string;
   tone?: Tone;
+  /** The item the card stands for, which opening the card shows. */
+  open?: ItemRef;
 }
 
 export interface BoardNode {
   kind: "board";
   columns: Array<{ label: string; cards: BoardCard[]; total?: number; caption?: string; tone?: Tone }>;
+}
+
+/** Cards one under another: a board's column without the board. `total` is
+ *  the list's real size when `items` is a leading slice of it. */
+export interface ListNode {
+  kind: "list";
+  items: BoardCard[];
+  total?: number;
 }
 
 export interface TextNode {
@@ -248,6 +270,7 @@ export type SceneNode =
   | MatrixNode
   | TableNode
   | BoardNode
+  | ListNode
   | TextNode
   | EmptyNode
   | StackNode;
