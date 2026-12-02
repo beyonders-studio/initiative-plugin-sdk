@@ -5,7 +5,7 @@
     "version": "11.4.0",
     "x-initiative-source": {
       "version": "0.80.2",
-      "commit": "3794c701bd2ac7f4e438ca5bf1d1624616a63503"
+      "commit": "b8f1486d07e022b98fab0f2d7af7f3fa6b0fd92f"
     }
   },
   "servers": [
@@ -19711,6 +19711,13 @@
             "type": "object",
             "title": "Tools"
           },
+          "auto_pin": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "type": "object",
+            "title": "Auto Pin"
+          },
           "can": {
             "$ref": "#/components/schemas/InitiativeCan"
           },
@@ -19746,6 +19753,7 @@
           "created_at",
           "updated_at",
           "tools",
+          "auto_pin",
           "can",
           "member_count",
           "role_display_name"
