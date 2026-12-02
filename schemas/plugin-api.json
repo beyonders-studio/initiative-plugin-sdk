@@ -5,7 +5,7 @@
     "version": "11.4.0",
     "x-initiative-source": {
       "version": "0.80.2",
-      "commit": "509c9ddabf2087fb521e309b8119b566bffc7b53"
+      "commit": "3794c701bd2ac7f4e438ca5bf1d1624616a63503"
     }
   },
   "servers": [
@@ -5930,6 +5930,81 @@
             "schema": {
               "type": "integer",
               "title": "File Id"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      }
+    },
+    "/collections/{collection_id}/files/metadata": {
+      "put": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Set Collection Metadata In Bulk",
+        "description": "What ``PUT /collections/{collection_id}/files/{file_id}/metadata`` does,\nto each of many files in the collection: every one of them, or none when\nany one is refused. With ``merge``, each keeps the values the request\ndoes not name.",
+        "operationId": "set_collection_metadata_in_bulk",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionMetadataBulkSetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "files:write",
+        "parameters": [
+          {
+            "name": "collection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Collection Id"
             }
           },
           {
@@ -14921,6 +14996,61 @@
           "items"
         ],
         "title": "CollectionListResponse"
+      },
+      "CollectionMetadataBulkSetRequest": {
+        "properties": {
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/PropertyValueInput"
+            },
+            "type": "array",
+            "title": "Values"
+          },
+          "merge": {
+            "type": "boolean",
+            "title": "Merge",
+            "default": false
+          },
+          "removed": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Removed"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/PropertyOptionsChange"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Options"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/PropertyStep"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Steps"
+          },
+          "file_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "File Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file_ids"
+        ],
+        "title": "CollectionMetadataBulkSetRequest",
+        "description": "Payload for ``PUT /collections/{collection_id}/files/metadata``: what\none file's metadata write takes, written to every one of many files in\nthe collection, or to none of them."
       },
       "CollectionRead": {
         "properties": {
