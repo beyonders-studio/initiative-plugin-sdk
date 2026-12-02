@@ -424,6 +424,9 @@ describe("community hooks", () => {
     ["no issuer key", () => statement(), "no-key", {}],
     ["a wrong iss", () => statement({ iss: "initiative" }), "iss"],
     ["another listing's uid", () => statement({ listing_uid: "M3N4P5Q6R7S8T9" }), "listing"],
+    ["another community's sub", () => statement({ sub: "gapp_2" }), "community"],
+    ["no sub", () => statement({ sub: undefined }), "community"],
+    ["billing's reference as the sub", () => statement({ sub: "bref_1" }), "community"],
     ["a version that is a string", () => statement({ version: "4" }), "claims"],
     ["a version below one", () => statement({ version: 0 }), "claims"],
     ["a version that is not whole", () => statement({ version: 1.5 }), "claims"],
@@ -458,14 +461,18 @@ describe("community hooks", () => {
     const unlimited = (version: number, community = "gapp_1") =>
       post(
         "/v1/hooks/entitlement",
-        { statement: statement({ version, values: { monthly_allowance: null } }) },
+        { statement: statement({ version, sub: community, values: { monthly_allowance: null } }) },
         hookToken("entitlement", { community_ref: community })
       );
     const before = entitlementMetrics().unlimitedGrants;
     await unlimited(1, "gapp_unlimited");
     await unlimited(2, "gapp_unlimited");
     expect(entitlementMetrics().unlimitedGrants).toBe(before + 1);
-    await post("/v1/hooks/entitlement", { statement: statement({ version: 3 }) }, hookToken("entitlement", { community_ref: "gapp_unlimited" }));
+    await post(
+      "/v1/hooks/entitlement",
+      { statement: statement({ version: 3, sub: "gapp_unlimited" }) },
+      hookToken("entitlement", { community_ref: "gapp_unlimited" })
+    );
     await unlimited(4, "gapp_unlimited");
     await unlimited(1, "gapp_other");
     expect(entitlementMetrics().unlimitedGrants).toBe(before + 3);

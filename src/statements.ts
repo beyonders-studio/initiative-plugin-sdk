@@ -4,8 +4,10 @@
  *
  * Billing signs each statement with its own Ed25519 key, a compact JWS with
  * header `{alg: "EdDSA", typ: "initiative-entitlement+jwt", kid}` and claims
- * `{iss: "initiative-billing", listing_uid, community_ref, version, values,
- * iat}`. Initiative stores it and hands it on verbatim, on the `entitlement`
+ * `{iss: "initiative-billing", listing_uid, community_ref, sub, version,
+ * values, iat}`. `community_ref` is billing's own reference for the community;
+ * `sub` is the plug-in's, the `community_ref` its own tokens carry there.
+ * Initiative stores it and hands it on verbatim, on the `entitlement`
  * hook and on `client.entitlement()`; it never signs one. The public half of
  * billing's key reaches the plug-in from the deployment, as the runtime fact
  * `entitlement_issuer_key` in {@link ENTITLEMENT_ISSUER_KEY_ENV}, so Initiative
@@ -18,8 +20,10 @@
  * 2. the header's `alg` is `EdDSA` and its `typ` is
  *    `initiative-entitlement+jwt`, exactly: the header never picks the algorithm;
  * 3. the Ed25519 signature over the JWS signing input;
- * 4. `iss` is `initiative-billing`, `listing_uid` is the plug-in's own uid,
- *    `version` is a whole number of one or more and `values` an object.
+ * 4. `iss` is `initiative-billing` and `listing_uid` is the plug-in's own uid;
+ * 5. `sub` is the community the statement is checked for: the hook's or the
+ *    call's `community_ref`;
+ * 6. `version` is a whole number of one or more and `values` an object.
  *
  * Only then are `version` and `values` handed on, taken from the verified
  * claims and nothing else, with `active` and `reason` read from the values:
@@ -27,10 +31,9 @@
  * "term_full"}`. `active` is false only when `values.active` is, and `reason`
  * is `values.reason` when it is a string.
  *
- * One gap stays, by design: `community_ref` is billing's pairwise reference,
- * which the plug-in cannot relate to the community it is told the statement is
- * for. Initiative vouches for that mapping, so a compromised Initiative could
- * at worst copy a real, signed statement onto another community.
+ * Billing learns the plug-in's reference for a community from Initiative the
+ * first time it signs for it, and keeps it: a statement signed for one
+ * community is refused in another's.
  */
 
 import { createPublicKey, verify, type KeyObject } from "node:crypto";
@@ -58,6 +61,8 @@ export type EntitlementRefusal =
   | "iss"
   /** For another plug-in's listing. */
   | "listing"
+  /** For another community, or naming none (`sub`). */
+  | "community"
   /** `version` or `values` missing or of the wrong type. */
   | "claims";
 
@@ -70,6 +75,7 @@ const REASONS: Record<EntitlementRefusal, string> = {
   signature: "the statement's signature does not verify under the issuer key",
   iss: `the statement is not issued by ${ENTITLEMENT_ISSUER}`,
   listing: "the statement is for another plug-in",
+  community: "the statement is for another community",
   claims: "the statement's version or values are not well formed",
 };
 
@@ -83,6 +89,8 @@ export class EntitlementStatementError extends Error {
 
 /** A statement that verified: what the plug-in is handed. */
 export interface VerifiedEntitlement {
+  /** The community it is for: the plug-in's own reference (`sub`). */
+  communityRef: string;
   version: number;
   values: Record<string, unknown>;
   /** False when billing says the community holds nothing of the plug-in now. */
@@ -127,24 +135,25 @@ export class EntitlementStatements {
   }
 
   /**
-   * The statement's `version` and `values`, once it verifies, for the community
-   * Initiative names (`installation`, used only to count new unlimited grants).
-   * Throws {@link EntitlementStatementError} when it is refused.
+   * The statement's `version` and `values`, once it verifies, for
+   * `communityRef`: the community the hook's or the call's token names, which
+   * the statement's `sub` must be. Throws {@link EntitlementStatementError}
+   * when it is refused.
    */
-  verify(statement: unknown, installation: string): VerifiedEntitlement {
+  verify(statement: unknown, communityRef: string): VerifiedEntitlement {
     let verified: VerifiedEntitlement;
     try {
-      verified = this.check(statement);
+      verified = this.check(statement, communityRef);
     } catch (error) {
       if (error instanceof EntitlementStatementError) count(`refused-${error.reason}`);
       throw error;
     }
     count("applied");
-    noteAllowance(this.listingUid, installation, verified.values);
+    noteAllowance(this.listingUid, communityRef, verified.values);
     return verified;
   }
 
-  private check(statement: unknown): VerifiedEntitlement {
+  private check(statement: unknown, communityRef: string): VerifiedEntitlement {
     if (typeof this.key === "string") {
       if (!this.warned) {
         this.warned = true;
@@ -169,11 +178,15 @@ export class EntitlementStatements {
     if (!isRecord(claims)) throw new EntitlementStatementError("claims");
     if (claims.iss !== ENTITLEMENT_ISSUER) throw new EntitlementStatementError("iss");
     if (claims.listing_uid !== this.listingUid) throw new EntitlementStatementError("listing");
+    if (typeof claims.sub !== "string" || !communityRef || claims.sub !== communityRef) {
+      throw new EntitlementStatementError("community");
+    }
     const { version, values } = claims;
     if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 1 || !isRecord(values)) {
       throw new EntitlementStatementError("claims");
     }
     return {
+      communityRef: claims.sub,
       version,
       values,
       active: values.active !== false,
@@ -222,8 +235,8 @@ function count(outcome: string): void {
  * memory is the process's own, so the first statement after a start counts
  * when it grants one.
  */
-function noteAllowance(listingUid: string, installation: string, values: Record<string, unknown>): void {
-  const key = `${listingUid}\u0000${installation}`;
+function noteAllowance(listingUid: string, communityRef: string, values: Record<string, unknown>): void {
+  const key = `${listingUid}\u0000${communityRef}`;
   const isUnlimited = "monthly_allowance" in values && values.monthly_allowance === null;
   if (isUnlimited && unlimited.get(key) !== true) unlimitedGrants += 1;
   unlimited.set(key, isUnlimited);

@@ -10,8 +10,10 @@ cannot mint or change one.
 A statement is a compact JWS. Its header is
 `{"alg": "EdDSA", "typ": "initiative-entitlement+jwt", "kid": …}`, and its
 claims are `{"iss": "initiative-billing", "listing_uid", "community_ref",
-"version", "values", "iat"}`. It has no expiry: it holds until a higher
-version replaces it. The `entitlement` hook's body, and what
+"sub", "version", "values", "iat"}`. `community_ref` is billing's own
+reference for the community; `sub` is your plug-in's, the same
+`community_ref` your plug-in's own tokens carry there. It has no expiry: it
+holds until a higher version replaces it. The `entitlement` hook's body, and what
 `client.entitlement()` reads, are both `{"statement": "<jws>"}`.
 
 Billing's public key reaches your plug-in from the deployment, never from
@@ -29,21 +31,27 @@ this order, and refuses it at the first failure:
    `initiative-entitlement+jwt`: the header never chooses the algorithm, so
    `alg: none` or an HMAC trick goes nowhere;
 3. the Ed25519 signature over the JWS signing input;
-4. `iss` is `initiative-billing`, `listing_uid` is your plug-in's own `uid`,
-   `version` is a whole number of one or more, and `values` is an object.
+4. `iss` is `initiative-billing` and `listing_uid` is your plug-in's own `uid`;
+5. `sub` is the community the statement is checked for: on the hook, the
+   lifecycle token's `community_ref`; on `client.entitlement()`, the client's
+   installation;
+6. `version` is a whole number of one or more, and `values` is an object.
 
 Only then is your hook called, with `version` and `values` taken from the
 verified claims and nothing else in the body. A refused statement is answered
 `422 {"error": "statement-refused", "detail": "<reason>"}` and never reaches
 your hook; `client.entitlement()` throws `EntitlementStatementError`, whose
 `reason` is one of `no-key`, `bad-key`, `malformed`, `alg`, `typ`,
-`signature`, `iss`, `listing` or `claims`.
+`signature`, `iss`, `listing`, `community` or `claims`.
 
-**What it does not cover.** `community_ref` is billing's own pairwise
-reference for the community, which your plug-in cannot relate to the
-`installation` Initiative names. Initiative still vouches for which community a
-statement is for, so a compromised Initiative could at worst copy a real,
-signed statement from one community onto another. That gap is accepted.
+**Which community.** Billing learns your plug-in's reference for a community
+from Initiative the first time it signs a statement for it, and keeps it: it
+changes only when the community erases your plug-in's data, and a reference
+kept for one community is never signed for another. So a statement signed for
+one community is refused in another's. Billing learns which community is which
+from Initiative, so this binds a statement to the community billing first
+signed it for; it does not stop an Initiative that misnamed a community from
+the start.
 
 **Alerts.** The SDK counts, for the process's life:
 

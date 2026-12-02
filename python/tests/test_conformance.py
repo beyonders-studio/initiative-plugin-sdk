@@ -100,7 +100,7 @@ def test_statements(case: dict[str, Any]) -> None:
         listing_uid=STATEMENTS["listingUid"], issuer_key_pem=STATEMENTS["issuerKey"]
     )
     try:
-        verified = statements.verify(case["statement"])
+        verified = statements.verify(case["statement"], community_ref=STATEMENTS["communityRef"])
         answer: dict[str, Any] = {
             "ok": True,
             "version": verified.version,

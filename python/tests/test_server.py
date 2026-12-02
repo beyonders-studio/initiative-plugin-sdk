@@ -3,16 +3,19 @@ read, endpoints and hooks answered from their handlers."""
 
 from __future__ import annotations
 
+import json
 import time
 import uuid
 from typing import Any
 
 import httpx2
 import pytest
+from cryptography.hazmat.primitives import serialization
 from starlette.applications import Starlette
 from starlette.responses import PlainTextResponse
 from starlette.testclient import TestClient
 
+from initiative_plugin_sdk._jws import b64url_encode
 from initiative_plugin_sdk.keys import generate_key, public_jwks, sign_jwt
 from initiative_plugin_sdk.server import EndpointCall, HookBodyInvalid, HookCall, Platform, Refused
 from initiative_plugin_sdk.statements import EntitlementStatements
@@ -240,3 +243,74 @@ def test_refuses_a_body_too_large_after_checking_the_token(client: TestClient) -
 
 def test_serves_the_plug_ins_keys_when_given(client: TestClient) -> None:
     assert client.get("/.well-known/jwks.json").json() == {"keys": []}
+
+
+def _signed_statement(billing: Any, **claims: Any) -> str:
+    """A statement of billing's shape, signed with ``billing``'s key."""
+
+    def part(value: Any) -> str:
+        return b64url_encode(json.dumps(value, separators=(",", ":")).encode())
+
+    head = part({"alg": "EdDSA", "typ": "initiative-entitlement+jwt", "kid": "billing-1"})
+    body = part(
+        {
+            "iss": "initiative-billing",
+            "listing_uid": "K7M2QX8N4TVB9C",
+            "community_ref": "bref_1",
+            "version": 4,
+            "values": {"monthly_allowance": 30000},
+            "iat": int(time.time()),
+            **claims,
+        }
+    )
+    signature = billing.private_key.sign(f"{head}.{body}".encode("ascii"))
+    return f"{head}.{body}.{b64url_encode(signature)}"
+
+
+@pytest.mark.parametrize(
+    ("sub", "status"),
+    [("gref_1", 204), ("gref_2", 422), (None, 422)],
+    ids=["its own community", "another community", "no community"],
+)
+def test_a_statement_is_taken_only_for_the_hooks_community(
+    seen: list[Any], sub: str | None, status: int
+) -> None:
+    keys = httpx2.AsyncClient(
+        transport=httpx2.MockTransport(
+            lambda request: httpx2.Response(200, json=public_jwks(PLATFORM))
+        )
+    )
+    billing = generate_key("billing-1")
+
+    async def entitlement(call: HookCall) -> None:
+        seen.append(call.statement)
+
+    platform = Platform(
+        verifier=TokenVerifier(
+            public_id=PUBLIC_ID, base_url="https://initiative.example.com", jwks=JwksCache(keys)
+        ),
+        hooks={"entitlement": entitlement},
+        jwks={"keys": []},
+        statements=EntitlementStatements(
+            listing_uid="K7M2QX8N4TVB9C",
+            issuer_key_pem=billing.public_key.public_bytes(
+                serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+            ).decode(),
+        ),
+    )
+    client = TestClient(Starlette(routes=platform.routes()))
+    claims = {} if sub is None else {"sub": sub}
+
+    answer = post(
+        client,
+        "/v1/hooks/entitlement",
+        {"statement": _signed_statement(billing, **claims)},
+        hook_token("entitlement"),
+    )
+
+    assert answer.status_code == status, answer.text
+    if status == 204:
+        assert [statement.community_ref for statement in seen] == ["gref_1"]
+    else:
+        assert answer.json() == {"error": "statement-refused", "detail": "community"}
+        assert seen == []
