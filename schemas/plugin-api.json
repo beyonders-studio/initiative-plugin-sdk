@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Initiative plug-in API",
-    "version": "11.4.2",
+    "version": "11.4.3",
     "x-initiative-source": {
       "version": "0.81.1",
       "commit": "cd9569d7a3d5aa5c36aa1b17da44420037600fba"
