@@ -417,7 +417,7 @@ describe("the plug-in API", () => {
     await initiative().asInstallation("gapp_1").api.createSubscription({ body });
     expect(routes()).toEqual(["POST /c/0/webhooks/subscriptions"]);
 
-    scope = "members:read";
+    scope = "sharing:write";
     const error = await initiative().asInstallation("gapp_1").api.createSubscription({ body }).catch((caught) => caught);
     expect(error).toBeInstanceOf(MissingScopeError);
     expect(error.scope.split(" ")).toContain("projects:read");
