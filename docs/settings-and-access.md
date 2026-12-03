@@ -84,6 +84,9 @@ returns: {
 },
 ```
 
+How one connection stands, such as whether its account has synced, is that
+connection's own `summary`, drawn beneath it ([After connecting](hooks.md#after-connecting)).
+
 ## Minimum age
 
 `minimumAge` says how old somebody must be to use the plug-in, by ISO 3166-1

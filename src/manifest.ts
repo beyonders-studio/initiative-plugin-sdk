@@ -27,6 +27,7 @@ export {
   type PluginStatusCall,
   COMMUNITY_HOOKS,
   PLUGIN_STATUSES,
+  type ConnectionDeclaration,
   type DashboardDeclaration,
   type DeclarativeScheduleDeclaration,
   type EmittedEndpoint,

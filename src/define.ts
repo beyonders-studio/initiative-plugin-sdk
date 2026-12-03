@@ -21,8 +21,8 @@
  *
  * Endpoints are named by their key. The manifest id is `plugin.<publicId>.<key>`,
  * and everywhere a definition refers to an endpoint (a widget, a sample, a
- * parameter's `options_from`, a bundled dashboard, `communitySummary`, an
- * action, a schedule) it uses the key.
+ * parameter's `options_from`, a bundled dashboard, `communitySummary`, a
+ * connection's `summary`, an action, a schedule) it uses the key.
  */
 
 import type { CommunityStatus } from "./tokens.js";
@@ -472,6 +472,9 @@ type EmitName<E> = {
 }[keyof E] &
   string;
 
+/** A connection. Its `summary` names a read endpoint by its key. */
+export type ConnectionDeclaration<E> = Omit<Connection, "id" | "summary"> & { summary?: ReadName<E> };
+
 /**
  * The vendor's webhooks. A declarative plug-in's event rows name the emit
  * endpoint by its key, beside the `map` of its payload, and may `write` the
@@ -680,7 +683,7 @@ export interface PluginDefinition<E, W> {
   auth?: VendorAuth;
   vendor?: Vendor;
   /** Keyed by connection id. */
-  connections?: Record<string, Omit<Connection, "id">>;
+  connections?: Record<string, ConnectionDeclaration<E>>;
   webhooks?: WebhooksDeclaration<E>;
   /**
    * Keyed by schedule id. A container's runs through the `schedule` hook; a
@@ -760,7 +763,11 @@ export function manifestOf(plugin: AnyPlugin, modules: Record<string, string> = 
   const id = (name: string) => endpointId(plugin, name);
   const blocks: Partial<Manifest> = {
     vendor: plugin.vendor,
-    connections: listOf(plugin.connections, (key, connection) => ({ id: key, ...connection })),
+    connections: listOf(plugin.connections, (key, connection) => ({
+      id: key,
+      ...connection,
+      ...(connection.summary === undefined ? {} : { summary: id(connection.summary) }),
+    })),
     webhooks: plugin.webhooks && {
       ...plugin.webhooks,
       ...(plugin.webhooks.events

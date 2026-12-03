@@ -279,7 +279,8 @@ export function validateManifest(manifest: unknown, options: { publicId?: string
 }
 
 /**
- * Whether {@link Manifest.community_summary} names something that can be rendered.
+ * Whether {@link Manifest.community_summary} and each connection's `summary`
+ * name something that can be rendered.
  *
  * Separate from {@link referenceProblems} for the same reason
  * {@link automationProblems} is: nothing downstream refuses this. A deployment
@@ -287,36 +288,40 @@ export function validateManifest(manifest: unknown, options: { publicId?: string
  * exactly like a deployment that chose not to render it.
  */
 function summaryProblems(body: Manifest): ValidationProblem[] {
-  const id = body.community_summary;
+  return [
+    ...summaryReadProblems(body, body.community_summary, "/community_summary"),
+    ...(body.connections ?? []).flatMap((connection, index) =>
+      summaryReadProblems(body, connection.summary, `/connections/${index}/summary`)
+    ),
+  ];
+}
+
+/** One summary's read: declared, a read, with returns, and no required parameter. */
+function summaryReadProblems(body: Manifest, id: string | undefined, where: string): ValidationProblem[] {
   if (!id) return [];
 
   const endpoint = (body.endpoints ?? []).find((candidate) => candidate.id === id);
   if (!endpoint) {
-    return [
-      {
-        where: "/community_summary",
-        message: `'${id}' is not one of this plug-in's endpoints`,
-      },
-    ];
+    return [{ where, message: `'${id}' is not one of this plug-in's endpoints` }];
   }
 
   const problems: ValidationProblem[] = [];
   if (endpoint.direction !== "read") {
     problems.push({
-      where: "/community_summary",
+      where,
       message: `'${id}' is not a read — a summary is drawn, not performed`,
     });
   }
   if ((endpoint.returns ?? []).length === 0) {
     problems.push({
-      where: "/community_summary",
+      where,
       message: `'${id}' declares no returns, so there is nothing to draw`,
     });
   }
   const required = (endpoint.params ?? []).filter((param) => param.required);
   if (required.length > 0) {
     problems.push({
-      where: "/community_summary",
+      where,
       message:
         `'${id}' requires ${required.map((p) => `'${p.key}'`).join(", ")} — a summary is ` +
         "read for a community, and there is no form to answer a parameter in",
@@ -858,6 +863,23 @@ function connectionProblems(body: Manifest): ValidationProblem[] {
         where: `${where}/token`,
         message: "a minted token belongs to a static connection",
       });
+    }
+    // The page opens over the plug-in's settings, outside any initiative, so
+    // it is one the plug-in renders at the community level.
+    if (connection.page) {
+      const pageId = connection.page.id;
+      const page = (body.pages ?? []).find((candidate) => candidate.id === pageId);
+      if (!page) {
+        problems.push({
+          where: `${where}/page/id`,
+          message: `names '${pageId}', which is not one of this manifest's pages`,
+        });
+      } else if (!(page.scopes ?? ["community"]).includes("community")) {
+        problems.push({
+          where: `${where}/page/id`,
+          message: `names '${pageId}', which does not render at the community level`,
+        });
+      }
     }
 
     const templated: Array<[string, string | undefined]> = [];

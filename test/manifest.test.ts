@@ -13,6 +13,7 @@ import {
   manifestSchema,
   validateDocument,
   validateManifest,
+  type Connection,
   type Endpoint,
   type EndpointParam,
   type LayoutDetailPart,
@@ -1062,6 +1063,87 @@ describe("sign_in", () => {
       "/sign_in/return_path"
     );
     expect(signingIn({ page: "inventory" }).length).toBeGreaterThan(0);
+  });
+});
+
+describe("a connection's page and summary", () => {
+  const connected = (over: Partial<Connection> = {}, read: Partial<Endpoint> = {}): Manifest => ({
+    ...base(),
+    features: ["endpoints", "pages"],
+    endpoints: [
+      {
+        id: "plugin.acme.tracker.sync-state",
+        direction: "read",
+        returns: [{ key: "state", type: "string" }],
+        ...read,
+      } as Endpoint,
+    ],
+    pages: [
+      { id: "sync", path: "/sync", name: { en: "Sync" } },
+      { id: "stock", path: "/stock", name: { en: "Stock" }, scopes: ["community", "initiative"] },
+      { id: "board", path: "/board", name: { en: "Board" }, scopes: ["initiative"] },
+    ],
+    connections: [
+      {
+        id: "store",
+        scope: "static",
+        label: { en: "Store" },
+        fields: [{ key: "domain", type: "string", label: { en: "Domain" } }],
+        page: { id: "sync", label: { en: "Sync the store" } },
+        summary: "plugin.acme.tracker.sync-state",
+        ...over,
+      },
+    ],
+  });
+
+  it("accepts a community page and a read that declares what it returns", () => {
+    expect(messages(validateManifest(connected()))).toBe("");
+    // A page that also renders inside initiatives still renders at the community level.
+    expect(messages(validateManifest(connected({ page: { id: "stock", label: { en: "Stock" } } })))).toBe("");
+  });
+
+  it("is optional", () => {
+    const manifest = connected();
+    delete manifest.connections![0].page;
+    delete manifest.connections![0].summary;
+    expect(messages(validateManifest(manifest))).toBe("");
+  });
+
+  it("refuses a page the manifest does not declare", () => {
+    expect(messages(validateManifest(connected({ page: { id: "elsewhere", label: { en: "Go" } } })))).toBe(
+      "/connections/0/page/id: names 'elsewhere', which is not one of this manifest's pages"
+    );
+  });
+
+  it("refuses a page that renders only inside an initiative", () => {
+    // It opens over the plug-in's settings, where there is no initiative.
+    expect(messages(validateManifest(connected({ page: { id: "board", label: { en: "Board" } } })))).toBe(
+      "/connections/0/page/id: names 'board', which does not render at the community level"
+    );
+  });
+
+  it("refuses a page without a label for its button", () => {
+    const problems = validateManifest(connected({ page: { id: "sync" } as Connection["page"] }));
+    expect(messages(problems)).toContain("/connections/0/page");
+  });
+
+  it("holds the summary to community_summary's rules", () => {
+    expect(messages(validateManifest(connected({ summary: "plugin.acme.tracker.nope" })))).toBe(
+      "/connections/0/summary: 'plugin.acme.tracker.nope' is not one of this plug-in's endpoints"
+    );
+    expect(messages(validateManifest(connected({}, { direction: "write" })))).toContain(
+      "/connections/0/summary: 'plugin.acme.tracker.sync-state' is not a read"
+    );
+    expect(messages(validateManifest(connected({}, { returns: [] })))).toContain(
+      "/connections/0/summary: 'plugin.acme.tracker.sync-state' declares no returns"
+    );
+    expect(
+      messages(
+        validateManifest(
+          connected({}, { params: [{ key: "repo", type: "string", label: { en: "Repo" }, required: true } as EndpointParam] })
+        )
+      )
+    ).toContain("/connections/0/summary: 'plugin.acme.tracker.sync-state' requires 'repo'");
   });
 });
 

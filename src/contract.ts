@@ -284,7 +284,7 @@ export const FIELDS = {
   githubAppManifest: ["name", "url", "public", "default_permissions", "default_events"],
   endpointParam: ["key", "type", "required", "label", "options", "options_from", "list"],
   endpointReturn: ["key", "type", "label", "list", "of"],
-  connection: ["id", "scope", "label", "fields", "flow", "after_connect", "token", "access_hint", "health"],
+  connection: ["id", "scope", "label", "fields", "flow", "after_connect", "token", "access_hint", "health", "page", "summary"],
   connectionFlow: ["type", "authorize_url", "token_url", "client_id", "client_secret", "scopes", "pkce", "authorize_params", "install_url", "after_connect", "revoke", "revoke_url"],
   connectionToken: ["type", "exchange_url", "exchange_body", "iss", "key", "alg", "lifetime"],
   webhooks: ["verify", "dedup", "route", "events", "status"],
@@ -755,6 +755,37 @@ export interface Connection {
   token?: ConnectionToken;
   access_hint?: AccessHint;
   health?: ConnectionHealth;
+  /**
+   * The page that is the connection's next step. Initiative opens it in a
+   * dialog over the plug-in's settings as soon as the connection is made: when
+   * the values an admin typed are saved and checked, or when a flow completes.
+   * While the connection is connected, Initiative draws a button bearing
+   * 'label' that opens the page again. The dialog frames the page exactly as
+   * Initiative frames any community page, with the same handoff and bridge, at
+   * a fixed height the page scrolls inside. A page a connection names is left
+   * out of Initiative's navigation: the sidebar and the plug-in's community
+   * pages.
+   */
+  page?: {
+    /**
+     * The id of one of this plug-in's pages whose scopes include 'community'.
+     */
+    id: Identifier;
+    /**
+     * What the button that opens the page again says.
+     */
+    label: LocalizedText;
+  };
+  /**
+   * A read endpoint whose declared returns describe the connection, named as
+   * 'community_summary' names one and held to the same rules: a read, with
+   * returns, and no parameter somebody has to answer. Wherever Initiative shows
+   * the connection while it is connected, it reads the endpoint as the
+   * installation and draws each return under its label beneath the connection,
+   * as it draws the community summary's. It reads it again when the
+   * connection's page closes.
+   */
+  summary?: NamespacedId;
 }
 
 /**

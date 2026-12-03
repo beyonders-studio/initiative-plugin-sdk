@@ -53,6 +53,43 @@ hooks: {
 A hook that throws is answered 500: a connection is then not recorded, and a
 delivery or a schedule is tried again.
 
+## After connecting
+
+A connection may name a page that is its next step, and a read that says how
+it stands:
+
+```ts
+connections: {
+  store: {
+    scope: "static",
+    label: { en: "Store" },
+    fields: [{ key: "domain", type: "string", label: { en: "Store address" } }],
+    after_connect: true,
+    page: { id: "sync", label: { en: "Sync the store" } },
+    summary: "sync-state",
+  },
+},
+```
+
+- `page` names one of your pages that renders at the community level.
+  Initiative opens it in a dialog over the plug-in's settings as soon as the
+  connection is made: when the values an admin typed are saved and checked, or
+  when a flow completes. While the connection is connected, a button with
+  `label` on it opens the page again. The dialog frames the page as any
+  community page is framed, with the same handoff and bridge, at a fixed
+  height the page scrolls inside. A page a connection names is left out of
+  Initiative's navigation: the sidebar and the plug-in's community pages.
+- `summary` names a read by its key, held to the rules a
+  [community summary](settings-and-access.md#where-a-community-stands) is: a
+  read, with returns, and no required parameter. Wherever Initiative shows the
+  connection while it is connected, it reads the endpoint as the installation
+  and draws each return under its label beneath the connection. It reads it
+  again when the connection's page closes.
+
+`validateManifest` refuses a `page` naming a page the manifest does not
+declare or one that renders only inside an initiative, and a `summary` the
+community summary's rules refuse.
+
 ## The community's own hooks
 
 Eight hooks are about the community's install rather than a connection: the

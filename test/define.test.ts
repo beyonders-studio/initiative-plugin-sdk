@@ -223,6 +223,34 @@ describe("signing in at the plug-in's own address", () => {
   });
 });
 
+describe("a connection's page and summary", () => {
+  it("name the page by its id and the read by its key, made an id", () => {
+    const connected = manifestOf(
+      {
+        ...plugin,
+        pages: { ...plugin.pages, setup: { path: "/setup", name: { en: "Set up" } } },
+        connections: {
+          ...plugin.connections,
+          store: {
+            scope: "static",
+            label: { en: "Store" },
+            fields: [{ key: "domain", type: "string", label: { en: "Domain" } }],
+            page: { id: "setup", label: { en: "Set up the store" } },
+            summary: "projects",
+          },
+        },
+      },
+      { "open-count": "globalThis.render = function () {};" }
+    );
+    expect(connected.connections?.[1]).toMatchObject({
+      id: "store",
+      page: { id: "setup", label: { en: "Set up the store" } },
+      summary: "plugin.acme.tracker.projects",
+    });
+    expect(validateManifest(connected)).toEqual([]);
+  });
+});
+
 describe("a declarative definition", () => {
   const declarative = manifestOf(issuesPlugin());
 
@@ -350,5 +378,9 @@ describe("the definition's types", () => {
     definePlugin({ ...name, endpoints: { read, write }, widgets: { w: { meta: {}, module: "w.ts", endpoints: ["write"] } } });
     // @ts-expect-error a summary is a read
     definePlugin({ ...name, endpoints: { read, write }, communitySummary: "write" });
+    const store = { scope: "static" as const, label: { en: "Store" }, fields: [] };
+    definePlugin({ ...name, endpoints: { read, write }, connections: { store: { ...store, summary: "read" } } });
+    // @ts-expect-error a connection's summary is a read too
+    definePlugin({ ...name, endpoints: { read, write }, connections: { store: { ...store, summary: "write" } } });
   });
 });
