@@ -338,6 +338,43 @@ describe("hooks", () => {
   });
 });
 
+describe("the setup hook", () => {
+  const setup = (body: Record<string, unknown>) => post("/v1/hooks/setup", { connection: "store", ...body }, hookToken("setup"));
+
+  it("answers the steps to ask, or none, with the connection's values", async () => {
+    const asked = await setup({ values: { domain: "shop.example" } });
+    expect(asked.status).toBe(200);
+    expect(asked.body.submit).toEqual({ en: "Sync now" });
+    expect(asked.body.steps[1].questions[0]).toMatchObject({ key: "location-1", value: "new" });
+    expect(seen[0].call).toMatchObject({ connection: "store", values: { domain: "shop.example" }, answers: null, installation: "gapp_1" });
+    expect(await setup({ values: { synced: true } })).toEqual({ status: 200, body: { steps: [] } });
+  });
+
+  it("hands the handler the answers, and answers {} or its refusal", async () => {
+    expect(await setup({ values: {}, answers: { "location-1": "new" } })).toEqual({ status: 200, body: {} });
+    expect(seen[0].call).toMatchObject({ answers: { "location-1": "new" } });
+    expect(await setup({ answers: { "location-1": "none" } })).toEqual({
+      status: 200,
+      body: { refuse: true, message: { en: "Choose where the stock goes." } },
+    });
+  });
+
+  it("answers 500 in place of steps Initiative would not take, and logs why", async () => {
+    // A suggestion that is not one of the question's options.
+    expect(await setup({ values: { suggest: "elsewhere" } })).toEqual({ status: 500, body: { error: "internal" } });
+    expect(logs[0]).toContain('steps/1/questions/0/value "elsewhere" is not one of its options');
+    // More steps than the contract's cap.
+    expect((await setup({ values: { more: 7 } })).status).toBe(500);
+    expect(logs[1]).toContain("steps: 9, more than 8");
+  });
+
+  it("refuses answers that are not each a key and a value", async () => {
+    const bad = await setup({ answers: { "location-1": 3 } });
+    expect(bad).toEqual({ status: 400, body: { error: "invalid-request", detail: "not a setup call" } });
+    expect(seen).toHaveLength(0);
+  });
+});
+
 const PARTS = "https://initiative.example.com/api/v1/plugin-api/backup-parts";
 const asked = {
   part_id: "bpart_1",

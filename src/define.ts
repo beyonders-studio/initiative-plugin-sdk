@@ -259,6 +259,54 @@ export interface RevokeCall extends Call {
   values: Record<string, ConnectionValue>;
 }
 
+/**
+ * What `setup` is sent for a static connection that declares `setup`: with
+ * no `answers`, to learn what to ask now; with them, to act on what the
+ * wizard's person chose.
+ */
+export interface SetupCall extends Call {
+  connection: string;
+  /** The values the connection holds, typed and managed, secrets included. */
+  values: Record<string, ConnectionValue>;
+  /** Each question's key and the value of the option chosen, or null when asking what to set up. */
+  answers: Record<string, string> | null;
+}
+
+/** One option a setup question offers. */
+export interface SetupOption {
+  value: string;
+  label: LocalizedText;
+}
+
+/** One question a setup asks, as a choice among its options. */
+export interface SetupQuestion {
+  /** What its answer is sent under: unique across the setup. */
+  key: string;
+  label: LocalizedText;
+  options: SetupOption[];
+  /** The suggested option's value, selected to begin with: one of `options`. */
+  value?: string;
+}
+
+/** One step of a setup's wizard. */
+export interface SetupStep {
+  title: LocalizedText;
+  text?: LocalizedText;
+  questions?: SetupQuestion[];
+}
+
+/**
+ * What `setup` answers. Without answers: the steps to ask and what the last
+ * step's button says, or `{ steps: [] }` when there is nothing to set up.
+ * With answers: `{}` once acted on, or a refusal whose `message` the wizard
+ * shows. The SDK answers 500 in place of one that breaks these rules or the
+ * contract's setup caps, and logs why.
+ */
+export type SetupAnswer =
+  | { steps: SetupStep[]; submit?: LocalizedText }
+  | { refuse: true; message?: LocalizedText }
+  | { steps?: never; submit?: never; refuse?: never; message?: never };
+
 /** One vendor webhook delivery, which Initiative checked and routed to this installation. */
 export interface WebhookCall extends Call {
   /** The static connection the delivery was routed by. */
@@ -380,6 +428,7 @@ export type CommunityHook = (typeof COMMUNITY_HOOKS)[number];
 export interface Hooks {
   after_connect?: (call: AfterConnectCall) => Promise<AfterConnectAnswer>;
   revoke?: (call: RevokeCall) => Promise<void>;
+  setup?: (call: SetupCall) => Promise<SetupAnswer>;
   webhook?: (call: WebhookCall) => Promise<void>;
   /** The community installed the plug-in, or installed it again under the same references. */
   installed?: (call: Call) => Promise<void>;

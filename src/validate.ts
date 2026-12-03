@@ -864,22 +864,11 @@ function connectionProblems(body: Manifest): ValidationProblem[] {
         message: "a minted token belongs to a static connection",
       });
     }
-    // The page opens over the plug-in's settings, outside any initiative, so
-    // it is one the plug-in renders at the community level.
-    if (connection.page) {
-      const pageId = connection.page.id;
-      const page = (body.pages ?? []).find((candidate) => candidate.id === pageId);
-      if (!page) {
-        problems.push({
-          where: `${where}/page/id`,
-          message: `names '${pageId}', which is not one of this manifest's pages`,
-        });
-      } else if (!(page.scopes ?? ["community"]).includes("community")) {
-        problems.push({
-          where: `${where}/page/id`,
-          message: `names '${pageId}', which does not render at the community level`,
-        });
-      }
+    if (connection.setup && connection.scope !== "static") {
+      problems.push({
+        where: `${where}/setup`,
+        message: "a setup belongs to a static connection, which the community holds",
+      });
     }
 
     const templated: Array<[string, string | undefined]> = [];
@@ -1838,6 +1827,7 @@ function kindProblems(body: Manifest): ValidationProblem[] {
         push(`${where}/after_connect`, "a declarative plug-in gives after_connect's request and map: there is no hook to call");
       }
       if (connection.flow?.revoke === "hook") push(`${where}/revoke`, "a declarative plug-in has no revoke hook");
+      if (connection.setup) push(`/connections/${index}/setup`, "a declarative plug-in has no setup hook to ask");
     });
     if (body.webhooks && !body.webhooks.events && !body.webhooks.status) {
       push("/webhooks", "a declarative plug-in maps deliveries with 'events' or 'status': there is no hook to forward them to");

@@ -19,9 +19,12 @@ answer is sent as ``{"endpoint", "actor", "result"}``.
 
 **Hooks.** A hook the plug-in has no handler for is answered 404, and
 Initiative stops sending it. The ``entitlement`` hook's statement is verified
-before its handler runs (422 when refused) and handed to it. A handler
-answering ``None`` is answered 204, a mapping 200 with it, a ``Response`` as
-it is.
+before its handler runs (422 when refused) and handed to it. The ``setup``
+hook's ``answers`` are handed to it as :attr:`HookCall.answers` (400 when they
+are not each a key and a value), and its answer is checked with
+:func:`setup_answer_problems`: one Initiative would not take is logged and
+answered 500. A handler answering ``None`` is answered 204, a mapping 200 with
+it, a ``Response`` as it is.
 
 The community comes only from the verified token: a handler reads
 ``call.claims.community_ref``, never anything in the body.
@@ -38,7 +41,7 @@ import json
 import logging
 from collections.abc import Awaitable, Callable, Collection, Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, NotRequired, TypedDict
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -61,6 +64,16 @@ logger = logging.getLogger(__name__)
 #: to 1 MiB, re-encoded as JSON text, where escaping can triple it.
 MAX_BODY_BYTES = 5 * 1024 * 1024
 
+#: The manifest contract's caps on a ``setup`` answer: steps, questions in all,
+#: options a question, and the characters in a step's text.
+SETUP_STEPS = 8
+SETUP_QUESTIONS = 64
+SETUP_OPTIONS = 50
+SETUP_TEXT_LENGTH = 1000
+#: The contract's caps on a localized title or label, and on a key or value.
+TEXT_LENGTH = 120
+OPTION_VALUE_LENGTH = 64
+
 
 @dataclass(frozen=True)
 class HookCall:
@@ -71,6 +84,9 @@ class HookCall:
     body: Mapping[str, Any] = field(repr=False)
     #: On the ``entitlement`` hook: billing's statement, verified.
     statement: Statement | None = None
+    #: On the ``setup`` hook: each question's key and the value of the option
+    #: chosen, or ``None`` when Initiative asks what to set up.
+    answers: Mapping[str, str] | None = None
 
     @property
     def community_ref(self) -> str:
@@ -92,6 +108,143 @@ class EndpointCall:
     def whole(self, key: str) -> int | None:
         """``params[key]`` as a whole number, or ``None``."""
         return whole_number(self.params.get(key))
+
+
+class SetupOption(TypedDict):
+    """One option a setup question offers."""
+
+    value: str
+    label: dict[str, str]
+
+
+class SetupQuestion(TypedDict):
+    """One question a setup asks, as a choice among its options. ``key`` is
+    what its answer is sent under, unique across the setup; ``value`` is the
+    suggested option's, one of ``options``."""
+
+    key: str
+    label: dict[str, str]
+    options: list[SetupOption]
+    value: NotRequired[str]
+
+
+class SetupStep(TypedDict):
+    """One step of a setup's wizard."""
+
+    title: dict[str, str]
+    text: NotRequired[dict[str, str]]
+    questions: NotRequired[list[SetupQuestion]]
+
+
+class SetupSteps(TypedDict):
+    """What ``setup`` answers when asked what to set up: the steps, and what
+    the last step's button says; ``{"steps": []}`` when there is nothing."""
+
+    steps: list[SetupStep]
+    submit: NotRequired[dict[str, str]]
+
+
+def setup_answer_problems(answer: object, *, answered: bool) -> list[str]:
+    """What keeps a ``setup`` answer from being one Initiative takes; empty
+    when it is one.
+
+    Without answers: :class:`SetupSteps` within the contract's caps, each
+    question's key unique across the steps, its options' values unique, its
+    suggestion one of them, and ``submit`` when there are steps. With answers:
+    ``{}``, or ``{"refuse": True, "message": ...}``."""
+    if not isinstance(answer, Mapping):
+        return ["the answer is not an object"]
+    if answered:
+        if not answer:
+            return []
+        if answer.get("refuse") is True and set(answer) <= {"refuse", "message"}:
+            message = answer.get("message")
+            return [] if message is None else _text_problems(message, "message", SETUP_TEXT_LENGTH)
+        return ["with answers, setup answers {} or a refusal"]
+    steps = answer.get("steps")
+    if not isinstance(steps, list):
+        return ["steps is not a list"]
+    problems: list[str] = []
+    if len(steps) > SETUP_STEPS:
+        problems.append(f"steps: {len(steps)}, more than {SETUP_STEPS}")
+    if steps:
+        problems += _text_problems(answer.get("submit"), "submit", TEXT_LENGTH)
+    keys: set[str] = set()
+    asked = 0
+    for s, step in enumerate(steps):
+        at = f"steps/{s}"
+        if not isinstance(step, Mapping):
+            problems.append(f"{at} is not an object")
+            continue
+        problems += _text_problems(step.get("title"), f"{at}/title", TEXT_LENGTH)
+        if "text" in step:
+            problems += _text_problems(step["text"], f"{at}/text", SETUP_TEXT_LENGTH)
+        questions = step.get("questions", [])
+        if not isinstance(questions, list):
+            problems.append(f"{at}/questions is not a list")
+            continue
+        for q, question in enumerate(questions):
+            asked += 1
+            where = f"{at}/questions/{q}"
+            if not isinstance(question, Mapping):
+                problems.append(f"{where} is not an object")
+                continue
+            key = question.get("key")
+            if not _short_text(key, OPTION_VALUE_LENGTH):
+                problems.append(
+                    f"{where}/key is not a string of 1 to {OPTION_VALUE_LENGTH} characters"
+                )
+            elif key in keys:
+                problems.append(f"{where}/key '{key}' is asked twice")
+            else:
+                keys.add(key)
+            problems += _text_problems(question.get("label"), f"{where}/label", TEXT_LENGTH)
+            options = question.get("options")
+            options = options if isinstance(options, list) else []
+            if not 1 <= len(options) <= SETUP_OPTIONS:
+                problems.append(f"{where}/options is not a list of 1 to {SETUP_OPTIONS} options")
+            values: set[str] = set()
+            for o, option in enumerate(options):
+                if not isinstance(option, Mapping):
+                    problems.append(f"{where}/options/{o} is not an object")
+                    continue
+                value = option.get("value")
+                if not _short_text(value, OPTION_VALUE_LENGTH):
+                    problems.append(
+                        f"{where}/options/{o}/value is not a string of 1 to "
+                        f"{OPTION_VALUE_LENGTH} characters"
+                    )
+                elif value in values:
+                    problems.append(f"{where}/options/{o}/value '{value}' is offered twice")
+                else:
+                    values.add(value)
+                problems += _text_problems(
+                    option.get("label"), f"{where}/options/{o}/label", TEXT_LENGTH
+                )
+            if "value" in question and question["value"] not in values:
+                problems.append(
+                    f"{where}/value {json.dumps(question['value'])} is not one of its options"
+                )
+    if asked > SETUP_QUESTIONS:
+        problems.append(f"questions: {asked}, more than {SETUP_QUESTIONS}")
+    return problems
+
+
+def _short_text(value: object, cap: int) -> bool:
+    """A string of 1 to ``cap`` characters."""
+    return isinstance(value, str) and 0 < len(value) <= cap
+
+
+def _text_problems(value: object, where: str, cap: int) -> list[str]:
+    """What keeps a value from being localized text: one or more language
+    tags, each a string of at most ``cap`` characters."""
+    if not isinstance(value, Mapping) or not value:
+        return [f"{where} is not localized text"]
+    return [
+        f"{where}/{tag} is not a string of at most {cap} characters"
+        for tag, text in value.items()
+        if not isinstance(text, str) or len(text) > cap
+    ]
 
 
 HookHandler = Callable[[HookCall], Awaitable[Mapping[str, Any] | Response | None]]
@@ -240,11 +393,37 @@ class Platform:
                 )
             except StatementRefused as refused:
                 return refusal(422, "statement-refused", refused.reason)
+        answers = None
+        if name == "setup":
+            given = raw.get("answers")
+            connection = raw.get("connection")
+            if (
+                not isinstance(connection, str)
+                or not connection
+                or not (
+                    given is None
+                    or (isinstance(given, dict) and all(isinstance(v, str) for v in given.values()))
+                )
+            ):
+                return refusal(400, "invalid-request", "not a setup call")
+            answers = given
         answer = await self._answered(
-            lambda: handler(HookCall(hook=name, claims=claims, body=raw, statement=statement)), name
+            lambda: handler(
+                HookCall(hook=name, claims=claims, body=raw, statement=statement, answers=answers)
+            ),
+            name,
         )
         if isinstance(answer, Response):
             return answer
+        if name == "setup":
+            problems = setup_answer_problems(answer, answered=answers is not None)
+            if problems:
+                logger.error(
+                    "setup for %s answered what Initiative does not take: %s",
+                    raw["connection"],
+                    "; ".join(problems),
+                )
+                return refusal(500, "internal")
         if answer is None:
             return Response(status_code=204, headers={"Cache-Control": "no-store"})
         return JSONResponse(dict(answer), headers={"Cache-Control": "no-store"})

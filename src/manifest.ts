@@ -51,6 +51,11 @@ export {
   type RuntimeFact,
   type ScheduleCall,
   type ScheduleDeclaration,
+  type SetupAnswer,
+  type SetupCall,
+  type SetupOption,
+  type SetupQuestion,
+  type SetupStep,
   type WebhookCall,
   type WidgetDeclaration,
 } from "./define.js";

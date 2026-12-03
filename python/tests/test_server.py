@@ -4,8 +4,10 @@ read, endpoints and hooks answered from their handlers."""
 from __future__ import annotations
 
 import json
+import logging
 import time
 import uuid
+from pathlib import Path
 from typing import Any
 
 import httpx2
@@ -15,9 +17,18 @@ from starlette.applications import Starlette
 from starlette.responses import PlainTextResponse
 from starlette.testclient import TestClient
 
+from initiative_plugin_sdk import server
 from initiative_plugin_sdk._jws import b64url_encode
 from initiative_plugin_sdk.keys import generate_key, public_jwks, sign_jwt
-from initiative_plugin_sdk.server import EndpointCall, HookBodyInvalid, HookCall, Platform, Refused
+from initiative_plugin_sdk.server import (
+    EndpointCall,
+    HookBodyInvalid,
+    HookCall,
+    Platform,
+    Refused,
+    SetupStep,
+    SetupSteps,
+)
 from initiative_plugin_sdk.statements import EntitlementStatements
 from initiative_plugin_sdk.tokens import CONTEXT_TOKEN_TYPE, JwksCache, TokenVerifier, audience_for
 
@@ -91,6 +102,37 @@ def client(seen: list[Any]) -> TestClient:
     async def entitlement(call: HookCall) -> None:
         seen.append(call.statement)
 
+    async def setup(call: HookCall) -> SetupSteps | dict[str, Any]:
+        seen.append(call)
+        if call.answers is not None:
+            if call.answers.get("location-1") == "none":
+                return {"refuse": True, "message": {"en": "Choose where the stock goes."}}
+            return {}
+        if call.body["values"].get("synced"):
+            return {"steps": []}
+        location: SetupStep = {
+            "title": {"en": "Locations"},
+            "questions": [
+                {
+                    "key": "location-1",
+                    "label": {"en": "Main Street"},
+                    "options": [
+                        {"value": "new", "label": {"en": "A new location: Main Street"}},
+                        {"value": "none", "label": {"en": "Nothing"}},
+                    ],
+                    "value": call.body["values"].get("suggest", "new"),
+                }
+            ],
+        }
+        more: list[SetupStep] = [
+            {"title": {"en": "More"}} for _ in range(call.body["values"].get("more", 0))
+        ]
+        intro: SetupStep = {
+            "title": {"en": "What syncing does"},
+            "text": {"en": "The store's stock follows yours."},
+        }
+        return {"steps": [intro, location, *more], "submit": {"en": "Sync now"}}
+
     platform = Platform(
         verifier=verifier,
         hooks={
@@ -98,6 +140,7 @@ def client(seen: list[Any]) -> TestClient:
             "after_connect": after_connect,
             "schedule": schedule,
             "entitlement": entitlement,
+            "setup": setup,
         },
         endpoints={OPEN: open_tickets},
         public={OPEN},
@@ -191,6 +234,74 @@ def test_answers_a_hook_by_what_its_handler_answers(client: TestClient, seen: li
     assert invalid.status_code == 400
     scheduled = post(client, "/v1/hooks/schedule", {"schedule": "s"}, hook_token("schedule"))
     assert (scheduled.status_code, scheduled.text) == (202, "later")
+
+
+def call_setup(client: TestClient, **body: Any) -> httpx2.Response:
+    return post(client, "/v1/hooks/setup", {"connection": "store", **body}, hook_token("setup"))
+
+
+def test_answers_setup_with_the_steps_to_ask_or_none(client: TestClient, seen: list[Any]) -> None:
+    asked = call_setup(client, values={"domain": "shop.example"})
+    assert asked.status_code == 200
+    assert asked.json()["submit"] == {"en": "Sync now"}
+    assert asked.json()["steps"][1]["questions"][0]["value"] == "new"
+    assert seen[0].answers is None
+    assert call_setup(client, values={"synced": True}).json() == {"steps": []}
+
+
+def test_hands_setup_the_answers_and_answers_its_refusal(
+    client: TestClient, seen: list[Any]
+) -> None:
+    done = call_setup(client, values={}, answers={"location-1": "new"})
+    assert (done.status_code, done.json()) == (200, {})
+    assert seen[0].answers == {"location-1": "new"}
+    refused = call_setup(client, values={}, answers={"location-1": "none"})
+    assert refused.json() == {"refuse": True, "message": {"en": "Choose where the stock goes."}}
+
+
+def test_answers_500_for_steps_initiative_would_not_take(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.ERROR):
+        # A suggestion that is not one of the question's options.
+        elsewhere = call_setup(client, values={"suggest": "elsewhere"})
+        # More steps than the contract's cap.
+        many = call_setup(client, values={"more": 7})
+    assert (elsewhere.status_code, elsewhere.json()) == (500, {"error": "internal"})
+    assert many.status_code == 500
+    assert 'steps/1/questions/0/value "elsewhere" is not one of its options' in caplog.text
+    assert "steps: 9, more than 8" in caplog.text
+
+
+def test_refuses_setup_answers_that_are_not_each_a_key_and_a_value(
+    client: TestClient, seen: list[Any]
+) -> None:
+    bad = call_setup(client, values={}, answers={"location-1": 3})
+    assert (bad.status_code, bad.json()) == (
+        400,
+        {"error": "invalid-request", "detail": "not a setup call"},
+    )
+    assert seen == []
+
+
+def test_holds_setup_answers_to_the_contracts_caps() -> None:
+    contract = Path(__file__).resolve().parents[2] / "manifest.contract.json"
+    caps = json.loads(contract.read_text(encoding="utf-8"))["caps"]
+    assert (
+        server.SETUP_STEPS,
+        server.SETUP_QUESTIONS,
+        server.SETUP_OPTIONS,
+        server.SETUP_TEXT_LENGTH,
+        server.TEXT_LENGTH,
+        server.OPTION_VALUE_LENGTH,
+    ) == (
+        caps["setupSteps"],
+        caps["setupQuestions"],
+        caps["setupOptions"],
+        caps["setupTextLength"],
+        caps["textLength"],
+        caps["optionValueLength"],
+    )
 
 
 def test_refuses_a_hook_token_minted_for_another_hook(client: TestClient) -> None:

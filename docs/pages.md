@@ -22,10 +22,6 @@ any path under the page's as `Authorization: Bearer …`: the SDK verifies it
 handler `viewer`, `admin`, `initiative`, `permissions` and a `client` acting
 as the installation, narrowed to that initiative.
 
-A community page may be a connection's next step: it then opens in a dialog
-over the plug-in's settings, and is left out of Initiative's navigation
-([After connecting](hooks.md#after-connecting)).
-
 ## Sign in with Initiative
 
 A plug-in with pages may also be opened at its own address, full-window.

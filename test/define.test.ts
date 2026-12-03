@@ -223,19 +223,18 @@ describe("signing in at the plug-in's own address", () => {
   });
 });
 
-describe("a connection's page and summary", () => {
-  it("name the page by its id and the read by its key, made an id", () => {
+describe("a connection's setup and summary", () => {
+  it("keep the setup as written and make the read's key an id", () => {
     const connected = manifestOf(
       {
         ...plugin,
-        pages: { ...plugin.pages, setup: { path: "/setup", name: { en: "Set up" } } },
         connections: {
           ...plugin.connections,
           store: {
             scope: "static",
             label: { en: "Store" },
             fields: [{ key: "domain", type: "string", label: { en: "Domain" } }],
-            page: { id: "setup", label: { en: "Set up the store" } },
+            setup: { label: { en: "Sync the store" } },
             summary: "projects",
           },
         },
@@ -244,7 +243,7 @@ describe("a connection's page and summary", () => {
     );
     expect(connected.connections?.[1]).toMatchObject({
       id: "store",
-      page: { id: "setup", label: { en: "Set up the store" } },
+      setup: { label: { en: "Sync the store" } },
       summary: "plugin.acme.tracker.projects",
     });
     expect(validateManifest(connected)).toEqual([]);

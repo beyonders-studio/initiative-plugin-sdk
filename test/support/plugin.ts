@@ -1,6 +1,6 @@
 /** A plug-in declaring one of everything, recording what each handler was handed. */
 
-import { definePlugin, defineEndpoint, type Call } from "../../src/manifest.js";
+import { definePlugin, defineEndpoint, type Call, type SetupStep } from "../../src/manifest.js";
 import { EndpointError } from "../../src/server.js";
 
 export function trackerPlugin() {
@@ -102,6 +102,32 @@ export function trackerPlugin() {
       },
       revoke: async (call) => {
         record("revoke", call);
+      },
+      setup: async (call) => {
+        record("setup", call);
+        if (call.answers !== null) {
+          return call.answers["location-1"] === "none" ? { refuse: true, message: { en: "Choose where the stock goes." } } : {};
+        }
+        if (call.values.synced === true) return { steps: [] };
+        const location: SetupStep = {
+          title: { en: "Locations" },
+          questions: [
+            {
+              key: "location-1",
+              label: { en: "Main Street" },
+              options: [
+                { value: "new", label: { en: "A new location: Main Street" } },
+                { value: "none", label: { en: "Nothing" } },
+              ],
+              value: typeof call.values.suggest === "string" ? call.values.suggest : "new",
+            },
+          ],
+        };
+        const more = Array.from({ length: Number(call.values.more ?? 0) }, () => ({ title: { en: "More" } }));
+        return {
+          steps: [{ title: { en: "What syncing does" }, text: { en: "The store's stock follows yours." } }, location, ...more],
+          submit: { en: "Sync now" },
+        };
       },
       webhook: async (call) => {
         record("webhook", call);

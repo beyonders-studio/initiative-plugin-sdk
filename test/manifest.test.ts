@@ -1066,10 +1066,10 @@ describe("sign_in", () => {
   });
 });
 
-describe("a connection's page and summary", () => {
+describe("a connection's setup and summary", () => {
   const connected = (over: Partial<Connection> = {}, read: Partial<Endpoint> = {}): Manifest => ({
     ...base(),
-    features: ["endpoints", "pages"],
+    features: ["endpoints"],
     endpoints: [
       {
         id: "plugin.acme.tracker.sync-state",
@@ -1078,53 +1078,41 @@ describe("a connection's page and summary", () => {
         ...read,
       } as Endpoint,
     ],
-    pages: [
-      { id: "sync", path: "/sync", name: { en: "Sync" } },
-      { id: "stock", path: "/stock", name: { en: "Stock" }, scopes: ["community", "initiative"] },
-      { id: "board", path: "/board", name: { en: "Board" }, scopes: ["initiative"] },
-    ],
     connections: [
       {
         id: "store",
         scope: "static",
         label: { en: "Store" },
         fields: [{ key: "domain", type: "string", label: { en: "Domain" } }],
-        page: { id: "sync", label: { en: "Sync the store" } },
+        setup: { label: { en: "Sync the store" } },
         summary: "plugin.acme.tracker.sync-state",
         ...over,
       },
     ],
   });
 
-  it("accepts a community page and a read that declares what it returns", () => {
+  it("accepts a static connection's setup and a read that declares what it returns", () => {
     expect(messages(validateManifest(connected()))).toBe("");
-    // A page that also renders inside initiatives still renders at the community level.
-    expect(messages(validateManifest(connected({ page: { id: "stock", label: { en: "Stock" } } })))).toBe("");
   });
 
   it("is optional", () => {
     const manifest = connected();
-    delete manifest.connections![0].page;
+    delete manifest.connections![0].setup;
     delete manifest.connections![0].summary;
     expect(messages(validateManifest(manifest))).toBe("");
   });
 
-  it("refuses a page the manifest does not declare", () => {
-    expect(messages(validateManifest(connected({ page: { id: "elsewhere", label: { en: "Go" } } })))).toBe(
-      "/connections/0/page/id: names 'elsewhere', which is not one of this manifest's pages"
+  it("refuses a setup on a member's own connection, and one without a label for its button", () => {
+    const member = connected({
+      scope: "interactive",
+      fields: [],
+      flow: { type: "oauth2", authorize_url: "https://store.example/authorize", token_url: "https://store.example/token", client_id: "c" },
+    });
+    expect(messages(validateManifest(member))).toBe(
+      "/connections/0/setup: a setup belongs to a static connection, which the community holds"
     );
-  });
-
-  it("refuses a page that renders only inside an initiative", () => {
-    // It opens over the plug-in's settings, where there is no initiative.
-    expect(messages(validateManifest(connected({ page: { id: "board", label: { en: "Board" } } })))).toBe(
-      "/connections/0/page/id: names 'board', which does not render at the community level"
-    );
-  });
-
-  it("refuses a page without a label for its button", () => {
-    const problems = validateManifest(connected({ page: { id: "sync" } as Connection["page"] }));
-    expect(messages(problems)).toContain("/connections/0/page");
+    const unlabelled = validateManifest(connected({ setup: {} as Connection["setup"] }));
+    expect(messages(unlabelled)).toContain("/connections/0/setup");
   });
 
   it("holds the summary to community_summary's rules", () => {
@@ -1895,6 +1883,7 @@ describe("declarative plug-ins", () => {
     manifest.connections![0].flow!.after_connect = true;
     manifest.connections![1].flow!.revoke = "hook";
     manifest.connections![1].after_connect = true;
+    manifest.connections![0].setup = { label: { en: "Set up" } };
     manifest.features.push("pages");
     manifest.pages = [{ id: "board", path: "/board", name: { en: "Board" } }];
     delete manifest.schedules![0].write;
@@ -1905,6 +1894,7 @@ describe("declarative plug-ins", () => {
     expect(text).toContain("/connections/0/flow/after_connect: a declarative plug-in gives after_connect's request and map");
     expect(text).toContain("/connections/1/flow/revoke: a declarative plug-in has no revoke hook");
     expect(text).toContain("/connections/1/after_connect: a declarative plug-in has no after_connect hook");
+    expect(text).toContain("/connections/0/setup: a declarative plug-in has no setup hook to ask");
     expect(text).toContain("/pages: a declarative plug-in has no pages: a page is served by a container");
     expect(text).toContain(
       "/schedules/0: a declarative plug-in's schedule names the read it makes and the write it makes from the answer"
