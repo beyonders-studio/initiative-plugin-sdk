@@ -13,6 +13,7 @@ import {
   manifestSchema,
   validateDocument,
   validateManifest,
+  type Connection,
   type Endpoint,
   type EndpointParam,
   type LayoutDetailPart,
@@ -1065,6 +1066,75 @@ describe("sign_in", () => {
   });
 });
 
+describe("a connection's setup and summary", () => {
+  const connected = (over: Partial<Connection> = {}, read: Partial<Endpoint> = {}): Manifest => ({
+    ...base(),
+    features: ["endpoints"],
+    endpoints: [
+      {
+        id: "plugin.acme.tracker.sync-state",
+        direction: "read",
+        returns: [{ key: "state", type: "string" }],
+        ...read,
+      } as Endpoint,
+    ],
+    connections: [
+      {
+        id: "store",
+        scope: "static",
+        label: { en: "Store" },
+        fields: [{ key: "domain", type: "string", label: { en: "Domain" } }],
+        setup: { label: { en: "Sync the store" } },
+        summary: "plugin.acme.tracker.sync-state",
+        ...over,
+      },
+    ],
+  });
+
+  it("accepts a static connection's setup and a read that declares what it returns", () => {
+    expect(messages(validateManifest(connected()))).toBe("");
+  });
+
+  it("is optional", () => {
+    const manifest = connected();
+    delete manifest.connections![0].setup;
+    delete manifest.connections![0].summary;
+    expect(messages(validateManifest(manifest))).toBe("");
+  });
+
+  it("refuses a setup on a member's own connection, and one without a label for its button", () => {
+    const member = connected({
+      scope: "interactive",
+      fields: [],
+      flow: { type: "oauth2", authorize_url: "https://store.example/authorize", token_url: "https://store.example/token", client_id: "c" },
+    });
+    expect(messages(validateManifest(member))).toBe(
+      "/connections/0/setup: a setup belongs to a static connection, which the community holds"
+    );
+    const unlabelled = validateManifest(connected({ setup: {} as Connection["setup"] }));
+    expect(messages(unlabelled)).toContain("/connections/0/setup");
+  });
+
+  it("holds the summary to community_summary's rules", () => {
+    expect(messages(validateManifest(connected({ summary: "plugin.acme.tracker.nope" })))).toBe(
+      "/connections/0/summary: 'plugin.acme.tracker.nope' is not one of this plug-in's endpoints"
+    );
+    expect(messages(validateManifest(connected({}, { direction: "write" })))).toContain(
+      "/connections/0/summary: 'plugin.acme.tracker.sync-state' is not a read"
+    );
+    expect(messages(validateManifest(connected({}, { returns: [] })))).toContain(
+      "/connections/0/summary: 'plugin.acme.tracker.sync-state' declares no returns"
+    );
+    expect(
+      messages(
+        validateManifest(
+          connected({}, { params: [{ key: "repo", type: "string", label: { en: "Repo" }, required: true } as EndpointParam] })
+        )
+      )
+    ).toContain("/connections/0/summary: 'plugin.acme.tracker.sync-state' requires 'repo'");
+  });
+});
+
 describe("terms the contract does not declare", () => {
   it("reports a page's visibility, which placement roles replaced", () => {
     const problems = validateManifest({
@@ -1813,6 +1883,7 @@ describe("declarative plug-ins", () => {
     manifest.connections![0].flow!.after_connect = true;
     manifest.connections![1].flow!.revoke = "hook";
     manifest.connections![1].after_connect = true;
+    manifest.connections![0].setup = { label: { en: "Set up" } };
     manifest.features.push("pages");
     manifest.pages = [{ id: "board", path: "/board", name: { en: "Board" } }];
     delete manifest.schedules![0].write;
@@ -1823,6 +1894,7 @@ describe("declarative plug-ins", () => {
     expect(text).toContain("/connections/0/flow/after_connect: a declarative plug-in gives after_connect's request and map");
     expect(text).toContain("/connections/1/flow/revoke: a declarative plug-in has no revoke hook");
     expect(text).toContain("/connections/1/after_connect: a declarative plug-in has no after_connect hook");
+    expect(text).toContain("/connections/0/setup: a declarative plug-in has no setup hook to ask");
     expect(text).toContain("/pages: a declarative plug-in has no pages: a page is served by a container");
     expect(text).toContain(
       "/schedules/0: a declarative plug-in's schedule names the read it makes and the write it makes from the answer"

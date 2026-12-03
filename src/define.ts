@@ -21,8 +21,8 @@
  *
  * Endpoints are named by their key. The manifest id is `plugin.<publicId>.<key>`,
  * and everywhere a definition refers to an endpoint (a widget, a sample, a
- * parameter's `options_from`, a bundled dashboard, `communitySummary`, an
- * action, a schedule) it uses the key.
+ * parameter's `options_from`, a bundled dashboard, `communitySummary`, a
+ * connection's `summary`, an action, a schedule) it uses the key.
  */
 
 import type { CommunityStatus } from "./tokens.js";
@@ -259,6 +259,54 @@ export interface RevokeCall extends Call {
   values: Record<string, ConnectionValue>;
 }
 
+/**
+ * What `setup` is sent for a static connection that declares `setup`: with
+ * no `answers`, to learn what to ask now; with them, to act on what the
+ * wizard's person chose.
+ */
+export interface SetupCall extends Call {
+  connection: string;
+  /** The values the connection holds, typed and managed, secrets included. */
+  values: Record<string, ConnectionValue>;
+  /** Each question's key and the value of the option chosen, or null when asking what to set up. */
+  answers: Record<string, string> | null;
+}
+
+/** One option a setup question offers. */
+export interface SetupOption {
+  value: string;
+  label: LocalizedText;
+}
+
+/** One question a setup asks, as a choice among its options. */
+export interface SetupQuestion {
+  /** What its answer is sent under: unique across the setup. */
+  key: string;
+  label: LocalizedText;
+  options: SetupOption[];
+  /** The suggested option's value, selected to begin with: one of `options`. */
+  value?: string;
+}
+
+/** One step of a setup's wizard. */
+export interface SetupStep {
+  title: LocalizedText;
+  text?: LocalizedText;
+  questions?: SetupQuestion[];
+}
+
+/**
+ * What `setup` answers. Without answers: the steps to ask and what the last
+ * step's button says, or `{ steps: [] }` when there is nothing to set up.
+ * With answers: `{}` once acted on, or a refusal whose `message` the wizard
+ * shows. The SDK answers 500 in place of one that breaks these rules or the
+ * contract's setup caps, and logs why.
+ */
+export type SetupAnswer =
+  | { steps: SetupStep[]; submit?: LocalizedText }
+  | { refuse: true; message?: LocalizedText }
+  | { steps?: never; submit?: never; refuse?: never; message?: never };
+
 /** One vendor webhook delivery, which Initiative checked and routed to this installation. */
 export interface WebhookCall extends Call {
   /** The static connection the delivery was routed by. */
@@ -380,6 +428,7 @@ export type CommunityHook = (typeof COMMUNITY_HOOKS)[number];
 export interface Hooks {
   after_connect?: (call: AfterConnectCall) => Promise<AfterConnectAnswer>;
   revoke?: (call: RevokeCall) => Promise<void>;
+  setup?: (call: SetupCall) => Promise<SetupAnswer>;
   webhook?: (call: WebhookCall) => Promise<void>;
   /** The community installed the plug-in, or installed it again under the same references. */
   installed?: (call: Call) => Promise<void>;
@@ -471,6 +520,9 @@ type EmitName<E> = {
   [K in keyof E]: E[K] extends { direction: "emit" } ? K : never;
 }[keyof E] &
   string;
+
+/** A connection. Its `summary` names a read endpoint by its key. */
+export type ConnectionDeclaration<E> = Omit<Connection, "id" | "summary"> & { summary?: ReadName<E> };
 
 /**
  * The vendor's webhooks. A declarative plug-in's event rows name the emit
@@ -680,7 +732,7 @@ export interface PluginDefinition<E, W> {
   auth?: VendorAuth;
   vendor?: Vendor;
   /** Keyed by connection id. */
-  connections?: Record<string, Omit<Connection, "id">>;
+  connections?: Record<string, ConnectionDeclaration<E>>;
   webhooks?: WebhooksDeclaration<E>;
   /**
    * Keyed by schedule id. A container's runs through the `schedule` hook; a
@@ -760,7 +812,11 @@ export function manifestOf(plugin: AnyPlugin, modules: Record<string, string> = 
   const id = (name: string) => endpointId(plugin, name);
   const blocks: Partial<Manifest> = {
     vendor: plugin.vendor,
-    connections: listOf(plugin.connections, (key, connection) => ({ id: key, ...connection })),
+    connections: listOf(plugin.connections, (key, connection) => ({
+      id: key,
+      ...connection,
+      ...(connection.summary === undefined ? {} : { summary: id(connection.summary) }),
+    })),
     webhooks: plugin.webhooks && {
       ...plugin.webhooks,
       ...(plugin.webhooks.events

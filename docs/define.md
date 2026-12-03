@@ -45,8 +45,8 @@ export default definePlugin({
   does not compile either.
 - **Endpoints are named by their key.** The manifest id is
   `plugin.<publicId>.<key>`, and everywhere the definition refers to an endpoint
-  (a widget, a sample, a parameter's `options_from`, a bundled dashboard, an
-  action) it uses the key.
+  (a widget, a sample, a parameter's `options_from`, a bundled dashboard, a
+  connection's `summary`, an action) it uses the key.
 - **Everything else is the contract's own shape**, from
   [`manifest.contract.json`](https://github.com/beyonders-studio/initiative-plugin-sdk/blob/main/manifest.contract.json): `vendor`, `connections`
   (keyed by id), `webhooks`, `pages` (keyed by id),

@@ -77,6 +77,13 @@ community's is answered 422 `community` and never reaches the handler. To
 check one yourself, `EntitlementStatements.verify(statement,
 community_ref=...)`.
 
+The `setup` hook (a connection's wizard, [Hooks](../docs/hooks.md#after-connecting))
+is handed its `answers` as `call.answers`, `None` when Initiative asks what to
+set up. Its answer is checked against the contract's caps, and one Initiative
+would not take is logged and answered 500. `SetupSteps`, `SetupStep`,
+`SetupQuestion` and `SetupOption` type the steps, and
+`setup_answer_problems(answer, answered=...)` checks an answer yourself.
+
 ## Calling Initiative
 
 ```python

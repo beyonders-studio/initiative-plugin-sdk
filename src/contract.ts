@@ -136,6 +136,10 @@ export const PLATFORM_CODES: readonly PlatformCode[] = ["invalid", "mapping-fail
 export const CAPS = {
   connections: 20,
   fieldsPerConnection: 12,
+  setupSteps: 8,
+  setupQuestions: 64,
+  setupOptions: 50,
+  setupTextLength: 1000,
   vendorFields: 12,
   vendorChecks: 12,
   githubAppPermissions: 100,
@@ -284,7 +288,7 @@ export const FIELDS = {
   githubAppManifest: ["name", "url", "public", "default_permissions", "default_events"],
   endpointParam: ["key", "type", "required", "label", "options", "options_from", "list"],
   endpointReturn: ["key", "type", "label", "list", "of"],
-  connection: ["id", "scope", "label", "fields", "flow", "after_connect", "token", "access_hint", "health"],
+  connection: ["id", "scope", "label", "fields", "flow", "after_connect", "token", "access_hint", "health", "setup", "summary"],
   connectionFlow: ["type", "authorize_url", "token_url", "client_id", "client_secret", "scopes", "pkce", "authorize_params", "install_url", "after_connect", "revoke", "revoke_url"],
   connectionToken: ["type", "exchange_url", "exchange_body", "iss", "key", "alg", "lifetime"],
   webhooks: ["verify", "dedup", "route", "events", "status"],
@@ -755,6 +759,38 @@ export interface Connection {
   token?: ConnectionToken;
   access_hint?: AccessHint;
   health?: ConnectionHealth;
+  /**
+   * Static connections, container plug-ins only: the connection may have a
+   * setup to go through, which the plug-in's setup hook describes and
+   * Initiative draws as a wizard in its own dialog over the plug-in's settings.
+   * Once the connection is made (saved and checked, or a flow completed),
+   * Initiative asks the hook what to set up, and opens the wizard when it
+   * answers steps: each step's title and text, each question as a choice with
+   * its suggestion selected, Back and Next, and the hook's 'submit' on the last
+   * step's button. While the connection is connected, Initiative asks again
+   * whenever it draws the connection, and while there are steps it shows a
+   * button bearing 'label' that opens the wizard. Submitting sends the hook the
+   * answers to the questions that wizard asked; a refusal's message shows in
+   * the wizard, and success closes it. Only people who may manage the
+   * connection see any of it. An answer holds at most 8 steps, 64 questions in
+   * all and 50 options a question.
+   */
+  setup?: {
+    /**
+     * What the button that opens the setup says.
+     */
+    label: LocalizedText;
+  };
+  /**
+   * A read endpoint whose declared returns describe the connection, named as
+   * 'community_summary' names one and held to the same rules: a read, with
+   * returns, and no parameter somebody has to answer. Wherever Initiative shows
+   * the connection while it is connected, it reads the endpoint as the
+   * installation and draws each return under its label beneath the connection,
+   * as it draws the community summary's. It reads it again when the
+   * connection's setup is submitted.
+   */
+  summary?: NamespacedId;
 }
 
 /**

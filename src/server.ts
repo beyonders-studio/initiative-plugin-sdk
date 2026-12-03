@@ -21,7 +21,7 @@ import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 
-import type { ActorKind, ItemKind, Manifest } from "./contract.js";
+import { CAPS, type ActorKind, type ItemKind, type Manifest } from "./contract.js";
 import {
   COMMUNITY_HOOKS,
   PLUGIN_STATUSES,
@@ -41,6 +41,7 @@ import {
   type PageDeclaration,
   type PluginStatus,
   type RestoreCall,
+  type SetupCall,
 } from "./define.js";
 import { Initiative } from "./client.js";
 import { generatePluginKeys, jwkThumbprint, loadPrivateKey, publicJwks, type PluginSigningKey } from "./keys.js";
@@ -82,6 +83,11 @@ export type {
   PageCall,
   RevokeCall,
   ScheduleCall,
+  SetupAnswer,
+  SetupCall,
+  SetupOption,
+  SetupQuestion,
+  SetupStep,
   WebhookCall,
 } from "./define.js";
 
@@ -346,6 +352,19 @@ export function createPlugin(
       if (!parsed) return refuse(400, "invalid-request", "not an after_connect call");
       const answer = await answered(() => hooks.after_connect!({ ...call, ...parsed }), `after_connect for ${parsed.connection}`);
       return answer instanceof Response ? answer : json(200, answer);
+    }
+    if (name === "setup") {
+      const parsed = setupCall(raw);
+      if (!parsed) return refuse(400, "invalid-request", "not a setup call");
+      const what = `setup for ${parsed.connection}`;
+      const answer = await answered(() => hooks.setup!({ ...call, ...parsed }), what);
+      if (answer instanceof Response) return answer;
+      const problems = setupAnswerProblems(answer, parsed.answers !== null);
+      if (problems.length > 0) {
+        log.error(`${what} answered what Initiative does not take: ${problems.join("; ")}`);
+        return refuse(500, "internal");
+      }
+      return json(200, answer);
     }
     if (name === "webhook") {
       const parsed = webhookCall(raw);
@@ -626,6 +645,105 @@ function connectionValues(value: unknown): Record<string, ConnectionValue> | nul
   );
 }
 
+/** What `setup` is sent, or null when its answers are not each a key and a value. */
+function setupCall(raw: Record<string, unknown>): Omit<SetupCall, keyof Call> | null {
+  let answers: Record<string, string> | null = null;
+  if (raw.answers !== undefined && raw.answers !== null) {
+    if (!isRecord(raw.answers) || !Object.values(raw.answers).every((value) => typeof value === "string")) return null;
+    answers = raw.answers as Record<string, string>;
+  }
+  return { connection: raw.connection as string, values: connectionValues(raw.values) ?? {}, answers };
+}
+
+/**
+ * What keeps a `setup` answer from being one Initiative takes. Without
+ * answers: steps within the contract's setup caps, each question's key unique
+ * across them, its options' values unique, its suggestion one of them, and
+ * the last button's words when there are steps. With answers: `{}` or a
+ * refusal.
+ */
+function setupAnswerProblems(answer: unknown, answered: boolean): string[] {
+  if (!isRecord(answer)) return ["the answer is not an object"];
+  if (answered) {
+    if (Object.keys(answer).length === 0) return [];
+    if (answer.refuse === true && Object.keys(answer).every((key) => key === "refuse" || key === "message")) {
+      return answer.message === undefined ? [] : textProblems(answer.message, "message", CAPS.setupTextLength);
+    }
+    return ["with answers, setup answers {} or a refusal"];
+  }
+  if (!Array.isArray(answer.steps)) return ["steps is not a list"];
+  const steps: unknown[] = answer.steps;
+  const problems: string[] = [];
+  if (steps.length > CAPS.setupSteps) problems.push(`steps: ${steps.length}, more than ${CAPS.setupSteps}`);
+  if (steps.length > 0) problems.push(...textProblems(answer.submit, "submit", CAPS.textLength));
+  const keys = new Set<string>();
+  let asked = 0;
+  steps.forEach((step, s) => {
+    const at = `steps/${s}`;
+    if (!isRecord(step)) {
+      problems.push(`${at} is not an object`);
+      return;
+    }
+    problems.push(...textProblems(step.title, `${at}/title`, CAPS.textLength));
+    if (step.text !== undefined) problems.push(...textProblems(step.text, `${at}/text`, CAPS.setupTextLength));
+    if (step.questions === undefined) return;
+    if (!Array.isArray(step.questions)) {
+      problems.push(`${at}/questions is not a list`);
+      return;
+    }
+    (step.questions as unknown[]).forEach((question, q) => {
+      asked += 1;
+      const where = `${at}/questions/${q}`;
+      if (!isRecord(question)) {
+        problems.push(`${where} is not an object`);
+        return;
+      }
+      const key = question.key;
+      if (!isShortText(key, CAPS.optionValueLength)) {
+        problems.push(`${where}/key is not a string of 1 to ${CAPS.optionValueLength} characters`);
+      } else if (keys.has(key)) {
+        problems.push(`${where}/key '${key}' is asked twice`);
+      } else keys.add(key);
+      problems.push(...textProblems(question.label, `${where}/label`, CAPS.textLength));
+      const options: unknown[] = Array.isArray(question.options) ? question.options : [];
+      if (options.length === 0 || options.length > CAPS.setupOptions) {
+        problems.push(`${where}/options is not a list of 1 to ${CAPS.setupOptions} options`);
+      }
+      const values = new Set<string>();
+      options.forEach((option, o) => {
+        if (!isRecord(option)) {
+          problems.push(`${where}/options/${o} is not an object`);
+          return;
+        }
+        if (!isShortText(option.value, CAPS.optionValueLength)) {
+          problems.push(`${where}/options/${o}/value is not a string of 1 to ${CAPS.optionValueLength} characters`);
+        } else if (values.has(option.value)) {
+          problems.push(`${where}/options/${o}/value '${option.value}' is offered twice`);
+        } else values.add(option.value);
+        problems.push(...textProblems(option.label, `${where}/options/${o}/label`, CAPS.textLength));
+      });
+      if (question.value !== undefined && !values.has(question.value as string)) {
+        problems.push(`${where}/value ${JSON.stringify(question.value)} is not one of its options`);
+      }
+    });
+  });
+  if (asked > CAPS.setupQuestions) problems.push(`questions: ${asked}, more than ${CAPS.setupQuestions}`);
+  return problems;
+}
+
+/** A string of 1 to `cap` characters. */
+function isShortText(value: unknown, cap: number): value is string {
+  return typeof value === "string" && value.length > 0 && [...value].length <= cap;
+}
+
+/** What keeps a value from being localized text: one or more language tags, each a string of at most `cap` characters. */
+function textProblems(value: unknown, where: string, cap: number): string[] {
+  if (!isRecord(value) || Object.keys(value).length === 0) return [`${where} is not localized text`];
+  return Object.entries(value)
+    .filter(([, text]) => typeof text !== "string" || [...text].length > cap)
+    .map(([tag]) => `${where}/${tag} is not a string of at most ${cap} characters`);
+}
+
 function webhookCall(raw: Record<string, unknown>) {
   if (typeof raw.body !== "string" || !isRecord(raw.headers)) return null;
   const headers: Record<string, string> = {};
@@ -716,7 +834,9 @@ function refuse(status: number, code: string, detail?: string): Response {
 
 /** A hook the plug-in may define, other than a schedule. */
 function isHookName(name: string): name is keyof Hooks & string {
-  return name === "after_connect" || name === "revoke" || name === "webhook" || isCommunityHook(name);
+  return (
+    name === "after_connect" || name === "revoke" || name === "setup" || name === "webhook" || isCommunityHook(name)
+  );
 }
 
 function isCommunityHook(name: string): name is CommunityHook {

@@ -53,6 +53,85 @@ hooks: {
 A hook that throws is answered 500: a connection is then not recorded, and a
 delivery or a schedule is tried again.
 
+## After connecting
+
+A static connection may have a setup to go through once it is made, and a
+read that says how it stands:
+
+```ts
+connections: {
+  store: {
+    scope: "static",
+    label: { en: "Store" },
+    fields: [{ key: "domain", type: "string", label: { en: "Store address" } }],
+    after_connect: true,
+    setup: { label: { en: "Sync the store" } },
+    summary: "sync-state",
+  },
+},
+hooks: {
+  setup: async ({ connection, values, answers }) => {
+    if (answers) {
+      if (!(await startSync(values, answers))) return { refuse: true, message: { en: "Choose where the stock goes." } };
+      return {};
+    }
+    if (await synced(values)) return { steps: [] };
+    return {
+      steps: [
+        { title: { en: "What syncing does" }, text: { en: "The store's stock follows yours." } },
+        {
+          title: { en: "Locations" },
+          questions: [
+            {
+              key: "location-1",
+              label: { en: "Main Street" },
+              options: [
+                { value: "new", label: { en: "A new location: Main Street" } },
+                { value: "none", label: { en: "Nothing" } },
+              ],
+              value: "new",
+            },
+          ],
+        },
+      ],
+      submit: { en: "Sync now" },
+    };
+  },
+},
+```
+
+- `setup` runs, as `revoke` does, with the connection and the `values` it
+  holds, secrets included. Without `answers`, answer what to ask now: steps,
+  each a `title`, some `text` and `questions`, and `submit`, what the last
+  step's button says; or `{ steps: [] }` when there is nothing to set up. A
+  question is a choice among its `options`, and its `value` is the option
+  suggested, one of them.
+- Initiative asks it once the connection is made (saved and checked, or a flow
+  completed), and when it answers steps, opens them as a wizard in its own
+  dialog over the plug-in's settings. While the connection is connected,
+  Initiative asks again when it draws the connection, and while there are
+  steps it shows a button with `setup.label` on it that opens the wizard.
+  Only people who may manage the connection see any of it.
+- Submitting sends `answers`, each question's `key` and the `value` of the
+  option chosen. Act on them and answer `{}`, which closes the wizard, or
+  `{ refuse: true, message }`, which the wizard shows.
+- The SDK answers 500 in place of an answer Initiative would not take, and
+  logs why: more than 8 steps, 64 questions in all or 50 options a question,
+  a key asked twice or an option offered twice, a suggestion that is not one
+  of its options, a title, label or `submit` over 120 characters, a step's
+  `text` over 1000, a key or value over 64, or with `answers`, anything but
+  `{}` or a refusal.
+- `summary` names a read by its key, held to the rules a
+  [community summary](settings-and-access.md#where-a-community-stands) is: a
+  read, with returns, and no required parameter. Wherever Initiative shows the
+  connection while it is connected, it reads the endpoint as the installation
+  and draws each return under its label beneath the connection. It reads it
+  again when the setup is submitted.
+
+`validateManifest` refuses a `setup` on a connection that is not static or in
+a declarative plug-in, which has no hook to ask, and a `summary` the community
+summary's rules refuse.
+
 ## The community's own hooks
 
 Eight hooks are about the community's install rather than a connection: the
