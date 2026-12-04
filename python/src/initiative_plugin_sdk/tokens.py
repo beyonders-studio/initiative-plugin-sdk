@@ -8,7 +8,8 @@ and published in its JWKS at ``/api/v1/plugin-platform/jwks.json``:
   (``hook``). A call another plug-in made through Initiative also names that
   plug-in (``act.sub``), whose behalf it is on (``actor``, with ``member`` for
   a member) and the initiative it is narrowed to. A call one of the plug-in's
-  actions made names the reader (``viewer``) and the item (``subject``);
+  actions made names the reader (``viewer``) and the item (``subject``), and
+  the list element it was run on (``element``) when it was run on one;
 * the **handoff token**, when a member opens one of the plug-in's pages: the
   member, the page, the initiative it was opened in, for one use;
 * the **ID token** from Sign in with Initiative: a handoff's claims, from the
@@ -171,6 +172,8 @@ class ContextClaims(TokenClaims):
     viewer: str | None
     #: On an action's call: the item it was run on.
     subject: ItemRef | None
+    #: On an action's call from an element of a list field: that element's ``ref``.
+    element: str | None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -570,6 +573,13 @@ def _context_claims(payload: dict[str, Any], base: dict[str, Any]) -> ContextCla
         ):
             raise TokenRefused("subject is not an item")
         subject = ItemRef(raw_subject["type"], subject_id)
+    element = None
+    if "element" in payload:
+        if subject is None:
+            raise TokenRefused("an element names no item it is on")
+        element = text(payload["element"])
+        if element is None:
+            raise TokenRefused("element is not a list element's ref")
     refs = payload.get("connection_refs")
     connection_refs = (
         {key: value for key, value in refs.items() if isinstance(value, str)}
@@ -588,6 +598,7 @@ def _context_claims(payload: dict[str, Any], base: dict[str, Any]) -> ContextCla
         initiative_id=initiative_id,
         viewer=viewer,
         subject=subject,
+        element=element,
     )
 
 

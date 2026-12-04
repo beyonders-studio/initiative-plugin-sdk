@@ -202,6 +202,19 @@ def test_takes_another_plug_ins_call_only_on_a_public_endpoint(client: TestClien
     assert answer.json()["actor"] == "member"
 
 
+def test_hands_an_actions_call_the_item_and_the_list_element(
+    client: TestClient, seen: list[Any]
+) -> None:
+    action = {"viewer": "uref_alice", "subject": {"type": "task", "id": 7}}
+    for claims in (action, {**action, "element": "12"}):
+        answer = post(client, "/v1/endpoints", {"endpoint": OPEN}, endpoint_token(**claims))
+        assert answer.status_code == 200
+    assert [(call.claims.subject.id, call.claims.element) for call in seen] == [
+        (7, None),
+        (7, "12"),
+    ]
+
+
 def test_answers_a_handlers_refusal_and_hides_its_failure(client: TestClient) -> None:
     refused = post(
         client,

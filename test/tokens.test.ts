@@ -167,10 +167,23 @@ describe("verifyContextToken", () => {
       [{ act: { sub: "acme.automations" }, actor: "robot" }, "unknown actor robot"],
       [{ act: { sub: "acme.automations" }, actor: "member" }, "a member call names no member"],
       [{ initiative_id: 0 }, "initiative_id is not an initiative"],
+      [{ element: "12" }, "an element names no item it is on"],
+      [{ viewer: "uapp_alice", subject: { type: "task", id: 7 }, element: "" }, "element is not a list element's ref"],
+      [{ viewer: "uapp_alice", subject: { type: "task", id: 7 }, element: 12 }, "element is not a list element's ref"],
     ] as const) {
       const token = signJwt(signing, contextClaims(extra), CONTEXT_TOKEN_TYPE);
       expect(await refusal(verifyContextToken(token, options(fetchImpl)))).toBe(message);
     }
+  });
+
+  it("names the reader and the item an action ran on, and the list element it ran on", async () => {
+    const { fetchImpl } = jwksFetch();
+    const action = { viewer: "uapp_alice", subject: { type: "task", id: 7 } };
+    const onItem = await verifyContextToken(signJwt(signing, contextClaims(action), CONTEXT_TOKEN_TYPE), options(fetchImpl));
+    expect(onItem).toMatchObject(action);
+    expect(onItem.element).toBeUndefined();
+    const onElement = signJwt(signing, contextClaims({ ...action, element: "12" }), CONTEXT_TOKEN_TYPE);
+    expect((await verifyContextToken(onElement, options(fetchImpl))).element).toBe("12");
   });
 
   it("reads the key set only from the deployment's own address, following no redirect", async () => {

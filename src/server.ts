@@ -306,6 +306,7 @@ export function createPlugin(
           connections: claims.connection_refs ?? {},
           viewer: claims.viewer ?? null,
           subject: claims.subject ?? null,
+          element: claims.element ?? null,
           client:
             member === undefined
               ? initiative.asInstallation(claims.community_ref, narrowing)

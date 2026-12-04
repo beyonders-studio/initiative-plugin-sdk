@@ -70,6 +70,7 @@ export default definePlugin({
 | `connections` | Connection id → the handle Initiative gives a vendor token for. |
 | `viewer` | On a call one of the plug-in's actions made: the reader who ran it, by this installation's reference for them. Otherwise null. |
 | `subject` | On a call one of the plug-in's actions made: the item it was run on, `{ type, id }`. Otherwise null. |
+| `element` | On a call one of the plug-in's actions made from an element of a list field: that element's `ref`. Otherwise null. |
 | `client` | Initiative, already acting as `actor` and narrowed to `initiative`. |
 | `context` | What you gave `createPlugin` ([Serve](build-and-serve.md#serve)). |
 

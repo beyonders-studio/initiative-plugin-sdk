@@ -10,7 +10,8 @@
  *   the call through Initiative it also carries `act` (that plug-in), `actor`,
  *   `member` and, when the caller was confined to one, `initiative_id`. When
  *   one of the plug-in's actions made the call, it carries `viewer` (the reader
- *   who ran it) and `subject` (the item it was run on).
+ *   who ran it) and `subject` (the item it was run on), and `element` (the
+ *   list element it was run on) when it was run on one.
  * - **Handoff token**, when a member opens one of the plug-in's pages. It names
  *   the member (`sub`), the page, and the initiative it was opened in. It is
  *   for one use.
@@ -140,6 +141,11 @@ export interface ContextClaims extends InitiativeTokenClaims {
   viewer?: string;
   /** On a call one of your actions made: the item it was run on. */
   subject?: ItemRef;
+  /**
+   * On a call one of your actions made from an element of a list field: that
+   * element's `ref`.
+   */
+  element?: string;
 }
 
 export interface HandoffClaims extends InitiativeTokenClaims {
@@ -409,7 +415,8 @@ export async function verifyContextToken(
 /**
  * The claims naming who a call is for, checked for shape: an `act` names the
  * caller, an `actor` is one of the two kinds, a `member` call names its
- * member, and an action's call names both its viewer and its item.
+ * member, and an action's call names both its viewer and its item, and an
+ * element only beside them.
  */
 function checkCaller(claims: ContextClaims): void {
   if (claims.act !== undefined) {
@@ -461,6 +468,12 @@ function checkCaller(claims: ContextClaims): void {
     ) {
       throw new ContextTokenError("subject is not an item");
     }
+  }
+  if (claims.element !== undefined && claims.subject === undefined) {
+    throw new ContextTokenError("an element names no item it is on");
+  }
+  if (claims.element !== undefined && (typeof claims.element !== "string" || !claims.element)) {
+    throw new ContextTokenError("element is not a list element's ref");
   }
 }
 

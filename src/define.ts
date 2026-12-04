@@ -146,6 +146,8 @@ export interface EndpointCall<P> extends Call {
   viewer: string | null;
   /** On a call one of the plug-in's actions made: the item it was run on. */
   subject: ItemRef | null;
+  /** On a call one of the plug-in's actions made from an element of a list field: that element's `ref`. */
+  element: string | null;
 }
 
 /** What a handler answers with. `actor` says whose credential ran it; absent, the call's actor. */

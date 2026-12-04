@@ -167,6 +167,7 @@ describe("endpoint calls", () => {
       connections: { account: "cref_alice" },
       viewer: null,
       subject: null,
+      element: null,
     });
     expect(call.client.installation).toBe("gapp_1");
     expect(call.client.actor).toEqual({ kind: "installation" });
@@ -181,13 +182,15 @@ describe("endpoint calls", () => {
     expect(call.client.initiative).toBe(5);
   });
 
-  it("hands an action's write to the handler as the community's, naming the reader and the item", async () => {
+  it("hands an action's write to the handler as the community's, naming the reader, the item and the list element", async () => {
     const { status, body } = await invoke("close-ticket", {}, contextToken("close-ticket", fromAction));
     expect(status).toBe(200);
     expect(body.actor).toBe("installation");
-    const [{ call }] = seen;
-    expect(call).toMatchObject({ actor: { kind: "installation" }, caller: null, viewer: "uref_alice", subject: { type: "task", id: 7 }, initiative: 5 });
+    expect((await invoke("close-ticket", {}, contextToken("close-ticket", { ...fromAction, element: "12" }))).status).toBe(200);
+    const [{ call }, { call: onElement }] = seen;
+    expect(call).toMatchObject({ actor: { kind: "installation" }, caller: null, viewer: "uref_alice", subject: { type: "task", id: 7 }, element: null, initiative: 5 });
     expect(call.client.actor).toEqual({ kind: "installation" });
+    expect(onElement).toMatchObject({ subject: { type: "task", id: 7 }, element: "12" });
   });
 
   it("reports the actor the handler says ran the call", async () => {
@@ -224,6 +227,7 @@ describe("endpoint calls", () => {
     ["an action on an item kind it is not offered on", () => invoke("close-ticket", {}, contextToken("close-ticket", { ...fromAction, subject: { type: "post", id: 7 } })), 403, "actor-not-supported"],
     ["an action naming no reader", () => invoke("close-ticket", {}, contextToken("close-ticket", { subject: { type: "task", id: 7 } })), 401, "unauthorized"],
     ["an action on something that is not an item", () => invoke("close-ticket", {}, contextToken("close-ticket", { ...fromAction, subject: { type: "widget", id: 7 } })), 401, "unauthorized"],
+    ["a list element with no item", () => invoke("close-ticket", {}, contextToken("close-ticket", { element: "12" })), 401, "unauthorized"],
     ["an action another plug-in claims to make", () => invoke("close-ticket", {}, contextToken("close-ticket", { ...asMember, ...fromAction })), 401, "unauthorized"],
   ];
 
