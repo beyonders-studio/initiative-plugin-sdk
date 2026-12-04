@@ -1322,9 +1322,10 @@ export interface Field {
    */
   states?: Record<string, StateFacet>;
   /**
-   * Declarative plug-ins, on a list field: actions offered on each of its
-   * elements, by id, each one offered on every item kind this field is. An
-   * action run from an element reads that element's 'ref' as 'element'.
+   * On a list field: actions offered on each of its elements, by id, each one
+   * offered on every item kind this field is. An action run from an element
+   * reads that element's 'ref' as 'element': a declarative plug-in's
+   * expressions do, and a container plug-in's call carries it in its token.
    */
   actions?: Identifier[];
   /**
@@ -1526,15 +1527,16 @@ export interface Part {
  * menu, or an element of a list field that offers it. Initiative first asks the
  * reader for the 'params' the action names, when it names any. For a container
  * plug-in, Initiative only connects: it calls the write endpoint as the
- * installation, with those parameters, the reader as 'viewer' and the item as
- * 'subject' in the call's token, and the endpoint does the work, usually
- * writing the plug-in's metadata. For a declarative plug-in, Initiative does
- * the work: it makes the endpoint's call, when the action names one, with those
- * parameters, on the credential its 'actors' say, its expressions reading the
- * item as 'item' and the element it was run from, if any, as 'element'; then it
- * makes the change 'write' answers, when the action has one, to the plug-in's
- * values on the item, as the install. Either way Initiative then answers the
- * reader with the item's metadata as it stands.
+ * installation, with those parameters, the reader as 'viewer', the item as
+ * 'subject' and the element it was run from, if any, as 'element' in the call's
+ * token, and the endpoint does the work, usually writing the plug-in's
+ * metadata. For a declarative plug-in, Initiative does the work: it makes the
+ * endpoint's call, when the action names one, with those parameters, on the
+ * credential its 'actors' say, its expressions reading the item as 'item' and
+ * the element it was run from, if any, as 'element'; then it makes the change
+ * 'write' answers, when the action has one, to the plug-in's values on the
+ * item, as the install. Either way Initiative then answers the reader with the
+ * item's metadata as it stands.
  */
 export interface Action {
   /**
@@ -2861,15 +2863,15 @@ export interface WebhookStatus {
  * and token to its scope and fields, what a webhooks block names, what a vendor
  * setup writes to, whether every expression parses, what a declarative request
  * and its steps name, the bounds, ids and endpoints of schedules, which terms
- * each kind's schedules, actions, fields and webhook events take, the unique
- * keys and ids of fields, parts, actions and settings, the unique values of a
- * field's options, what a part's nodes, a field's element actions and an
- * action's endpoint and params name, the placeholders in a part's text, a
- * part's size and depth, what a tool's checks and required fields hold, the
- * fields a tool's layouts name, the looks they draw them in, the item tables
- * they preview, the fields they tint and sort by, the kinds of a table's lists,
- * the slugs of their presets, and their size and depth are enforced by the
- * platform on publish and are not expressible here.
+ * each kind's schedules, actions and webhook events take, the unique keys and
+ * ids of fields, parts, actions and settings, the unique values of a field's
+ * options, what a part's nodes, a field's element actions and an action's
+ * endpoint and params name, the placeholders in a part's text, a part's size
+ * and depth, what a tool's checks and required fields hold, the fields a tool's
+ * layouts name, the looks they draw them in, the item tables they preview, the
+ * fields they tint and sort by, the kinds of a table's lists, the slugs of
+ * their presets, and their size and depth are enforced by the platform on
+ * publish and are not expressible here.
  */
 export interface Manifest {
   /**

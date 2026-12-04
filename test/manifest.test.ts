@@ -1772,9 +1772,10 @@ describe("fields, parts and actions", () => {
     );
   });
 
-  it("keeps a container's action to the write endpoint its handler answers, and takes a permission", () => {
+  it("keeps a container's action to the write endpoint its handler answers, offers it on a list's elements, and takes a permission", () => {
     const manifest = viewed();
     manifest.actions![0].permission = "use";
+    manifest.fields!.push({ key: "demo.links", name: { en: "Links" }, kind: "link", list: true, on: ["task"], actions: ["new-link"] });
     expect(problems(manifest)).toBe("");
     delete manifest.actions![0].endpoint;
     manifest.actions![0].write = '{"set": {"demo.opened": 1}}';
@@ -1873,7 +1874,6 @@ describe("declarative plug-ins", () => {
     expect(text).toContain("/schedules/0/endpoint: a container plug-in's schedule calls its schedule hook");
     expect(text).toContain("/actions/0/write: a container plug-in's action is answered by its handler");
     expect(text).toContain("/actions/1: a container plug-in's action names the write endpoint its handler answers");
-    expect(text).toContain("/fields/2/actions: a container plug-in's action is not told which element it was run from");
   });
 
   it("refuses a container's terms in a declarative plug-in, and holds its schedules and actions to its own", () => {

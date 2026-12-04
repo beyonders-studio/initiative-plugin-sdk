@@ -8,8 +8,8 @@
  * byte-size caps, the rules tying a connection's `flow` and `token` to its
  * scope and fields, what a vendor `setup` writes to and a vendor `check`
  * reads, the bounds, ids and
- * endpoints of `schedules`, which terms each kind's schedules, actions, fields
- * and webhook events take, the unique keys and ids of `fields`, `parts`,
+ * endpoints of `schedules`, which terms each kind's schedules, actions and
+ * webhook events take, the unique keys and ids of `fields`, `parts`,
  * `actions` and `settings`, the unique values of a field's `options`, what a
  * part's nodes, a field's element actions and an action's endpoint and
  * `params` name, the permissions `permissions` declares and every page, field,
@@ -1847,11 +1847,6 @@ function kindProblems(body: Manifest): ValidationProblem[] {
         push(`/actions/${index}`, "a container plug-in's action names the write endpoint its handler answers");
       }
       if (action.write !== undefined) push(`/actions/${index}/write`, "a container plug-in's action is answered by its handler");
-    });
-    (body.fields ?? []).forEach((field, index) => {
-      if (field.actions !== undefined) {
-        push(`/fields/${index}/actions`, "a container plug-in's action is not told which element it was run from: its handler is handed the item alone");
-      }
     });
     endpoints.forEach((endpoint, index) => {
       for (const key of DECLARATIVE_TERMS) {

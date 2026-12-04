@@ -102,18 +102,19 @@ fields: {
 ```
 
 A list field's `actions` are offered on each of its elements, and each is
-offered on every item kind the field is. They are a declarative plug-in's: an
-action run from an element reads the element's `ref` as `element`, and a
-container's handler is told the item alone.
+offered on every item kind the field is. An action run from an element is told
+the element's `ref`: a declarative plug-in's expressions read it as `element`,
+a container's handler as `call.element`.
 
 **An action** runs on one item, from a part's button, from the item's own menu
 with `menu: true`, or from an element of a list field that offers it. A
 container plug-in's action names one of its write endpoints: Initiative calls
-it as the installation, with `viewer` and `subject` set, and the handler does
-the work, usually writing metadata. A declarative plug-in's names an endpoint,
-a `write`, or both, and Initiative does the work itself. Either way Initiative
-then answers the reader with the item's metadata as it stands. With `confirm`,
-Initiative asks first. Who may run it is a permission (see "Who may use what").
+it as the installation, with `viewer` and `subject` set (and `element`, when it
+was run from a list element), and the handler does the work, usually writing
+metadata. A declarative plug-in's names an endpoint, a `write`, or both, and
+Initiative does the work itself. Either way Initiative then answers the reader
+with the item's metadata as it stands. With `confirm`, Initiative asks first.
+Who may run it is a permission (see "Who may use what").
 
 `params` names the endpoint's params Initiative asks the reader for before it
 runs the action, in a form drawn from their own declarations: each one's type,
