@@ -25,7 +25,7 @@
 import type { ReturnValueType } from "./contract.js";
 
 /** The widget API version these scenes are written in. */
-export const WIDGET_API_VERSION = 2;
+export const WIDGET_API_VERSION = 3;
 
 type Scalar<T> = T extends "int" ? number : T extends "bool" ? boolean : string;
 type TypeOf<S> = S extends ReturnValueType ? S : S extends { type: infer T } ? T : never;
@@ -87,8 +87,9 @@ export type Tone =
   | "series-4"
   | "series-5";
 
-/** How the renderer formats a bare number. */
-export type NumberFormat = "plain" | "compact" | "percent" | "currency" | "duration" | "date";
+/** How the renderer formats a bare number. `date` is epoch milliseconds;
+ *  `date-only` a calendar day at UTC midnight. */
+export type NumberFormat = "plain" | "compact" | "percent" | "currency" | "duration" | "date" | "date-only";
 
 export interface MetricNode {
   kind: "metric";
@@ -121,6 +122,8 @@ export interface SeriesNode {
   format?: NumberFormat;
   xLabel?: string;
   yLabel?: string;
+  /** The x values are epoch milliseconds, one per this unit; the renderer labels them. */
+  xTime?: "day" | "week" | "month" | "quarter" | "year";
   showLegend?: boolean;
   labels?: "none" | "extremes" | "end";
   target?: number;
@@ -193,10 +196,22 @@ export interface TableColumn {
   label?: string;
   align?: "start" | "end";
   format?: NumberFormat;
+  /** Its cells name their row, drawn as the row's header. A table with one is
+   *  a record, read whole: its cells wrap rather than clip. */
+  header?: boolean;
 }
 
-export type TableCell = string | number | boolean | null | { value: string | number | boolean | null; tone?: Tone };
+/** A cell with a state as well as a value. */
+export interface TonedCell {
+  value: string | number | boolean | null;
+  tone?: Tone;
+  /** How this cell's number reads, where its column's format does not say. */
+  format?: NumberFormat;
+}
 
+export type TableCell = string | number | boolean | null | TonedCell;
+
+/** A table whose every column's label is `""` draws no header row. */
 export interface TableNode {
   kind: "table";
   columns: TableColumn[];
@@ -211,6 +226,8 @@ export interface ItemRef {
   community_id: number;
   kind: string;
   id: number;
+  /** A heading on the item's page to open it at. */
+  anchor?: string;
 }
 
 export interface BoardCard {
@@ -245,6 +262,25 @@ export interface TextNode {
   text: string;
   variant?: "heading" | "body" | "caption";
   tone?: Tone;
+  /** The item the text names, which it opens. */
+  open?: ItemRef;
+}
+
+/** Words drawn read-only by Initiative's editor: exactly one of Markdown, or
+ *  the editor's own JSON (`{ root: { ... } }`), at most 512,000 characters
+ *  and 20,000 editor nodes nested at most 24 deep. Only the editor's own
+ *  nodes draw, and a picture only from the community's own uploads. */
+export interface RichNode {
+  kind: "rich";
+  markdown?: string;
+  doc?: { root: Record<string, unknown> };
+}
+
+/** A picture of an item: a picture file, or a whiteboard as its export draws
+ *  it, under the viewer's own access. */
+export interface ImageNode {
+  kind: "image";
+  item: ItemRef;
 }
 
 /** Nothing to show, and why. */
@@ -259,6 +295,9 @@ export interface StackNode {
   children: SceneNode[];
   gap?: "none" | "sm" | "md";
   weights?: number[];
+  /** Each child at its own size and the stack scrolling, for one long read
+   *  such as a summary. In a document, as tall as what it holds. */
+  scroll?: boolean;
 }
 
 export type SceneNode =
@@ -272,5 +311,7 @@ export type SceneNode =
   | BoardNode
   | ListNode
   | TextNode
+  | RichNode
+  | ImageNode
   | EmptyNode
   | StackNode;
