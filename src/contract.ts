@@ -362,7 +362,7 @@ export const FIELDS = {
   healthState: ["status", "when", "state"],
   webhookEvent: ["when", "emit", "map", "write"],
   webhookStatus: ["when", "connection", "state"],
-  manifest: ["plugin_kind", "service", "tool", "features", "default_name", "minimum_age", "min_plugin_api", "availability", "hosts", "auth", "scopes", "vendor", "connections", "webhooks", "schedules", "endpoints", "community_summary", "widgets", "pages", "sign_in", "dashboards", "fields", "parts", "actions", "settings", "permissions", "help"],
+  manifest: ["plugin_kind", "service", "tool", "features", "default_name", "minimum_age", "min_plugin_api", "availability", "hosts", "auth", "scopes", "vendor", "connections", "webhooks", "email", "schedules", "endpoints", "community_summary", "widgets", "pages", "sign_in", "dashboards", "fields", "parts", "actions", "settings", "permissions", "help"],
 } as const;
 
 export type Identifier = string;
@@ -2973,6 +2973,13 @@ export interface Manifest {
   vendor?: Vendor;
   connections?: Connection[];
   webhooks?: Webhooks;
+  /**
+   * The plug-in takes email: a community that installs it can give the
+   * installation an address, and Initiative posts each email one of its members
+   * sends there, as received, to the plug-in's 'email' hook, naming the member.
+   * An empty object. Container plug-ins only.
+   */
+  email?: Record<string, never>;
   /**
    * What Initiative runs on an interval for each community: a container
    * plug-in's schedule hook, or a declarative plug-in's read and the values it

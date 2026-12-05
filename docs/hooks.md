@@ -175,3 +175,28 @@ hooks: {
   ignore a lower one. A deployment with no billing never sends one. The SDK
   verifies each statement before your hook sees it: see
   [Entitlement statements](entitlements.md).
+
+## Email
+
+```ts
+email: {},
+hooks: {
+  email: async ({ installation, member, message, client }) => {
+    const parsed = parseMessage(message); // RFC 5322 bytes
+    /* … */
+  },
+},
+```
+
+- Declaring `email` says the plug-in takes email. A community that installs
+  it can give the installation an address, and Initiative posts each email
+  one of its members sends there to the `email` hook.
+- `member` is the sender, by this installation's reference for them.
+  `message` is the email exactly as received, RFC 5322 bytes, decoded from the
+  base64 Initiative sends.
+- Answering accepts it. A hook that throws is answered 500, and Initiative
+  sends it again later, for up to 7 days.
+- Initiative takes a message of up to 25 MB. The SDK takes a body of up to
+  36 MiB on this hook; every other route keeps its 5 MiB cap.
+- `validateManifest` refuses `email` in a declarative plug-in, which has no
+  hook to post it to.

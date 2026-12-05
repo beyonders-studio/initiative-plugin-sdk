@@ -317,6 +317,14 @@ export interface WebhookCall extends Call {
   body: string;
 }
 
+/** One email a member of the community sent to the installation's address. */
+export interface EmailCall extends Call {
+  /** The member who sent it, by this installation's reference for them. */
+  member: string;
+  /** The email exactly as received: RFC 5322 bytes. */
+  message: Uint8Array;
+}
+
 /** One due schedule, for one installation. */
 export interface ScheduleCall extends Call {
   schedule: string;
@@ -421,15 +429,17 @@ export type CommunityHook = (typeof COMMUNITY_HOOKS)[number];
 
 /**
  * The hooks Initiative calls while it runs connections and receives the
- * vendor's webhooks, and as a community installs, leaves, erases, changes
- * standing, changes the plug-in's state, changes what it holds of the plug-in,
- * or is backed up and restored.
+ * vendor's webhooks and members' email, and as a community installs, leaves,
+ * erases, changes standing, changes the plug-in's state, changes what it holds
+ * of the plug-in, or is backed up and restored.
  */
 export interface Hooks {
   after_connect?: (call: AfterConnectCall) => Promise<AfterConnectAnswer>;
   revoke?: (call: RevokeCall) => Promise<void>;
   setup?: (call: SetupCall) => Promise<SetupAnswer>;
   webhook?: (call: WebhookCall) => Promise<void>;
+  /** An email to the installation's address, for a plug-in that declares `email`. Throwing has it sent again later. */
+  email?: (call: EmailCall) => Promise<void>;
   /** The community installed the plug-in, or installed it again under the same references. */
   installed?: (call: Call) => Promise<void>;
   /** The community uninstalled the plug-in. Its references stand: it may come back. */
@@ -734,6 +744,8 @@ export interface PluginDefinition<E, W> {
   /** Keyed by connection id. */
   connections?: Record<string, ConnectionDeclaration<E>>;
   webhooks?: WebhooksDeclaration<E>;
+  /** `{}`: the plug-in takes email, which its `email` hook receives. A container plug-in's only. */
+  email?: Manifest["email"];
   /**
    * Keyed by schedule id. A container's runs through the `schedule` hook; a
    * declarative plug-in's is a read and a write Initiative makes.
@@ -823,6 +835,7 @@ export function manifestOf(plugin: AnyPlugin, modules: Record<string, string> = 
         ? { events: plugin.webhooks.events.map((event) => (event.emit === undefined ? event : { ...event, emit: id(event.emit) })) }
         : {}),
     },
+    email: plugin.email,
     schedules: listOf(plugin.schedules, (key, schedule) =>
       "run" in schedule ? { id: key, every: schedule.every } : { id: key, ...schedule, endpoint: id(schedule.endpoint) }
     ),

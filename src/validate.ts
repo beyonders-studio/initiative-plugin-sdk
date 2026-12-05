@@ -1785,6 +1785,7 @@ function kindProblems(body: Manifest): ValidationProblem[] {
   if (body.service === undefined) {
     if (!body.hosts) push("/hosts", "a declarative plug-in (one with no service block) names the hosts it calls");
     if (body.pages) push("/pages", "a declarative plug-in has no pages: a page is served by a container");
+    if (body.email !== undefined) push("/email", "a declarative plug-in takes no email: there is no hook to post it to");
     (body.scopes ?? []).forEach((scope, index) => {
       if (!scope.endsWith(":read")) {
         push(

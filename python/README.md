@@ -84,6 +84,12 @@ would not take is logged and answered 500. `SetupSteps`, `SetupStep`,
 `SetupQuestion` and `SetupOption` type the steps, and
 `setup_answer_problems(answer, answered=...)` checks an answer yourself.
 
+The `email` hook ([Hooks](../docs/hooks.md#email)) is handed the sender as
+`call.member` and the email as received, decoded, as `call.message` (RFC 5322
+bytes); a body that is not one is answered 400. Its body may carry up to
+`MAX_EMAIL_BODY_BYTES` (36 MiB, `max_email_body_bytes`); every other route
+keeps `MAX_BODY_BYTES` (5 MiB, `max_body_bytes`).
+
 ## Calling Initiative
 
 ```python

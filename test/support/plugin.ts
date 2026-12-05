@@ -77,6 +77,7 @@ export function trackerPlugin() {
         },
       },
     },
+    email: {},
     schedules: {
       sweep: {
         every: "15m",
@@ -131,6 +132,9 @@ export function trackerPlugin() {
       },
       webhook: async (call) => {
         record("webhook", call);
+      },
+      email: async (call) => {
+        record("email", call);
       },
       installed: async (call) => {
         record("installed", call);

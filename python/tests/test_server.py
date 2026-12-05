@@ -3,6 +3,7 @@ read, endpoints and hooks answered from their handlers."""
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import time
@@ -102,6 +103,9 @@ def client(seen: list[Any]) -> TestClient:
     async def entitlement(call: HookCall) -> None:
         seen.append(call.statement)
 
+    async def email(call: HookCall) -> None:
+        seen.append(call)
+
     async def setup(call: HookCall) -> SetupSteps | dict[str, Any]:
         seen.append(call)
         if call.answers is not None:
@@ -141,6 +145,7 @@ def client(seen: list[Any]) -> TestClient:
             "schedule": schedule,
             "entitlement": entitlement,
             "setup": setup,
+            "email": email,
         },
         endpoints={OPEN: open_tickets},
         public={OPEN},
@@ -350,6 +355,54 @@ def test_refuses_a_body_too_large_after_checking_the_token(client: TestClient) -
     big = {"endpoint": OPEN, "params": {"blob": "x" * (5 * 1024 * 1024)}}
     assert post(client, "/v1/endpoints", big, None).status_code == 401
     assert post(client, "/v1/endpoints", big, endpoint_token()).status_code == 413
+
+
+RECEIVED = b"From: alice@example.com\r\nSubject: Caf\xc3\xa9\r\n\r\nSee attached.\r\n"
+
+
+def call_email(client: TestClient, body: Any) -> httpx2.Response:
+    return post(client, "/v1/hooks/email", body, hook_token("email"))
+
+
+def test_hands_the_email_hook_the_member_and_the_message_decoded(
+    client: TestClient, seen: list[Any]
+) -> None:
+    message = base64.b64encode(RECEIVED).decode()
+    assert call_email(client, {"member": "uref_alice", "message": message}).status_code == 204
+    assert (seen[0].community_ref, seen[0].member, seen[0].message) == (
+        "gref_1",
+        "uref_alice",
+        RECEIVED,
+    )
+
+
+def test_refuses_an_email_hook_body_that_is_not_one(client: TestClient, seen: list[Any]) -> None:
+    for body in (
+        {"message": "QQ=="},
+        {"member": "uref_alice"},
+        {"member": "uref_alice", "message": "not base64!"},
+    ):
+        answer = call_email(client, body)
+        assert (answer.status_code, answer.json()) == (
+            400,
+            {"error": "invalid-request", "detail": "not an email call"},
+        )
+    assert seen == []
+
+
+def test_takes_an_email_over_5_mb_where_every_other_hook_refuses_it(
+    client: TestClient, seen: list[Any]
+) -> None:
+    message = base64.b64encode(b"x" * (6 * 1024 * 1024)).decode()
+    assert call_email(client, {"member": "uref_alice", "message": message}).status_code == 204
+    assert len(seen[0].message) == 6 * 1024 * 1024
+    assert (
+        post(client, "/v1/hooks/installed", {"x": message}, hook_token("installed")).status_code
+        == 413
+    )
+    over = {"member": "uref_alice", "message": "x" * (36 * 1024 * 1024)}
+    assert call_email(client, over).status_code == 413
+    assert len(seen) == 1
 
 
 def test_serves_the_plug_ins_keys_when_given(client: TestClient) -> None:

@@ -46,7 +46,7 @@ signed any other way (RS256, ES256, `none`) is refused. Each kind carries its
 own `typ` (`initiative-context+jwt` on endpoint and hook calls,
 `initiative-handoff+jwt` on a page handoff), and each path takes only its own
 kind. `exp` and `iat` are allowed 30 seconds of clock skew. Bodies are capped
-at 5 MiB. A refusal answers `{ "error": code, "detail": sentence }`.
+at 5 MiB, the `email` hook's at 36 MiB. A refusal answers `{ "error": code, "detail": sentence }`.
 
 **Each token is taken once.** Initiative signs a fresh token for every call,
 every retry and every page it opens, so the server records each token's `jti`

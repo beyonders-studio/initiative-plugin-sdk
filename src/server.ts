@@ -34,6 +34,7 @@ import {
   type PluginContext,
   type Call,
   type ConnectionValue,
+  type EmailCall,
   type EndpointDeclaration,
   type Handoff,
   type Hooks,
@@ -76,6 +77,7 @@ export type {
   PluginContext,
   Call,
   ConnectionValue,
+  EmailCall,
   EndpointCall,
   Handoff,
   ItemRef,
@@ -97,6 +99,12 @@ const JWKS_ROUTE = "/.well-known/jwks.json";
 
 /** The most a request body may carry. */
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
+
+/**
+ * The most the `email` hook's body may carry: Initiative takes a message of up
+ * to 25 MB, which base64 makes about 34 MB.
+ */
+const MAX_EMAIL_BODY_BYTES = 36 * 1024 * 1024;
 
 /**
  * Where the plug-in records the tokens it has taken, so that none is taken
@@ -263,7 +271,7 @@ export function createPlugin(
   async function invoke(request: Request): Promise<Response> {
     const claims = await verified(request, (token) => verifyContextToken(token, verify));
     if (claims instanceof Response) return claims;
-    const raw = await jsonBody(request);
+    const raw = await jsonBody(request, MAX_BODY_BYTES);
     if (!isRecord(raw)) return refuse(400, "invalid-request", "expected a json object");
     if (typeof raw.endpoint !== "string" || !raw.endpoint) return refuse(400, "invalid-request", "endpoint is required");
     const id = raw.endpoint;
@@ -326,13 +334,19 @@ export function createPlugin(
     if (!known) return refuse(404, "not-found", "no such hook");
     const claims = await verified(request, (token) => verifyLifecycleToken(token, { ...verify, hook: name }));
     if (claims instanceof Response) return claims;
-    const raw = await jsonBody(request);
+    const raw = await jsonBody(request, name === "email" ? MAX_EMAIL_BODY_BYTES : MAX_BODY_BYTES);
     if (!isRecord(raw)) return refuse(400, "invalid-request", "expected a json object");
     const call = base(claims);
     const hooks = plugin.hooks ?? {};
 
     if (isCommunityHook(name)) {
       const done = await communityHook(name, raw, call);
+      return done instanceof Response ? done : empty(204);
+    }
+    if (name === "email") {
+      const parsed = emailCall(raw);
+      if (!parsed) return refuse(400, "invalid-request", "not an email call");
+      const done = await answered(() => hooks.email!({ ...call, ...parsed }), "email");
       return done instanceof Response ? done : empty(204);
     }
     const subject = name === "schedule" ? "schedule" : "connection";
@@ -595,14 +609,14 @@ function builtManifest(plugin: AnyPlugin, given: Manifest | undefined): Manifest
   return built;
 }
 
-async function jsonBody(request: Request): Promise<unknown> {
-  if (Number(request.headers.get("content-length")) > MAX_BODY_BYTES) throw new TooLarge();
+async function jsonBody(request: Request, cap: number): Promise<unknown> {
+  if (Number(request.headers.get("content-length")) > cap) throw new TooLarge();
   const chunks: Uint8Array[] = [];
   let size = 0;
   if (request.body) {
     for await (const chunk of request.body) {
       size += chunk.length;
-      if (size > MAX_BODY_BYTES) throw new TooLarge();
+      if (size > cap) throw new TooLarge();
       chunks.push(chunk);
     }
   }
@@ -753,6 +767,16 @@ function webhookCall(raw: Record<string, unknown>) {
   return { connection: raw.connection as string, headers, body: raw.body };
 }
 
+/** What `email` is sent, its message decoded, or null when the body is not one. */
+function emailCall(raw: Record<string, unknown>): Omit<EmailCall, keyof Call> | null {
+  const member = optionalString(raw.member);
+  if (member === null || typeof raw.message !== "string") return null;
+  const bytes = Buffer.from(raw.message, "base64");
+  // Node skips what is not base64 as it decodes: only a message that encodes back is whole.
+  if (bytes.toString("base64") !== raw.message) return null;
+  return { member, message: new Uint8Array(bytes) };
+}
+
 /** A backup's part, as `backup` is sent it, or null when the body is not one. */
 function backupCall(raw: Record<string, unknown>): Omit<BackupCall, keyof Call> | null {
   const body = raw.backup;
@@ -835,7 +859,7 @@ function refuse(status: number, code: string, detail?: string): Response {
 /** A hook the plug-in may define, other than a schedule. */
 function isHookName(name: string): name is keyof Hooks & string {
   return (
-    name === "after_connect" || name === "revoke" || name === "setup" || name === "webhook" || isCommunityHook(name)
+    name === "after_connect" || name === "revoke" || name === "setup" || name === "webhook" || name === "email" || isCommunityHook(name)
   );
 }
 
