@@ -25,7 +25,7 @@
 import type { ReturnValueType } from "./contract.js";
 
 /** The widget API version these scenes are written in. */
-export const WIDGET_API_VERSION = 3;
+export const WIDGET_API_VERSION = 4;
 
 type Scalar<T> = T extends "int" ? number : T extends "bool" ? boolean : string;
 type TypeOf<S> = S extends ReturnValueType ? S : S extends { type: infer T } ? T : never;
@@ -257,6 +257,24 @@ export interface ListNode {
   total?: number;
 }
 
+/** One fact about a thing: a value, or several (its tags, its people), named
+ *  by its label where it has one. */
+export interface Fact {
+  label?: string;
+  value: TableCell | string[];
+}
+
+/** Short facts about one thing, as a card shows them under its title: who
+ *  has it and when as small muted lines, then the rest as a row of badges,
+ *  where each of several values is a badge of its own. A toned value tones
+ *  its line or its badge, and Initiative formats its dates and numbers, as a
+ *  table's. */
+export interface FactsNode {
+  kind: "facts";
+  lines?: Fact[];
+  badges?: Fact[];
+}
+
 export interface TextNode {
   kind: "text";
   text: string;
@@ -310,6 +328,7 @@ export type SceneNode =
   | TableNode
   | BoardNode
   | ListNode
+  | FactsNode
   | TextNode
   | RichNode
   | ImageNode
