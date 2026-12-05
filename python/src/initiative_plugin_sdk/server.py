@@ -23,8 +23,11 @@ before its handler runs (422 when refused) and handed to it. The ``setup``
 hook's ``answers`` are handed to it as :attr:`HookCall.answers` (400 when they
 are not each a key and a value), and its answer is checked with
 :func:`setup_answer_problems`: one Initiative would not take is logged and
-answered 500. A handler answering ``None`` is answered 204, a mapping 200 with
-it, a ``Response`` as it is.
+answered 500. The ``email`` hook's sender and message, decoded, are handed to
+it as :attr:`HookCall.member` and :attr:`HookCall.message` (400 when the body
+is not one), and its body may carry up to :data:`MAX_EMAIL_BODY_BYTES`. A
+handler answering ``None`` is answered 204, a mapping 200 with it, a
+``Response`` as it is.
 
 The community comes only from the verified token: a handler reads
 ``call.claims.community_ref``, never anything in the body.
@@ -37,6 +40,7 @@ Mount the routes in any Starlette or FastAPI app::
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 from collections.abc import Awaitable, Callable, Collection, Mapping
@@ -63,6 +67,9 @@ logger = logging.getLogger(__name__)
 #: The most a request body may carry. A webhook Initiative forwards may hold up
 #: to 1 MiB, re-encoded as JSON text, where escaping can triple it.
 MAX_BODY_BYTES = 5 * 1024 * 1024
+#: The most the ``email`` hook's body may carry: Initiative takes a message of
+#: up to 25 MB, which base64 makes about 34 MB.
+MAX_EMAIL_BODY_BYTES = 36 * 1024 * 1024
 
 #: The manifest contract's caps on a ``setup`` answer: steps, questions in all,
 #: options a question, and the characters in a step's text.
@@ -87,6 +94,11 @@ class HookCall:
     #: On the ``setup`` hook: each question's key and the value of the option
     #: chosen, or ``None`` when Initiative asks what to set up.
     answers: Mapping[str, str] | None = None
+    #: On the ``email`` hook: the member who sent it, by this installation's
+    #: reference for them.
+    member: str | None = None
+    #: On the ``email`` hook: the email exactly as received, RFC 5322 bytes.
+    message: bytes | None = field(default=None, repr=False)
 
     @property
     def community_ref(self) -> str:
@@ -283,11 +295,13 @@ class Platform:
     """The plug-in platform's routes, for one plug-in.
 
     ``hooks`` maps a hook's name (``installed``, ``entitlement``, ``webhook``,
-    ``schedule``…) to its handler; ``endpoints`` an endpoint's id, as tokens
-    name it, to its handler; ``public`` the endpoints other plug-ins may call.
-    ``spent`` records the tokens taken: give replicas one they share.
+    ``email``, ``schedule``…) to its handler; ``endpoints`` an endpoint's id,
+    as tokens name it, to its handler; ``public`` the endpoints other plug-ins
+    may call. ``spent`` records the tokens taken: give replicas one they share.
     ``statements`` verifies the ``entitlement`` hook's statements. ``jwks``,
-    when given, is served at ``/.well-known/jwks.json``."""
+    when given, is served at ``/.well-known/jwks.json``. ``max_body_bytes``
+    caps every body but the ``email`` hook's, which ``max_email_body_bytes``
+    caps."""
 
     def __init__(
         self,
@@ -300,6 +314,7 @@ class Platform:
         statements: EntitlementStatements | None = None,
         jwks: Mapping[str, Any] | None = None,
         max_body_bytes: int = MAX_BODY_BYTES,
+        max_email_body_bytes: int = MAX_EMAIL_BODY_BYTES,
     ) -> None:
         self.verifier = verifier
         self.spent: SpentTokens = spent or MemorySpentTokens()
@@ -309,6 +324,7 @@ class Platform:
         self.statements = statements
         self.jwks = jwks
         self.max_body_bytes = max_body_bytes
+        self.max_email_body_bytes = max_email_body_bytes
 
     def routes(self) -> list[Route]:
         routes = [
@@ -327,7 +343,7 @@ class Platform:
         if isinstance(claims, Response):
             return claims
         try:
-            raw = await self._json(request)
+            raw = await self._json(request, self.max_body_bytes)
         except _TooLarge:
             return refusal(413, "too-large")
         if not isinstance(raw, dict):
@@ -375,8 +391,9 @@ class Platform:
         )
         if isinstance(claims, Response):
             return claims
+        cap = self.max_email_body_bytes if name == "email" else self.max_body_bytes
         try:
-            raw = await self._json(request)
+            raw = await self._json(request, cap)
         except _TooLarge:
             return refusal(413, "too-large")
         if not isinstance(raw, dict):
@@ -407,9 +424,26 @@ class Platform:
             ):
                 return refusal(400, "invalid-request", "not a setup call")
             answers = given
+        member = message = None
+        if name == "email":
+            member = raw.get("member")
+            try:
+                message = base64.b64decode(raw.get("message"), validate=True)
+            except (TypeError, ValueError):
+                message = None
+            if not isinstance(member, str) or not member or message is None:
+                return refusal(400, "invalid-request", "not an email call")
         answer = await self._answered(
             lambda: handler(
-                HookCall(hook=name, claims=claims, body=raw, statement=statement, answers=answers)
+                HookCall(
+                    hook=name,
+                    claims=claims,
+                    body=raw,
+                    statement=statement,
+                    answers=answers,
+                    member=member,
+                    message=message,
+                )
             ),
             name,
         )
@@ -446,15 +480,15 @@ class Platform:
             return refusal(401, "unauthorized", "this token was already used")
         return claims
 
-    async def _json(self, request: Request) -> Any:
+    async def _json(self, request: Request, cap: int) -> Any:
         declared = request.headers.get("content-length")
-        if declared is not None and declared.isdigit() and int(declared) > self.max_body_bytes:
+        if declared is not None and declared.isdigit() and int(declared) > cap:
             raise _TooLarge
         chunks: list[bytes] = []
         size = 0
         async for chunk in request.stream():
             size += len(chunk)
-            if size > self.max_body_bytes:
+            if size > cap:
                 raise _TooLarge
             chunks.append(chunk)
         try:

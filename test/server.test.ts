@@ -338,6 +338,37 @@ describe("hooks", () => {
   });
 });
 
+describe("the email hook", () => {
+  const email = (body: unknown) => post("/v1/hooks/email", body, hookToken("email"));
+  const received = "From: alice@example.com\r\nSubject: Café\r\n\r\nSee attached.\r\n";
+
+  it("hands on the member and the message as received, decoded", async () => {
+    const message = Buffer.from(received, "utf-8").toString("base64");
+    expect(await email({ member: "uref_alice", message })).toEqual({ status: 204, body: null });
+    expect(seen[0]).toMatchObject({ name: "email", call: { installation: "gapp_1", member: "uref_alice" } });
+    expect(seen[0].call.message).toBeInstanceOf(Uint8Array);
+    expect(Buffer.from(seen[0].call.message as Uint8Array).toString("utf-8")).toBe(received);
+  });
+
+  it("refuses a body that is not an email call", async () => {
+    for (const body of [{ message: "QQ==" }, { member: "uref_alice" }, { member: "uref_alice", message: "not base64!" }]) {
+      expect(await email(body)).toEqual({ status: 400, body: { error: "invalid-request", detail: "not an email call" } });
+    }
+    expect(seen).toHaveLength(0);
+  });
+
+  it("takes a body over 5 MB, up to 36 MB, where every other hook refuses it", async () => {
+    const message = Buffer.alloc(6 * 1024 * 1024, "x").toString("base64");
+    expect((await email({ member: "uref_alice", message })).status).toBe(204);
+    expect((seen[0].call.message as Uint8Array).length).toBe(6 * 1024 * 1024);
+    const delivery = { connection: "workspace", headers: {}, body: message };
+    expect(await post("/v1/hooks/webhook", delivery, hookToken("webhook"))).toEqual({ status: 413, body: { error: "too-large" } });
+    const over = { member: "uref_alice", message: "x".repeat(36 * 1024 * 1024) };
+    expect(await email(over)).toEqual({ status: 413, body: { error: "too-large" } });
+    expect(seen).toHaveLength(1);
+  });
+});
+
 describe("the setup hook", () => {
   const setup = (body: Record<string, unknown>) => post("/v1/hooks/setup", { connection: "store", ...body }, hookToken("setup"));
 

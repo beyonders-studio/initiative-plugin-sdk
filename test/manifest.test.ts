@@ -1066,6 +1066,22 @@ describe("sign_in", () => {
   });
 });
 
+describe("email", () => {
+  it("is an empty object a container plug-in declares", () => {
+    expect(validateManifest({ ...base(), email: {} })).toEqual([]);
+    expect(messages(validateManifest({ ...base(), email: { address: "x" } } as never))).toBe(
+      "/email/address: 'address' is not a term of the manifest contract"
+    );
+  });
+
+  it("is refused in a declarative plug-in, which has no hook to post it to", () => {
+    const declarative = { ...manifestOf(issuesPlugin()), email: {} };
+    expect(messages(validateManifest(declarative, { publicId: "acme.issues" }))).toBe(
+      "/email: a declarative plug-in takes no email: there is no hook to post it to"
+    );
+  });
+});
+
 describe("a connection's setup and summary", () => {
   const connected = (over: Partial<Connection> = {}, read: Partial<Endpoint> = {}): Manifest => ({
     ...base(),

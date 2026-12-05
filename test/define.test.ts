@@ -39,6 +39,7 @@ describe("manifestOf", () => {
               },
             },
           ],
+          email: {},
           schedules: [{ id: "sweep", every: "15m" }],
           endpoints: [
             {

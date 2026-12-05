@@ -64,6 +64,8 @@ export function emitter({ named = () => undefined, prose = (text) => text } = {}
     if (node.type === "object" || (node.type === undefined && node.properties)) {
       if (node.properties) return objectType(node, indent);
       const values = node.additionalProperties;
+      // A closed object with no fields holds nothing: `{}` and only that.
+      if (values === false) return "Record<string, never>";
       return `Record<string, ${typeof values === "object" ? tsType(values, indent) : "unknown"}>`;
     }
     // A node that says nothing of its type holds any value.

@@ -30,6 +30,7 @@ export {
   type ConnectionDeclaration,
   type DashboardDeclaration,
   type DeclarativeScheduleDeclaration,
+  type EmailCall,
   type EmittedEndpoint,
   type EndpointCall,
   type EndpointDeclaration,
