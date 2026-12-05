@@ -266,9 +266,10 @@ export interface Fact {
 
 /** Short facts about one thing, as a card shows them under its title: who
  *  has it and when as small muted lines, then the rest as a row of badges,
- *  where each of several values is a badge of its own. A toned value tones
- *  its line or its badge, and Initiative formats its dates and numbers, as a
- *  table's. */
+ *  where each of several values is a badge of its own after the list's label.
+ *  A toned value tones its line or its badge, and Initiative formats its
+ *  dates and numbers, as a table's. A node lists at most 1,000 facts in each
+ *  group, and a fact at most 10,000 values. */
 export interface FactsNode {
   kind: "facts";
   lines?: Fact[];
