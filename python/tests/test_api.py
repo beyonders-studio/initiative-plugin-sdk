@@ -119,6 +119,25 @@ async def test_a_tool_scope_is_matched_by_its_uid() -> None:
         await api.read_plugin_tool(kind="rows.ZZZZZZZZZZZZZZ")
 
 
+async def test_a_kind_with_no_scope_of_its_own_takes_its_tools() -> None:
+    sent: list[httpx2.Request] = []
+    api = (
+        initiative(
+            "rows.K7M2QX8N4TVB9C:write", httpx2.Response(200, json={"updated_count": 1}), sent
+        )
+        .as_installation("gref_1")
+        .api
+    )
+    body = {"entity_ids": [1], "changes": {"name": "Spent"}}
+    await api.edit_entities(entity_type="row.K7M2QX8N4TVB9C", body=body)
+    with pytest.raises(MissingScope):
+        await api.edit_entities(entity_type="row.ZZZZZZZZZZZZZZ", body=body)
+    with pytest.raises(MissingScope):
+        await api.edit_entities(entity_type="tag", body=body)
+    edits = [r.url.path for r in sent if not r.url.path.endswith("/oauth/token")]
+    assert len(edits) == 1 and edits[0].endswith("/edit/row.K7M2QX8N4TVB9C/bulk")
+
+
 async def test_a_plug_in_may_send_each_call_its_own_way() -> None:
     from pydantic import ValidationError
 

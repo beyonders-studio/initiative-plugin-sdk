@@ -4,8 +4,8 @@
     "title": "Initiative plug-in API",
     "version": "11.4.3",
     "x-initiative-source": {
-      "version": "0.81.1",
-      "commit": "cd9569d7a3d5aa5c36aa1b17da44420037600fba"
+      "version": "0.82.0",
+      "commit": "0210f894fb88ac7d17144e255277affd624e8499"
     }
   },
   "servers": [
@@ -470,7 +470,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -482,6 +482,12 @@
                       },
                       {
                         "$ref": "#/components/schemas/FilterGroup"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterLinked"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterNamedIn"
                       }
                     ]
                   }
@@ -706,7 +712,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -718,6 +724,12 @@
                       },
                       {
                         "$ref": "#/components/schemas/FilterGroup"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterLinked"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterNamedIn"
                       }
                     ]
                   }
@@ -1141,7 +1153,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1153,6 +1165,12 @@
                       },
                       {
                         "$ref": "#/components/schemas/FilterGroup"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterLinked"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterNamedIn"
                       }
                     ]
                   }
@@ -1434,7 +1452,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1446,6 +1464,12 @@
                       },
                       {
                         "$ref": "#/components/schemas/FilterGroup"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterLinked"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterNamedIn"
                       }
                     ]
                   }
@@ -1760,7 +1784,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1772,6 +1796,12 @@
                       },
                       {
                         "$ref": "#/components/schemas/FilterGroup"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterLinked"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterNamedIn"
                       }
                     ]
                   }
@@ -2070,7 +2100,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2082,6 +2112,12 @@
                       },
                       {
                         "$ref": "#/components/schemas/FilterGroup"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterLinked"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterNamedIn"
                       }
                     ]
                   }
@@ -2398,7 +2434,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2410,6 +2446,12 @@
                       },
                       {
                         "$ref": "#/components/schemas/FilterGroup"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterLinked"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterNamedIn"
                       }
                     ]
                   }
@@ -2662,7 +2704,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2674,6 +2716,12 @@
                       },
                       {
                         "$ref": "#/components/schemas/FilterGroup"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterLinked"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterNamedIn"
                       }
                     ]
                   }
@@ -3116,7 +3164,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3128,6 +3176,12 @@
                       },
                       {
                         "$ref": "#/components/schemas/FilterGroup"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterLinked"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterNamedIn"
                       }
                     ]
                   }
@@ -3810,7 +3864,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. Any Task column is valid plus virtual fields: status_category, assignee_ids, tag_ids, initiative_ids. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}.",
+            "description": "JSON list of filter conditions, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. Any Task column is valid plus virtual fields: status_category, assignee_ids, tag_ids, initiative_ids. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, part_of, tagged_with, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3822,6 +3876,12 @@
                       },
                       {
                         "$ref": "#/components/schemas/FilterGroup"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterLinked"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterNamedIn"
                       }
                     ]
                   }
@@ -4062,6 +4122,12 @@
                       },
                       {
                         "$ref": "#/components/schemas/FilterGroup"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterLinked"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FilterNamedIn"
                       }
                     ]
                   }
@@ -12652,6 +12718,178 @@
         ]
       }
     },
+    "/edit/{entity_type}/bulk": {
+      "post": {
+        "tags": [
+          "bulk"
+        ],
+        "summary": "Edit Entities",
+        "description": "Make one change to many things of one kind: ``changes`` is the kind's\nown update, the body its single ``PATCH`` takes, and each thing is checked\nand changed as that route changes one. Every one of them changes, or none\ndoes when any one may not.",
+        "operationId": "edit_entities",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkEditRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": {
+          "by": "entity_type",
+          "scopes": {
+            "calendar": "calendars:write",
+            "calendar_event": "calendars:write",
+            "collection": "files:write",
+            "contact": "contacts:write",
+            "file": "files:write",
+            "form": "forms:write",
+            "form_response": "forms:write",
+            "post": "posts:write",
+            "project": "projects:write",
+            "task": "projects:write",
+            "wiki": "wikis:write",
+            "wiki_page": "wikis:write"
+          },
+          "tools": "write"
+        },
+        "parameters": [
+          {
+            "name": "entity_type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Entity Type"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      }
+    },
+    "/delete/{entity_type}/bulk": {
+      "post": {
+        "tags": [
+          "bulk"
+        ],
+        "summary": "Delete Entities",
+        "description": "Put many things of one kind in the trash, each as its single delete\ndoes, with what is inside it: every one of them, or none when any one may\nnot be.",
+        "operationId": "delete_entities",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkDeleteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": {
+          "by": "entity_type",
+          "scopes": {
+            "collection": "files:write"
+          }
+        },
+        "parameters": [
+          {
+            "name": "entity_type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Entity Type"
+            }
+          },
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Token"
+            }
+          }
+        ]
+      }
+    },
     "/users/search": {
       "get": {
         "tags": [
@@ -13039,6 +13277,50 @@
         },
         "type": "object",
         "title": "Body_upload_file_version"
+      },
+      "BulkDeleteRequest": {
+        "properties": {
+          "entity_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Entity Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entity_ids"
+        ],
+        "title": "BulkDeleteRequest",
+        "description": "Many things of one kind to put in the trash together: every one of\nthem or none."
+      },
+      "BulkEditRequest": {
+        "properties": {
+          "entity_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Entity Ids"
+          },
+          "changes": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Changes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entity_ids",
+          "changes"
+        ],
+        "title": "BulkEditRequest",
+        "description": "One change to many things of one kind, made to every one of them or to\nnone. ``changes`` is the kind's own update, the body its single ``PATCH``\ntakes, and is held to that."
       },
       "BulkResponse": {
         "properties": {
@@ -18052,6 +18334,12 @@
                 },
                 {
                   "$ref": "#/components/schemas/FilterGroup"
+                },
+                {
+                  "$ref": "#/components/schemas/FilterLinked"
+                },
+                {
+                  "$ref": "#/components/schemas/FilterNamedIn"
                 }
               ]
             },
@@ -18063,6 +18351,42 @@
           "conditions"
         ],
         "title": "FilterGroup",
+        "type": "object"
+      },
+      "FilterLinked": {
+        "description": "A row with a live link of ``type``, at either end, to an item that\nmatches its own conditions::\n\n    # depends on, or is depended on by, a task in project 4\n    FilterLinked(\n        linked=LinkedItems(\n            kind=\"task\",\n            type=RelationshipType.depends_on,\n            conditions=[FilterCondition(field=\"project_id\", value=4)],\n        )\n    )",
+        "properties": {
+          "linked": {
+            "$ref": "#/components/schemas/LinkedItems"
+          },
+          "negate": {
+            "default": false,
+            "title": "Negate",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "linked"
+        ],
+        "title": "FilterLinked",
+        "type": "object"
+      },
+      "FilterNamedIn": {
+        "description": "A row whose id is the value of a number property on an item that\nmatches its own conditions::\n\n    # tasks an \"Idea\" field (property 31) names on a task in initiative 7\n    FilterNamedIn(\n        named_in=NamingItems(\n            kind=\"task\",\n            property_id=31,\n            conditions=[\n                FilterCondition(field=\"initiative_ids\", op=FilterOp.in_, value=[7])\n            ],\n        )\n    )",
+        "properties": {
+          "named_in": {
+            "$ref": "#/components/schemas/NamingItems"
+          },
+          "negate": {
+            "default": false,
+            "title": "Negate",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "named_in"
+        ],
+        "title": "FilterNamedIn",
         "type": "object"
       },
       "FilterOp": {
@@ -19897,6 +20221,39 @@
         "title": "InitiativeTaskStatusRead",
         "description": "A status column as it appears across one initiative's projects.\n\nEntries are aggregated by ``(name, category)``, so the same column\nconfigured in several projects collapses to a single row; ``color`` and\n``icon`` come from the first project that defines it. ``project_count`` is\nhow many of the projects the caller can read carry the column, out of\n``projects_total``."
       },
+      "LinkedItems": {
+        "description": "The items a ``linked`` condition reaches: those of ``kind`` that match\n``conditions``, which name that kind's own fields.",
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/RelationshipType"
+          },
+          "conditions": {
+            "default": [],
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/FilterCondition"
+                },
+                {
+                  "$ref": "#/components/schemas/FilterGroup"
+                }
+              ]
+            },
+            "title": "Conditions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "type"
+        ],
+        "title": "LinkedItems",
+        "type": "object"
+      },
       "MetadataOwnerKind": {
         "type": "string",
         "enum": [
@@ -19930,6 +20287,40 @@
         ],
         "title": "MetadataType",
         "description": "What a metadata definition's values are.\n\nThe property types, which every owner may define, and beside them the\nkinds only a plug-in's definitions take: ``link`` and ``badge``, and\n``json`` for a key its manifest declares no field for."
+      },
+      "NamingItems": {
+        "description": "The items a ``named_in`` condition reads: those of ``kind`` that match\n``conditions``, whose number property ``property_id`` holds a row's id.",
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "property_id": {
+            "title": "Property Id",
+            "type": "integer"
+          },
+          "conditions": {
+            "default": [],
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/FilterCondition"
+                },
+                {
+                  "$ref": "#/components/schemas/FilterGroup"
+                }
+              ]
+            },
+            "title": "Conditions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "property_id"
+        ],
+        "title": "NamingItems",
+        "type": "object"
       },
       "OccurrenceRequest": {
         "properties": {
@@ -23058,6 +23449,19 @@
         ],
         "title": "RelationDescription",
         "description": "Another dataset this one can be read alongside.\n\nWhat a client needs to offer a related field is the name to prefix it with\nand the dataset to read that field's own description from — the hops in\nbetween are the server's business, and a client that knew them could write\na join the server did not declare."
+      },
+      "RelationshipType": {
+        "type": "string",
+        "enum": [
+          "attached",
+          "depends_on",
+          "part_of",
+          "tagged_with",
+          "references",
+          "related_to"
+        ],
+        "title": "RelationshipType",
+        "description": "The primitives. Small, stable, and each one carries a rule or a weight.\n\nA member earns its place by something depending on telling it apart from\nits neighbours — a read, a rule, an adjacency weight — not by a model being\nable to learn it. Finer words that obey an existing primitive's rule are\n:data:`SUBTYPES`, not members here: splitting a primitive later is\nimpossible, because the fact that would distinguish the halves was never\nrecorded, while merging two is one UPDATE."
       },
       "RemovalReason": {
         "type": "string",

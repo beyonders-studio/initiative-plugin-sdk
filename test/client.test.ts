@@ -459,6 +459,29 @@ describe("the plug-in API", () => {
     expect(routes()).toHaveLength(2);
   });
 
+  it("takes a tool plug-in's scope for a kind the scope an argument picks has none for", async () => {
+    scope = "counter_group.tsjvtcm0s7gv2x:write";
+    answers.set("POST /api/v1/c/0/edit/counter.tsjvtcm0s7gv2x/bulk", () => json(200, { updated_count: 2 }));
+    const body = { entity_ids: [1, 2], changes: { name: "Spent" } };
+    const api = initiative().asInstallation("gapp_1").api;
+    await api.editEntities({ path: { entity_type: "counter.tsjvtcm0s7gv2x" }, body });
+    expect(routes()).toEqual(["POST /c/0/edit/counter.tsjvtcm0s7gv2x/bulk"]);
+
+    const other = await api.editEntities({ path: { entity_type: "deck.a7m2qx8n4tvb9c" }, body }).catch((caught) => caught);
+    expect(other).toBeInstanceOf(MissingScopeError);
+    expect(other.scope).toBe("<tool key>.a7m2qx8n4tvb9c:write");
+    await expect(api.editEntities({ path: { entity_type: "tag" }, body })).rejects.toThrow("entity_type is one of");
+
+    scope = "counter_group.tsjvtcm0s7gv2x:read";
+    const reading = await initiative()
+      .asInstallation("gapp_1")
+      .api.editEntities({ path: { entity_type: "counter.tsjvtcm0s7gv2x" }, body })
+      .catch((caught) => caught);
+    expect(reading).toBeInstanceOf(MissingScopeError);
+    expect(reading.scope).toBe("counter_group.tsjvtcm0s7gv2x:write");
+    expect(routes()).toHaveLength(1);
+  });
+
   it("reads a tool under its read scope and steps a row under its write scope", async () => {
     scope = "counter_group.tsjvtcm0s7gv2x:read";
     answers.set("GET /api/v1/c/0/plugin-tools/counter_group.tsjvtcm0s7gv2x", () =>

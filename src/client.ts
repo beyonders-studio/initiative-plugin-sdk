@@ -853,22 +853,15 @@ export class Client {
     } else if ("by" in scope) {
       const value = String(values[scope.by]);
       const picked = (scope.scopes as Readonly<Record<string, Scope>>)[value];
-      if (picked === undefined) {
+      if (picked !== undefined) {
+        needs = picked;
+      } else if (scope.tools !== undefined && value.includes(".")) {
+        needs = await this.toolScope(value, scope.tools);
+      } else {
         throw new TypeError(`${id}: ${scope.by} is one of ${Object.keys(scope.scopes).join(", ")}, not ${value}`);
       }
-      needs = picked;
     } else if ("tool" in scope) {
-      // A kind is a key, '.' and its plug-in's uid, shared by the plug-in's
-      // tool and its items, and the scope is the tool's kind's. A plug-in has
-      // one tool, so the held scope naming that uid is the tool's.
-      const kind = String(values[scope.tool]);
-      const uid = kind.slice(kind.indexOf(".") + 1);
-      const held = await this.scopes();
-      const tool = held
-        .map((one) => one.slice(0, one.lastIndexOf(":")))
-        .find((resource) => resource.includes(".") && resource.slice(resource.indexOf(".") + 1) === uid);
-      if (tool === undefined) throw new MissingScopeError(`<tool key>.${uid}:${scope.access}`);
-      needs = `${tool}:${scope.access}` as ToolScope;
+      needs = await this.toolScope(String(values[scope.tool]), scope.access);
     } else {
       // Initiative checks each item; the token needs at least one of them. An
       // item may be a tool plug-in's (its events, say), which needs its tool's
@@ -887,6 +880,22 @@ export class Client {
       return encodeURIComponent(String(values[name]));
     });
     return this.request(method, `${filled}${queryOf(args.query, operation.json)}`, { scope: needs, body: args.body });
+  }
+
+  /**
+   * The scope of the tool a tool plug-in's kind is or sits in, at `access`. A
+   * kind is a key, '.' and its plug-in's uid, shared by the plug-in's tool and
+   * its items, and the scope is the tool's kind's. A plug-in has one tool, so
+   * the held scope naming that uid is the tool's.
+   */
+  private async toolScope(kind: string, access: "read" | "write"): Promise<ToolScope> {
+    const uid = kind.slice(kind.indexOf(".") + 1);
+    const held = await this.scopes();
+    const tool = held
+      .map((one) => one.slice(0, one.lastIndexOf(":")))
+      .find((resource) => resource.includes(".") && resource.slice(resource.indexOf(".") + 1) === uid);
+    if (tool === undefined) throw new MissingScopeError(`<tool key>.${uid}:${access}`);
+    return `${tool}:${access}` as ToolScope;
   }
 
   private installationGrant(): Grant {
