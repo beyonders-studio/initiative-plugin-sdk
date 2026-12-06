@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import time
+from dataclasses import replace
+
 import pytest
 from starlette.applications import Starlette
 from starlette.requests import Request
@@ -12,7 +15,13 @@ from starlette.testclient import TestClient
 from initiative_plugin_sdk.keys import generate_key
 from initiative_plugin_sdk.web.csrf import SameOriginOnly
 from initiative_plugin_sdk.web.sealing import Sealer, Unsealable
-from initiative_plugin_sdk.web.sessions import SessionRefused, Sessions, route_key
+from initiative_plugin_sdk.web.sessions import (
+    PlaceRefused,
+    SessionPlace,
+    SessionRefused,
+    Sessions,
+    route_key,
+)
 
 NOW = 1_780_000_000
 
@@ -23,18 +32,19 @@ def sessions(clock: float = NOW, **options: object) -> Sessions:
     )  # type: ignore[arg-type]
 
 
-def mint(store: Sessions, **overrides: object) -> str:
-    claims: dict[str, object] = {
-        "organization_id": 7,
-        "community_ref": "gref_1",
-        "member_ref": "uref_alice",
-        "page": "stock",
-        "initiative_id": 4,
-        "admin": True,
-        "permissions": ["use", "prices"],
-        **overrides,
-    }
-    return store.mint(**claims)  # type: ignore[arg-type]
+PLACE = SessionPlace(
+    organization_id=7,
+    community_ref="gref_1",
+    member_ref="uref_alice",
+    page="stock",
+    initiative_id=4,
+    admin=True,
+    permissions=("use", "prices"),
+)
+
+
+def mint(store: Sessions, **options: object) -> str:
+    return store.mint(PLACE, **options)  # type: ignore[arg-type]
 
 
 def test_a_session_round_trips_with_the_plug_ins_own_claims() -> None:
@@ -70,7 +80,7 @@ def test_refuses_an_ended_session_or_another_plug_ins() -> None:
 
 def test_the_sdks_own_claims_are_not_the_plug_ins_to_set() -> None:
     with pytest.raises(ValueError):
-        mint(sessions(), extra={"organization_id": 9})
+        mint(sessions(), extra={"communities": []})
 
 
 def app_with(store: Sessions, *, mcp_routes: set[str] | None = None) -> TestClient:
@@ -91,7 +101,7 @@ def app_with(store: Sessions, *, mcp_routes: set[str] | None = None) -> TestClie
 
 
 def test_each_session_travels_only_the_way_it_was_made_to() -> None:
-    store = sessions(clock=__import__("time").time())
+    store = sessions(clock=time.time())
     client = app_with(store)
     frame = mint(store)
     device = mint(store, via="device")
@@ -121,7 +131,7 @@ def test_the_cookie_is_bound_to_its_origin_over_https() -> None:
 
 @pytest.mark.parametrize("framed", [True, False])
 def test_a_cookie_is_cleared_as_it_was_set(framed: bool) -> None:
-    store = sessions(clock=__import__("time").time())
+    store = sessions(clock=time.time())
     setting, clearing = Response(), Response()
     store.set_cookie(setting, mint(store), framed=framed)
     store.clear_cookie(clearing, framed=framed)
@@ -139,9 +149,13 @@ def test_a_cookie_is_cleared_as_it_was_set(framed: bool) -> None:
 
 
 def test_an_mcp_clients_session_reaches_only_the_named_tools() -> None:
-    store = sessions(clock=__import__("time").time())
+    store = sessions(clock=time.time())
     client = app_with(store, mcp_routes={"tool"})
-    mcp = {"Authorization": f"Bearer {mint(store, via='mcp')}"}
+    mcp = {
+        "Authorization": f"Bearer {mint(store, via='mcp')}",
+        "Place-Organization-Id": "7",
+        "Place-Initiative-Id": "4",
+    }
     assert client.get("/tool", headers=mcp).json() == {"via": "mcp"}
     assert client.get("/whoami", headers=mcp).status_code == 401
     # A phone app's session reaches every route.
@@ -150,15 +164,67 @@ def test_an_mcp_clients_session_reaches_only_the_named_tools() -> None:
 
 
 def test_an_mcp_clients_session_reaches_nothing_where_no_tools_are_named() -> None:
-    store = sessions(clock=__import__("time").time())
+    store = sessions(clock=time.time())
     client = app_with(store)
     mcp = {"Authorization": f"Bearer {mint(store, via='mcp')}"}
     assert client.get("/tool", headers=mcp).status_code == 401
     assert client.get("/whoami", headers=mcp).status_code == 401
 
 
+def request(*headers: tuple[str, str]) -> Request:
+    return Request({"type": "http", "headers": [(k.encode(), v.encode()) for k, v in headers]})
+
+
+def test_an_mcp_clients_request_acts_in_the_place_it_names() -> None:
+    store = sessions(clock=time.time())
+    whole = replace(PLACE, initiative_id=None, community_name="Barovia")
+    vallaki = replace(PLACE, organization_id=8, community_ref="gref_2", initiative_id=9)
+    bearer = ("authorization", f"Bearer {store.mint(whole, PLACE, vallaki, via='mcp')}")
+
+    def acting_in(*place: tuple[str, str]) -> tuple[int, int | None]:
+        claims = store.from_request(request(bearer, *place), route="tool", mcp_routes={"tool"})
+        return claims.organization_id, claims.initiative_id
+
+    assert acting_in(("place-organization-id", "7")) == (7, None)
+    assert acting_in(("place-organization-id", "7"), ("place-initiative-id", "4")) == (7, 4)
+    assert acting_in(("place-organization-id", "8"), ("place-initiative-id", "9")) == (8, 9)
+    every = store.places_from_request(request(bearer), route="tool", mcp_routes={"tool"})
+    assert every.places == (whole, PLACE, vallaki)
+    with pytest.raises(SessionRefused):
+        store.verify(bearer[1].removeprefix("Bearer "))
+
+
+@pytest.mark.parametrize(
+    "place",
+    [
+        [("place-organization-id", "8")],
+        [("place-organization-id", "7"), ("place-initiative-id", "9")],
+        [("place-initiative-id", "4")],
+        [],
+        [("place-organization-id", "7"), ("place-organization-id", "8")],
+        [("place-organization-id", "-7")],
+    ],
+)
+def test_an_mcp_clients_request_for_a_place_its_session_does_not_hold_is_refused(
+    place: list[tuple[str, str]],
+) -> None:
+    store = sessions(clock=time.time())
+    bearer = ("authorization", f"Bearer {store.mint(PLACE, via='mcp')}")
+    with pytest.raises(PlaceRefused):
+        store.from_request(request(bearer, *place), route="tool", mcp_routes={"tool"})
+
+
+def test_a_session_for_one_place_ignores_a_place_named() -> None:
+    store = sessions(clock=time.time())
+    device = ("authorization", f"Bearer {mint(store, via='device')}")
+    claims = store.from_request(request(device, ("place-organization-id", "8")))
+    assert (claims.organization_id, claims.initiative_id) == (7, 4)
+    with pytest.raises(ValueError):
+        store.mint(PLACE, PLACE, via="browser")
+
+
 def test_a_request_carrying_two_authorizations_is_refused() -> None:
-    store = sessions(clock=__import__("time").time())
+    store = sessions(clock=time.time())
     client = app_with(store)
     device = f"Bearer {mint(store, via='device')}"
     answer = client.get("/whoami", headers=[("Authorization", device), ("Authorization", device)])
