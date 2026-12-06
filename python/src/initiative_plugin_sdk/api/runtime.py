@@ -7,7 +7,8 @@ one checked answer.
 **The scope comes first.** Each operation carries the scope Initiative
 publishes for it (``x-plugin-scope``), in one of four shapes: one scope; one
 picked by an argument's value (:class:`ScopeBy`), where a value no scope is
-mapped to is refused before anything is sent; any of several
+mapped to is refused before anything is sent, unless it is a tool plug-in's
+kind and the shape takes its tool's scope (``tools``); any of several
 (:class:`ScopeAnyOf`), where Initiative decides per item and the token must
 hold at least one; or a tool plug-in's own (:class:`ScopeOfTool`), named by
 the kind an argument carries. The call is not sent unless the token holds one
@@ -57,6 +58,10 @@ class ScopeBy:
 
     argument: str
     scopes: Mapping[str, str]
+    #: For a tool plug-in's kind, which has no scope here, the access its
+    #: tool's scope needs (``write``), as :class:`ScopeOfTool` reads it; None
+    #: when such a kind is refused.
+    tools: str | None = None
 
 
 @dataclass(frozen=True)
@@ -130,25 +135,39 @@ def needed_scopes(
     if isinstance(scope, ScopeAnyOf):
         return frozenset(scope.any_of)
     if isinstance(scope, ScopeOfTool):
-        kind = str(arguments[scope.argument])
-        _key, dot, uid = kind.partition(".")
-        accesses = ("write",) if scope.access == "write" else ("read", "write")
-        matched = frozenset(
-            held_scope
-            for held_scope in held
-            if dot
-            and uid
-            and held_scope.rpartition(":")[2] in accesses
-            and held_scope.rpartition(":")[0].partition(".")[2] == uid
-        )
-        if not matched:
-            raise MissingScope(f"<tool kind>.{uid}:{scope.access}")
-        return matched
+        return _tool_scopes(str(arguments[scope.argument]), scope.access, held)
     value = arguments[scope.argument]
     picked = scope.scopes.get(str(value))
-    if picked is None:
-        raise MissingScope(f"a scope for {scope.argument}={value!r}")
-    return frozenset({picked})
+    if picked is not None:
+        return frozenset({picked})
+    if _picks_tool(scope, arguments):
+        return _tool_scopes(str(value), scope.tools or "", held)
+    raise MissingScope(f"a scope for {scope.argument}={value!r}")
+
+
+def _picks_tool(scope: ScopeBy, arguments: Mapping[str, Any]) -> bool:
+    """Whether a :class:`ScopeBy` falls to a tool plug-in's scope for this call:
+    its argument names a tool plug-in's kind, which it maps no scope to."""
+    value = str(arguments[scope.argument])
+    return scope.tools is not None and value not in scope.scopes and "." in value
+
+
+def _tool_scopes(kind: str, access: str, held: frozenset[str]) -> frozenset[str]:
+    """The held scopes of the tool a tool plug-in's kind is or sits in, at
+    ``access`` (a write scope serving a read)."""
+    _key, dot, uid = kind.partition(".")
+    accesses = ("write",) if access == "write" else ("read", "write")
+    matched = frozenset(
+        held_scope
+        for held_scope in held
+        if dot
+        and uid
+        and held_scope.rpartition(":")[2] in accesses
+        and held_scope.rpartition(":")[0].partition(".")[2] == uid
+    )
+    if not matched:
+        raise MissingScope(f"<tool kind>.{uid}:{access}")
+    return matched
 
 
 _ADAPTERS: dict[str, TypeAdapter[Any]] = {}
@@ -180,7 +199,10 @@ class Call:
     def scopes_follow_token(self) -> bool:
         """Whether the scopes that admit the call are read off what the token
         holds (a tool plug-in's): otherwise they are known before any token is."""
-        return isinstance(self.operation.scope, ScopeOfTool)
+        scope = self.operation.scope
+        return isinstance(scope, ScopeOfTool) or (
+            isinstance(scope, ScopeBy) and _picks_tool(scope, self.arguments)
+        )
 
     def scopes(self, held: frozenset[str] = frozenset()) -> frozenset[str]:
         """The scopes that admit the call, any one of them, or

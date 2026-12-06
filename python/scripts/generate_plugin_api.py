@@ -99,7 +99,8 @@ def scope_expr(scope: Any, operation_id: str) -> str:
     if isinstance(scope, str):
         return repr(scope)
     if isinstance(scope, dict) and "by" in scope:
-        return f"ScopeBy({scope['by']!r}, {dict(sorted(scope['scopes'].items()))!r})"
+        tools = f", tools={scope['tools']!r}" if scope.get("tools") else ""
+        return f"ScopeBy({scope['by']!r}, {dict(sorted(scope['scopes'].items()))!r}{tools})"
     if isinstance(scope, dict) and "per" in scope:
         return f"ScopeAnyOf({scope['per']!r}, {tuple(scope['any_of'])!r})"
     if isinstance(scope, dict) and "tool" in scope:
@@ -170,6 +171,7 @@ def method_source(path: str, verb: str, operation: dict[str, Any], models: set[s
         f"``{scope}``"
         if isinstance(scope, str)
         else f"the scope for ``{scope['by']}``"
+        + (f", or a tool plug-in's ``<kind>:{scope['tools']}``" if scope.get("tools") else "")
         if "by" in scope
         else f"the tool plug-in's ``<kind>:{scope['access']}`` for ``{scope['tool']}``"
         if "tool" in scope

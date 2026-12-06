@@ -161,7 +161,10 @@ const { doc, objectType, tsType } = emitter({
 
 function scopeProse(scope) {
   if (typeof scope === "string") return `needs \`${scope}\``;
-  if ("by" in scope) return `needs the scope its \`${scope.by}\` names`;
+  if ("by" in scope) {
+    const tools = scope.tools ? `, or for a tool plug-in's kind \`<tool kind>:${scope.tools}\`` : "";
+    return `needs the scope its \`${scope.by}\` names${tools}`;
+  }
   if ("tool" in scope) return `needs \`<tool kind>:${scope.access}\` for the tool its \`${scope.tool}\` is or sits in`;
   return `needs one of ${scope.any_of.map((one) => `\`${one}\``).join(", ")}`;
 }
@@ -210,6 +213,9 @@ function emit(spec) {
       const inQuery = parameters.filter((one) => one.in === "query");
       if (typeof scope === "object" && "by" in scope && !inPath.some((one) => one.name === scope.by)) {
         fail(`${id} picks its scope by ${scope.by}, which is not a path parameter`);
+      }
+      if (typeof scope === "object" && "by" in scope && scope.tools !== undefined && scope.tools !== "read" && scope.tools !== "write") {
+        fail(`${id} needs ${scope.tools} on a tool plug-in's kinds, which is neither read nor write`);
       }
       if (typeof scope === "object" && "tool" in scope) {
         if (!inPath.some((one) => one.name === scope.tool)) fail(`${id} picks its tool by ${scope.tool}, which is not a path parameter`);
@@ -295,13 +301,14 @@ const PREAMBLE = `import type { Scope } from "./contract.js";
 
 /**
  * The scope an operation needs: one scope; the scope an argument picks
- * (\`by\`); any one of several, when Initiative checks each item (\`per\`); or
- * a tool plug-in's, \`<tool kind>:read\` or \`<tool kind>:write\`, for the tool
+ * (\`by\`), or with \`tools\` the tool plug-in's for a kind it maps no scope
+ * to; any one of several, when Initiative checks each item (\`per\`); or a
+ * tool plug-in's, \`<tool kind>:read\` or \`<tool kind>:write\`, for the tool
  * the kind an argument names is or sits in (\`tool\`).
  */
 export type PluginApiScope =
   | Scope
-  | { by: string; scopes: Readonly<Record<string, Scope>> }
+  | { by: string; scopes: Readonly<Record<string, Scope>>; tools?: "read" | "write" }
   | { per: string; any_of: readonly Scope[] }
   | { tool: string; access: "read" | "write" };
 
