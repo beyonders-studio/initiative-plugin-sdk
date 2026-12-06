@@ -6,8 +6,8 @@ for a fresh session and a new renewal. Initiative's own refresh token stays
 on the server, sealed in the chain. Each renewal is a row; spending one
 writes its replacement as its child, so a sign-in is a chain of rows from its
 first to its live one. A chain keeps the sign-in (Initiative's ``sub`` for it)
-and no community, member or initiative: the sign-in reaches the person's whole
-account, and each renewal answers where they may act as it stands then.
+and no member or initiative: the sign-in reaches the person's whole account,
+and each renewal answers where they may act as it stands then.
 
 * **Spent once.** A renewal is claimed by one statement two requests cannot
   both pass (``UPDATE … RETURNING``), committed before Initiative is asked, so
@@ -28,8 +28,11 @@ account, and each renewal answers where they may act as it stands then.
   the same lock, so an end that comes later finds the replacement and ends it.
 
 The table is the plug-in's, one for all its sign-ins
-(:meth:`RenewalChains.create_table`). It belongs to no community, so it is not
-a tenant table and no community's row security applies to it.
+(:meth:`RenewalChains.create_table`). A chain lives in the community the
+sign-in was opened in, on the tenant column, so the plug-in's row security
+covers it as it covers every tenant table: the plug-in opens, renews, ends and
+sweeps chains in a session scoped to that community, and seals the community
+into the renewal it hands out so a renewal finds its way back.
 :meth:`RenewalChains.renew` takes a function opening a session on it, since it
 commits three times.
 """
@@ -88,6 +91,8 @@ class Claimed:
     """The row a renewal claimed: what the chain knows of the sign-in."""
 
     id: uuid.UUID
+    #: The community the chain lives in.
+    tenant_id: int
     #: Initiative's ``sub`` for the sign-in.
     sign_in: str
     client: str
@@ -122,13 +127,18 @@ class RenewalChains:
         self,
         *,
         table: str = "sign_ins",
+        tenant: str = "organization_id",
         idle: timedelta = IDLE,
         keep_ended: timedelta = KEEP_ENDED,
         clock: Callable[[], float] = time.time,
     ) -> None:
-        if not _NAME.match(table):
-            raise ValueError(f"{table!r} is not a plain SQL name")
+        """``tenant`` names the column holding the community a chain lives in,
+        the one the plug-in's row security reads."""
+        for name in (table, tenant):
+            if not _NAME.match(name):
+                raise ValueError(f"{name!r} is not a plain SQL name")
         self.table = table
+        self.tenant = tenant
         self.idle = idle
         self.keep_ended = keep_ended
         self._clock = clock
@@ -136,7 +146,8 @@ class RenewalChains:
         self._claim = text(f"""
             UPDATE {t} SET revoked_at = now(), revoked_reason = 'renewed'
             WHERE token_hash = :hash AND revoked_at IS NULL AND expires_at > :now
-            RETURNING id, sign_in, client, client_key, initiative_refresh, started_at
+            RETURNING id, {tenant} AS tenant_id, sign_in, client, client_key,
+                      initiative_refresh, started_at
         """)
         self._release = text(f"""
             UPDATE {t} SET revoked_at = NULL, revoked_reason = NULL
@@ -172,10 +183,10 @@ class RenewalChains:
         self._has_child = text(f"SELECT 1 FROM {t} WHERE parent_id = :id LIMIT 1")
         self._lock = text(f"SELECT revoked_reason FROM {t} WHERE id = :id FOR UPDATE")
         self._insert = text(f"""
-            INSERT INTO {t} (id, parent_id, token_hash, initiative_refresh, sign_in, client,
-                             client_key, user_agent, started_at, created_at, expires_at)
-            VALUES (:id, :parent_id, :hash, :initiative_refresh, :sign_in, :client,
-                    :client_key, :user_agent, :started_at, :now, :expires_at)
+            INSERT INTO {t} (id, {tenant}, parent_id, token_hash, initiative_refresh, sign_in,
+                             client, client_key, user_agent, started_at, created_at, expires_at)
+            VALUES (:id, :tenant_id, :parent_id, :hash, :initiative_refresh, :sign_in,
+                    :client, :client_key, :user_agent, :started_at, :now, :expires_at)
         """)
         self._live_for_client = text(f"""
             SELECT id FROM {t}
@@ -184,13 +195,14 @@ class RenewalChains:
         self._sweep = text(f"DELETE FROM {t} WHERE revoked_at < :cutoff OR expires_at < :cutoff")
 
     def create_table(self) -> list[str]:
-        """The statements creating the table, for the plug-in's migration. It
-        holds no community's rows, so no tenant's row security applies to it."""
-        t = self.table
+        """The statements creating the table, for the plug-in's migration. Its
+        row security is the plug-in's to add, on the tenant column."""
+        t, tenant = self.table, self.tenant
         return [
             f"""
             CREATE TABLE {t} (
                 id uuid PRIMARY KEY,
+                {tenant} bigint NOT NULL,
                 parent_id uuid,
                 token_hash bytea NOT NULL UNIQUE,
                 initiative_refresh text NOT NULL,
@@ -218,6 +230,7 @@ class RenewalChains:
         self,
         db: AsyncSession,
         *,
+        tenant_id: int,
         sign_in: str,
         initiative_refresh: str,
         client: str,
@@ -226,7 +239,8 @@ class RenewalChains:
         idle: timedelta | None = None,
     ) -> str:
         """Start a sign-in's chain in ``db`` (the caller commits), and answer
-        its first renewal. ``sign_in`` is the ID token's (its ``sub``), and
+        its first renewal. ``tenant_id`` is the community it lives in, the one
+        ``db`` is scoped to. ``sign_in`` is the ID token's (its ``sub``), and
         ``initiative_refresh`` Initiative's refresh token, sealed by the
         plug-in. ``client_key`` names the client it is
         issued to (a phone app's install, an MCP client's fingerprint): a
@@ -237,6 +251,7 @@ class RenewalChains:
             self._insert,
             {
                 "id": uuid.uuid4(),
+                "tenant_id": tenant_id,
                 "parent_id": None,
                 "hash": _hash(secret),
                 "initiative_refresh": initiative_refresh,
@@ -344,6 +359,7 @@ class RenewalChains:
                 self._insert,
                 {
                     "id": uuid.uuid4(),
+                    "tenant_id": claimed.tenant_id,
                     "parent_id": claimed.id,
                     "hash": _hash(next_secret),
                     "initiative_refresh": initiative_refresh,

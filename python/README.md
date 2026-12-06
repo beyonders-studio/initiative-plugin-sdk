@@ -154,9 +154,12 @@ the attributes it was set with.
 cookie from another site.
 
 `web.renewals.RenewalChains` keeps Sign in with Initiative going with renewals
-each spent once: one presented again ends the whole chain. Its one table
-belongs to the plug-in, not to a community, and each chain keeps its sign-in
-(the ID token's `sub`). `renew` takes the kind of client (`browser`, `device`,
+each spent once: one presented again ends the whole chain. A chain lives in
+the community the sign-in was opened in (`tenant`, `open(tenant_id=...)`), so
+the plug-in's row security covers its table as it does every tenant table:
+seal that community into the renewal you hand out, and open the chain's
+sessions scoped to it. Each chain keeps its sign-in (the ID token's `sub`) and
+no member or initiative. `renew` takes the kind of client (`browser`, `device`,
 `mcp`) and its key, and a renewal issued to another ends its chain, as does
 Initiative answering for another sign-in. `replace` ends every chain on one
 client. A refused renewal raises `SignInEnded`, whose `ended_now`

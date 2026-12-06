@@ -67,6 +67,7 @@ async def opened(
     async with session() as db:
         renewal = await CHAINS.open(
             db,
+            tenant_id=7,
             sign_in=sign_in,
             initiative_refresh="sealed-1",
             client="mcp",
@@ -99,6 +100,10 @@ async def test_a_renewal_is_spent_for_the_next(session) -> None:  # noqa: ANN001
         session, renewed.renewal, client="mcp", client_key=None, ask=answered
     )
     assert again.renewal not in (first, renewed.renewal)
+    # Every renewal stays in the community the chain was opened in.
+    async with session() as db:
+        tenants = (await db.execute(text("SELECT DISTINCT organization_id FROM sign_ins"))).all()
+    assert [tuple(row) for row in tenants] == [(7,)]
 
 
 async def test_a_renewal_presented_again_ends_the_whole_chain(session) -> None:  # noqa: ANN001
