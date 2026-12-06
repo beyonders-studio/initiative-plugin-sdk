@@ -25,7 +25,9 @@ import {
   spentUntil,
   verifyContextToken,
   verifyHandoffToken,
+  verifyIdToken,
   verifyLifecycleToken,
+  type IdTokenClaims,
   type InitiativeTokenClaims,
 } from "../src/tokens.js";
 
@@ -83,6 +85,55 @@ describe("conformance: tokens", () => {
         });
         expect(answer).toEqual(presented.expect);
       }
+    });
+  }
+});
+
+describe("conformance: the ID token", () => {
+  const file = vectors("id-token.json");
+  const now = () => file.now * 1000;
+  const fetchImpl = (async () => Response.json(file.jwks)) as typeof fetch;
+
+  // What the token says, as the vectors write it.
+  const said = (claims: IdTokenClaims) => ({
+    sign_in: claims.sub,
+    nonce: claims.nonce ?? null,
+    auth_time: claims.auth_time ?? null,
+    communities: claims.communities.map((community) => ({
+      member: community.sub,
+      community_ref: community.community_ref,
+      community_name: community.community_name,
+      community_status: community.community_status,
+      plugin_install_id: community.plugin_install_id ?? null,
+      page: community.surface_id,
+      community_admin: community.community_admin === true,
+      places: community.places.map((place) => ({
+        initiative_id: place.initiative_id ?? null,
+        initiative_name: place.initiative_name ?? null,
+        initiative_moderator: place.initiative_moderator === true,
+        permissions: place.permissions,
+      })),
+    })),
+  });
+
+  for (const vector of file.cases) {
+    it(vector.name, async () => {
+      const options = {
+        publicId: file.publicId,
+        baseUrl: BASE,
+        jwks: new JwksCache({ fetchImpl, now }),
+        now,
+        issuer: file.issuer,
+        ...(vector.nonce === null ? {} : { nonce: vector.nonce }),
+      };
+      const answer = await verifyIdToken(vector.token, options).then(
+        (claims) => ({ ok: true, claims: said(claims) }),
+        (error) => {
+          if (error instanceof ContextTokenError) return { ok: false, code: error.code };
+          throw error;
+        }
+      );
+      expect(answer).toEqual(vector.expect);
     });
   }
 });

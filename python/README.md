@@ -136,6 +136,14 @@ token. An MCP client's session is taken only on the routes named as tools
 (`mcp_routes`, by `route_key` of the matched endpoint as `route`), and nowhere
 without them. A request carrying two `Authorization` headers is refused.
 
+A cookie or device session holds one place. An MCP client's session holds
+every place the sign-in reaches: `from_request` answers the one its
+`Place-Organization-Id` and `Place-Initiative-Id` headers name, and raises
+`PlaceRefused` (403) for one it does not hold. `places_from_request` answers
+them all, for a route that names no place. A page that lets somebody switch
+place keeps the sign-in's places (`Admitted.of`) and mints a session for the
+one they pick.
+
 Served over https, the cookie is `__Host-<app>_session` (`<app>_session`
 otherwise), so no other host can set it. A plug-in that named the cookie
 before sees each open session once more as signed out: a framed page
@@ -146,10 +154,15 @@ the attributes it was set with.
 cookie from another site.
 
 `web.renewals.RenewalChains` keeps Sign in with Initiative going with renewals
-each spent once: one presented again ends the whole chain. `renew` takes the
-kind of client (`browser`, `device`, `mcp`) and its key, and a renewal issued
-to another ends its chain. `replace` ends the chains one member (`subject`)
-holds on one client. A refused renewal raises `SignInEnded`, whose `ended_now`
+each spent once: one presented again ends the whole chain. A chain lives in
+the community the sign-in was opened in (`tenant`, `open(tenant_id=...)`), so
+the plug-in's row security covers its table as it does every tenant table:
+seal that community into the renewal you hand out, and open the chain's
+sessions scoped to it. Each chain keeps its sign-in (the ID token's `sub`) and
+no member or initiative. `renew` takes the kind of client (`browser`, `device`,
+`mcp`) and its key, and a renewal issued to another ends its chain, as does
+Initiative answering for another sign-in. `replace` ends every chain on one
+client. A refused renewal raises `SignInEnded`, whose `ended_now`
 says whether that presentation ended the sign-in or found it already ended. A
 renewal another presentation is still renewing raises `RenewalUnavailable`
 from `renew` itself, as Initiative not answering does: the client keeps it and
@@ -162,21 +175,33 @@ signed in as the person through Sign in with Initiative.
 
 `web.oauth.McpAuthorization` is the OAuth 2.1 authorization server it signs in
 through: registration, authorize, token and revocation, and their metadata.
-It takes only loopback redirect URIs and PKCE `S256`, and it mints the
-client's session itself (`via` `mcp`, no longer than Initiative's ID token).
+It takes https redirect URIs, matched exactly, and loopback ones on any port
+(RFC 8252), with PKCE `S256`, and it mints the client's session itself (`via`
+`mcp`, every place the sign-in reaches, no longer than Initiative's ID token).
 Its `sessions` and `sealer` (anything with `seal` and `unseal`, `Seals`) may be
 given as functions, read each time they are used. The plug-in gives it its
 sign-in as an `McpSignIns`:
 
-- `start` sends the person to Initiative. At the plug-in's return path, the
-  plug-in admits them, opens a renewal chain for client `mcp` and the pending
-  sign-in's `client_key`, and answers `signed_in`, or `refused`.
-- `renew` spends a renewal through the chain and answers `Admitted`.
+- `start` sends the person to Initiative, adding
+  `McpAuthorization.consent_params(pending)` to the authorize request so
+  Initiative's consent page names the client and the host it returns to. At
+  the plug-in's return path, the plug-in admits them, opens a renewal chain
+  for client `mcp` and the pending sign-in's `client_key`, and answers
+  `signed_in`, or `refused`.
+- `renew` spends a renewal through the chain and answers `Admitted`
+  (`Admitted.of(claims, organizations=..., renewal=...)` keeps the communities
+  the plug-in knows); it raises `SignInEnded` once the person is admitted
+  nowhere.
 - `end` ends a sign-in.
-- `spend` records a code as spent once.
+- `spend(key, until=...)` records a code as spent once.
 
 `web.mcp.build_server` makes the plug-in's FastAPI routes tools, only those its
 `tools` filter names, each named after its function and shaped for a model.
+Each tool takes the place it acts in: a required `organization_id` and an
+optional `initiative_id`, sent to its route as the `Place-Organization-Id` and
+`Place-Initiative-Id` headers (`place_organization_id`/`place_initiative_id`
+where the route has a parameter of that name). The tools `place_free` names
+take neither, such as the one that lists the places to choose from.
 `mount` serves it behind the authorization server's gate. Pass the server's
 `routes` as `Sessions.from_request`'s `mcp_routes`, with `route_key` of the
 matched endpoint as `route`, so a client's session reaches only the tools. A

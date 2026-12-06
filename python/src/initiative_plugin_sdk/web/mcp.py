@@ -17,6 +17,15 @@ A tool is shaped for a model to read:
   only repeat a field's name, and no definitions nothing references.
 * It has no output schema, which is most of what listing the tools sends and
   is there for a client to check answers against, not for a model to read.
+* It takes the place it acts in: a required ``organization_id`` and, inside
+  an initiative, an ``initiative_id``, sent to the route as
+  :data:`~initiative_plugin_sdk.web.sessions.PLACE_ORGANIZATION_HEADER` and
+  :data:`~initiative_plugin_sdk.web.sessions.PLACE_INITIATIVE_HEADER`, which
+  :meth:`~initiative_plugin_sdk.web.sessions.Sessions.from_request` reads, so
+  the route's own signature does not change. A route that has an argument of
+  either name already keeps it, and the place's is ``place_organization_id``
+  or ``place_initiative_id``. The tools the plug-in names as acting in no
+  place (``place_free``) take neither.
 
 :func:`mount` serves the server at the authorization server's MCP path behind
 its gate, stateless and answering in JSON, so any replica answers any call.
@@ -27,14 +36,14 @@ goes through the server or around it.
 
 A tool's call to its route carries one header of the client's: the
 ``Authorization`` the gate checked. Nothing else the client sent reaches the
-route.
+route; the place headers are the tool's arguments.
 """
 
 from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -49,7 +58,11 @@ from fastmcp.utilities.openapi.models import HTTPRoute
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from initiative_plugin_sdk.web.oauth import VERIFIED_AUTHORIZATION, McpAuthorization
-from initiative_plugin_sdk.web.sessions import route_key
+from initiative_plugin_sdk.web.sessions import (
+    PLACE_INITIATIVE_HEADER,
+    PLACE_ORGANIZATION_HEADER,
+    route_key,
+)
 
 __all__ = ["McpServer", "ToolFilter", "build_server", "mount", "route_key"]
 
@@ -66,6 +79,30 @@ _SUBSCHEMA_LIST_KEYS = ("anyOf", "oneOf", "allOf", "prefixItems")
 _SPHINX_ROLE = re.compile(r":(?:func|class|data|meth|attr|mod):`([^`]+)`")
 _DOUBLE_BACKTICKS = re.compile(r"``([^`]+)``")
 _DEF_REF = re.compile(r'"#/\$defs/([^"]+)"')
+#: A tool's place arguments: the name, the header it is sent as, whether it
+#: is required, its schema.
+_PLACE = (
+    (
+        "organization_id",
+        PLACE_ORGANIZATION_HEADER,
+        True,
+        {
+            "type": "integer",
+            "description": "The community to act in: the `organization_id` of one of the "
+            "places this plug-in lists for you. Take it from that list, never from elsewhere.",
+        },
+    ),
+    (
+        "initiative_id",
+        PLACE_INITIATIVE_HEADER,
+        False,
+        {
+            "anyOf": [{"type": "integer"}, {"type": "null"}],
+            "description": "The initiative to act in: the `initiative_id` of that same place "
+            "in this plug-in's list. Leave it out for a place that is the whole community.",
+        },
+    ),
+)
 
 
 @dataclass(frozen=True)
@@ -144,6 +181,24 @@ def _shape(route: HTTPRoute, component: Any, description: str | None) -> None:
         component.output_schema = None
 
 
+def _take_place(route: HTTPRoute, component: Any) -> None:
+    """Give a tool the place it acts in, as arguments its call sends to the
+    route as headers."""
+    params = component.parameters
+    properties = params.setdefault("properties", {})
+    for name, header, required, schema in _PLACE:
+        taken = set(properties) | set(route.parameter_map)
+        argument = next(
+            (candidate for candidate in (name, f"place_{name}") if candidate not in taken), None
+        )
+        if argument is None:
+            raise ValueError(f"tool {component.name} already takes {name} and place_{name}")
+        properties[argument] = dict(schema)
+        if required:
+            params.setdefault("required", []).append(argument)
+        route.parameter_map[argument] = {"location": "header", "openapi_name": header}
+
+
 def _verified_authorization() -> str | None:
     """The ``Authorization`` the gate checked on the MCP request in hand."""
     try:
@@ -174,6 +229,7 @@ def build_server(
     name: str,
     instructions: str,
     tools: ToolFilter,
+    place_free: Collection[str] = (),
     describe: Callable[[str], str | None] | None = None,
     inspect: Callable[[HTTPRoute, Any], None] | None = None,
     timeout: float = TOOL_TIMEOUT,
@@ -182,6 +238,9 @@ def build_server(
     as a tool named after the function that answers it. Build it once the
     app's routers are included, so their routes are seen.
 
+    Every tool takes the place it acts in, but those ``place_free`` names,
+    which act in none (a catalogue, a preview): their routes read the session
+    with :meth:`~initiative_plugin_sdk.web.sessions.Sessions.places_from_request`.
     ``describe`` answers a tool's description by its name, or ``None`` for the
     route's own. ``inspect`` sees each tool as the route made it, before it is
     shaped, output schema and all. Two tools answered by functions of the same
@@ -195,6 +254,7 @@ def build_server(
         keys[context.unique_id] = route_key(context.endpoint)
 
     chosen: dict[str, str] = {}
+    refused: list[str] = []
 
     def route_type(route: HTTPRoute, _: MCPType) -> MCPType:
         name = names.get(route.operation_id or "")
@@ -208,6 +268,12 @@ def build_server(
             inspect(route, component)
         name = getattr(component, "name", None) or ""
         _shape(route, component, describe(name) if describe is not None else None)
+        if name not in place_free:
+            try:
+                _take_place(route, component)
+            except ValueError as problem:
+                # Raised once the server is built: the provider would only log it.
+                refused.append(str(problem))
 
     server = FastMCP.from_fastapi(
         app=app,
@@ -230,6 +296,11 @@ def build_server(
     repeated = sorted({tool for tool in tool_names if tool_names.count(tool) > 1})
     if repeated:
         raise ValueError(f"two tools would share a name: {repeated}")
+    if refused:
+        raise ValueError("; ".join(refused))
+    unknown = sorted(set(place_free) - set(tool_names))
+    if unknown:
+        raise ValueError(f"place_free names no tool: {unknown}")
     return McpServer(
         server=server,
         routes=frozenset(keys[operation] for operation in chosen),

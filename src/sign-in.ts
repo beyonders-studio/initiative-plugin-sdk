@@ -10,13 +10,16 @@
  *
  * 1. {@link SignIn.begin} gives the address to send the person to, and what to
  *    keep until they come back (in the plug-in's own session, never the URL).
- * 2. Initiative signs them in, and they choose the community, or the
- *    initiative, to open the plug-in in.
+ * 2. Initiative signs them in. The sign-in reaches their whole account: nothing
+ *    asks them for a place, and they switch community or initiative inside the
+ *    plug-in.
  * 3. {@link SignIn.complete} takes the address they came back to, spends the
- *    code and checks the ID token: the handoff's claims for that place.
- * 4. {@link SignIn.refresh} renews on the server, with no redirect. Initiative
- *    answers it only while the person is still signed in to Initiative and
- *    still may open the page there, so a refusal ends the plug-in's session.
+ *    code and checks the ID token: the sign-in, and every community where the
+ *    person may open the plug-in, each with its places.
+ * 4. {@link SignIn.refresh} renews on the server, with no redirect, answering
+ *    the communities and places as they stand now. Initiative answers it only
+ *    while the person is still signed in to Initiative and still may open the
+ *    plug-in somewhere, so a refusal ends the plug-in's session.
  */
 
 import { createHash, randomBytes } from "node:crypto";
@@ -159,9 +162,10 @@ export class SignIn {
   }
 
   /**
-   * Renew on the server. Initiative answers with the claims as they stand now;
-   * an `invalid_grant` means the person is signed out of Initiative or may no
-   * longer open the page there, and the plug-in's session ends.
+   * Renew on the server. Initiative answers with the claims as they stand now,
+   * for the same sign-in (`sub`); an `invalid_grant` means the person is signed
+   * out of Initiative or may no longer open the plug-in anywhere, and the
+   * plug-in's session ends.
    */
   refresh(refreshToken: string): Promise<SignedIn> {
     return this.redeem([

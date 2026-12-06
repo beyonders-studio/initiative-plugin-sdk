@@ -11,8 +11,10 @@ and published in its JWKS at ``/api/v1/plugin-platform/jwks.json``:
   actions made names the reader (``viewer``) and the item (``subject``);
 * the **handoff token**, when a member opens one of the plug-in's pages: the
   member, the page, the initiative it was opened in, for one use;
-* the **ID token** from Sign in with Initiative: a handoff's claims, from the
-  deployment's own address, for the plug-in's ``client_id``.
+* the **ID token** from Sign in with Initiative, from the deployment's own
+  address, for the plug-in's ``client_id``: the sign-in, and every community
+  where the person may open the plug-in, each with the places in it (the
+  community as a whole, an initiative) and a handoff's claims for each.
 
 Each is checked the same way, in this order, and refused at the first check
 that fails with a :data:`TokenRefusal` code: the header's ``typ`` and ``alg``,
@@ -190,13 +192,55 @@ class HandoffClaims(TokenClaims):
 
 
 @dataclass(frozen=True, kw_only=True)
-class IdTokenClaims(HandoffClaims):
-    """An ID token's claims: a handoff's, for the place the member chose."""
+class SignInPlace:
+    """A place in a community where the person may open the plug-in: the
+    community as a whole, or one initiative in it."""
 
+    #: The initiative; ``None`` for the whole community.
+    initiative_id: int | None
+    initiative_name: str | None
+    initiative_moderator: bool
+    #: The plug-in's permissions the member holds there.
+    permissions: tuple[str, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class SignInCommunity:
+    """A community where the person may open the plug-in. With one of its
+    places, it says what a handoff for that place says."""
+
+    #: The person, by the community's own reference for them (a handoff's ``sub``).
+    member: str
+    community_ref: str
+    community_name: str
+    community_status: str
+    #: The installation; a reinstall changes it, so never key anything on it.
+    plugin_install_id: int | None
+    #: The page they land in (``surface_id``).
+    page: str
+    community_admin: bool
+    #: Never empty.
+    places: tuple[SignInPlace, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class IdTokenClaims:
+    """An ID token's claims: the sign-in, and every community where the
+    person may open the plug-in. Nothing names the person across communities."""
+
+    jti: str
+    exp: int
+    iat: int | None
+    #: The sign-in (``sub``): fresh for each sign-in, the same on each of its renewals.
+    sign_in: str
     #: The ``nonce`` the sign-in was started with; absent on a renewal.
     nonce: str | None
     #: When the member signed in to Initiative.
     auth_time: int | None
+    #: Never empty.
+    communities: tuple[SignInCommunity, ...]
+    #: The verified claims, whole.
+    raw: Mapping[str, Any] = field(repr=False)
 
 
 # --------------------------------------------------------------------------
@@ -421,27 +465,47 @@ class TokenVerifier:
     async def handoff(self, token: str) -> HandoffClaims:
         """A page handoff's claims. Spend its ``jti`` before taking it."""
         payload, base = await self._verify(token, HANDOFF_TOKEN_TYPE, audience_for(self.public_id))
-        member, page = _member_and_page(payload, "handoff token")
-        return HandoffClaims(**base, **_handoff_fields(payload, member, page))
+        return HandoffClaims(
+            **base, **_member_and_page(payload, "handoff token"), **_place(payload)
+        )
 
     async def id_token(self, token: str, *, issuer: str, nonce: str | None = None) -> IdTokenClaims:
         """An ID token from Sign in with Initiative. ``issuer`` is the
         deployment's public address, and the audience is the plug-in's public
         id, its ``client_id`` (OpenID Connect Core §2): a handoff is not an ID
-        token, nor an ID token a handoff. With ``nonce``, the token must carry it."""
-        payload, base = await self._verify(token, ID_TOKEN_TYPE, self.public_id, issuer=issuer)
-        member, page = _member_and_page(payload, "ID token")
+        token, nor an ID token a handoff. With ``nonce``, the token must carry it.
+
+        Each community, with each of its places, is checked as a handoff for
+        that place is (``conformance/id-token.json``)."""
+        payload, envelope = await self._envelope(
+            token, ID_TOKEN_TYPE, self.public_id, issuer=issuer
+        )
+        sign_in = text(payload.get("sub"))
+        if sign_in is None:
+            raise TokenRefused("ID token names no sign-in")
+        communities = payload.get("communities")
+        if not isinstance(communities, list) or not communities:
+            raise TokenRefused("ID token names no community")
         if nonce is not None and payload.get("nonce") != nonce:
             raise TokenRefused("ID token does not carry this sign-in's nonce")
         return IdTokenClaims(
-            **base,
-            **_handoff_fields(payload, member, page),
+            **envelope,
+            sign_in=sign_in,
             nonce=text(payload.get("nonce")),
             auth_time=whole_number(payload.get("auth_time")),
+            communities=tuple(_sign_in_community(community) for community in communities),
         )
 
     async def _verify(
-        self, token: str, typ: str, audience: str, *, issuer: str = INITIATIVE_ISSUER
+        self, token: str, typ: str, audience: str
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """A context token's or a handoff's payload, and the claims every one
+        of them carries: the envelope and the community it is for."""
+        payload, envelope = await self._envelope(token, typ, audience, issuer=INITIATIVE_ISSUER)
+        return payload, {**envelope, **_community(payload)}
+
+    async def _envelope(
+        self, token: str, typ: str, audience: str, *, issuer: str
     ) -> tuple[dict[str, Any], dict[str, Any]]:
         parts = token.split(".") if isinstance(token, str) else []
         if len(parts) != 3:
@@ -505,24 +569,24 @@ class TokenVerifier:
         jti = text(payload.get("jti"))
         if jti is None:
             raise TokenRefused("token carries no jti")
-        community_ref = text(payload.get("community_ref"))
-        if community_ref is None:
-            raise TokenRefused("token names no community")
-        if "plugin_install_id" in payload and whole_number(payload["plugin_install_id"]) is None:
-            raise TokenRefused("plugin_install_id is not an install")
-        status = payload.get("community_status")
-        if status not in COMMUNITY_STATUSES:
-            raise TokenRefused(f"unknown community status {status}")
-        base = {
-            "jti": jti,
-            "exp": exp,
-            "iat": iat,
-            "community_ref": community_ref,
-            "plugin_install_id": whole_number(payload.get("plugin_install_id")),
-            "community_status": status,
-            "raw": payload,
-        }
-        return payload, base
+        return payload, {"jti": jti, "exp": exp, "iat": iat, "raw": payload}
+
+
+def _community(claims: Mapping[str, Any]) -> dict[str, Any]:
+    """The community a token, or an ID token's entry, names, and where it stands."""
+    community_ref = text(claims.get("community_ref"))
+    if community_ref is None:
+        raise TokenRefused("token names no community")
+    if "plugin_install_id" in claims and whole_number(claims["plugin_install_id"]) is None:
+        raise TokenRefused("plugin_install_id is not an install")
+    status = claims.get("community_status")
+    if status not in COMMUNITY_STATUSES:
+        raise TokenRefused(f"unknown community status {status}")
+    return {
+        "community_ref": community_ref,
+        "plugin_install_id": whole_number(claims.get("plugin_install_id")),
+        "community_status": status,
+    }
 
 
 def _context_claims(payload: dict[str, Any], base: dict[str, Any]) -> ContextClaims:
@@ -591,29 +655,59 @@ def _context_claims(payload: dict[str, Any], base: dict[str, Any]) -> ContextCla
     )
 
 
-def _member_and_page(payload: Mapping[str, Any], kind: str) -> tuple[str, str]:
-    member = text(payload.get("sub"))
+def _member_and_page(claims: Mapping[str, Any], kind: str) -> dict[str, Any]:
+    """Who opens the page, which page, and whether they administer the community."""
+    member = text(claims.get("sub"))
     if member is None:
         raise TokenRefused(f"{kind} names no member")
-    page = text(payload.get("surface_id"))
+    page = text(claims.get("surface_id"))
     if page is None:
         raise TokenRefused(f"{kind} names no page")
-    if "initiative_id" in payload:
-        initiative_id = whole_number(payload["initiative_id"])
-        if initiative_id is None or initiative_id <= 0:
-            raise TokenRefused("initiative_id is not an initiative")
-    return member, page
-
-
-def _handoff_fields(payload: Mapping[str, Any], member: str, page: str) -> dict[str, Any]:
-    permissions = payload.get("permissions")
     return {
         "member": member,
         "page": page,
-        "initiative_id": whole_number(payload.get("initiative_id")),
-        "community_admin": payload.get("community_admin") is True,
-        "initiative_moderator": payload.get("initiative_moderator") is True,
+        "community_admin": claims.get("community_admin") is True,
+    }
+
+
+def _place(claims: Mapping[str, Any]) -> dict[str, Any]:
+    """Where the page opens: the initiative, or the whole community, and what
+    the member may do there."""
+    initiative_id = None
+    if "initiative_id" in claims:
+        initiative_id = whole_number(claims["initiative_id"])
+        if initiative_id is None or initiative_id <= 0:
+            raise TokenRefused("initiative_id is not an initiative")
+    permissions = claims.get("permissions")
+    return {
+        "initiative_id": initiative_id,
+        "initiative_moderator": claims.get("initiative_moderator") is True,
         "permissions": tuple(p for p in permissions if isinstance(p, str))
         if isinstance(permissions, list)
         else (),
     }
+
+
+def _sign_in_community(community: object) -> SignInCommunity:
+    if not isinstance(community, dict):
+        raise TokenRefused("a community in the ID token is not one")
+    name = text(community.get("community_name"))
+    if name is None:
+        raise TokenRefused("a community in the ID token has no name")
+    places = community.get("places")
+    if not isinstance(places, list) or not places:
+        raise TokenRefused("a community in the ID token names no place")
+    return SignInCommunity(
+        **_community(community),
+        **_member_and_page(community, "ID token"),
+        community_name=name,
+        places=tuple(_sign_in_place(place) for place in places),
+    )
+
+
+def _sign_in_place(place: object) -> SignInPlace:
+    if not isinstance(place, dict):
+        raise TokenRefused("a place in the ID token is not one")
+    if "initiative_moderator" in place and "initiative_id" not in place:
+        raise TokenRefused("a place for the whole community names an initiative's moderator")
+    return SignInPlace(**_place(place), initiative_name=text(place.get("initiative_name")))

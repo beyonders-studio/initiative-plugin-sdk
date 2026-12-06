@@ -16,6 +16,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.testclient import TestClient
 
 from initiative_plugin_sdk.keys import generate_key
+from initiative_plugin_sdk.tokens import IdTokenClaims, SignInCommunity, SignInPlace
 from initiative_plugin_sdk.web.oauth import (
     MAX_BODY_BYTES,
     Admitted,
@@ -24,10 +25,20 @@ from initiative_plugin_sdk.web.oauth import (
     SignInEnded,
 )
 from initiative_plugin_sdk.web.sealing import Sealer
-from initiative_plugin_sdk.web.sessions import Sessions, Via
+from initiative_plugin_sdk.web.sessions import SessionPlace, Sessions, Via
 
 ORIGIN = "https://hoard.example"
 REDIRECT = "http://127.0.0.1:33418/callback"
+CLAUDE = "https://claude.ai/api/mcp/auth_callback"
+PLACE = SessionPlace(
+    organization_id=7,
+    community_ref="gref_1",
+    member_ref="uref_alice",
+    page="stock",
+    initiative_id=4,
+    admin=False,
+    permissions=("use",),
+)
 VERIFIER = "v" * 64
 CHALLENGE = (
     base64.urlsafe_b64encode(hashlib.sha256(VERIFIER.encode()).digest()).rstrip(b"=").decode()
@@ -44,6 +55,7 @@ class SignIns:
         self.renewed: list[tuple[str, str]] = []
         self.user_agents: list[str | None] = []
         self.refuse: Exception | None = None
+        self.places = (PLACE,)
         self.count = 0
 
     def start(self, request: Request, pending: Mapping[str, Any]) -> Response:
@@ -57,13 +69,8 @@ class SignIns:
             raise self.refuse
         self.count += 1
         return Admitted(
-            organization_id=7,
-            community_ref="gref_1",
-            member_ref="uref_alice",
-            page="stock",
-            initiative_id=4,
-            admin=False,
-            permissions=("use",),
+            sign_in="sign-in-1",
+            places=self.places,
             expires_at=2_000_000_000,
             renewal=f"r{self.count}",
             extra={"theme": "dark"},
@@ -72,7 +79,7 @@ class SignIns:
     async def end(self, renewal: str, *, misused: bool) -> None:
         self.ended.append((renewal, misused))
 
-    async def spend(self, key: str, *, organization_id: int, until: int) -> bool:
+    async def spend(self, key: str, *, until: int) -> bool:
         if key in self.spent:
             return False
         self.spent.add(key)
@@ -145,7 +152,7 @@ def signed_in_code(
 ) -> tuple[str, str]:
     client_id = register(client)["client_id"]
     assert authorize(client, client_id).status_code == 303
-    back = authorization.signed_in(sign_ins.started[-1], organization_id=7, renewal="r0")
+    back = authorization.signed_in(sign_ins.started[-1], renewal="r0")
     query = returned(back)
     assert (query["state"], query["iss"]) == ("client-state", ORIGIN)
     return client_id, query["code"]
@@ -183,8 +190,12 @@ def test_the_metadata_names_the_server_and_the_resource(client: TestClient) -> N
 @pytest.mark.parametrize(
     ("body", "error"),
     [
-        ({"redirect_uris": ["https://elsewhere.example/cb"]}, "invalid_redirect_uri"),
         ({"redirect_uris": ["http://evil.example/cb"]}, "invalid_redirect_uri"),
+        ({"redirect_uris": ["claude://callback"]}, "invalid_redirect_uri"),
+        ({"redirect_uris": [f"{CLAUDE}#fragment"]}, "invalid_redirect_uri"),
+        ({"redirect_uris": ["https://someone@claude.ai/cb"]}, "invalid_redirect_uri"),
+        ({"redirect_uris": ["https://claude_ai.example/cb"]}, "invalid_redirect_uri"),
+        ({"redirect_uris": [CLAUDE] * 9}, "invalid_client_metadata"),
         ({"redirect_uris": []}, "invalid_client_metadata"),
         (
             {"redirect_uris": [REDIRECT], "token_endpoint_auth_method": "client_secret_basic"},
@@ -198,7 +209,7 @@ def test_the_metadata_names_the_server_and_the_resource(client: TestClient) -> N
         ({"redirect_uris": [REDIRECT], "client_name": "x" * 101}, "invalid_client_metadata"),
     ],
 )
-def test_a_client_registers_only_loopback_public_clients(
+def test_a_client_registers_only_https_or_loopback_public_clients(
     client: TestClient, body: dict[str, Any], error: str
 ) -> None:
     answer = client.post("/api/v1/auth/oauth/register", json=body)
@@ -230,6 +241,30 @@ def test_an_authorize_request_starts_the_plug_ins_sign_in(
     assert pending["challenge"] == CHALLENGE
     assert pending["client_state"] == "client-state"
     assert pending["client_key"].startswith("mcp-")
+    assert McpAuthorization.consent_params(pending) == {
+        "mcp_client_name": "127.0.0.1",
+        "mcp_client_host": "127.0.0.1",
+    }
+    assert McpAuthorization.consent_params({"state": "a page's own sign-in"}) == {}
+
+
+def test_a_client_at_an_https_address_is_sent_back_there_exactly(
+    client: TestClient, sign_ins: SignIns
+) -> None:
+    client_id = register(client, redirect_uris=[CLAUDE], client_name=" Claude ")["client_id"]
+
+    other_port = authorize(
+        client, client_id, redirect_uri="https://claude.ai:8443/api/mcp/auth_callback"
+    )
+    answer = authorize(client, client_id, redirect_uri=CLAUDE)
+
+    assert (other_port.status_code, other_port.json()) == (400, {"error": "invalid_request"})
+    assert answer.headers["location"] == "/initiative"
+    assert sign_ins.started[0]["redirect_uri"] == CLAUDE
+    assert McpAuthorization.consent_params(sign_ins.started[0]) == {
+        "mcp_client_name": "Claude",
+        "mcp_client_host": "claude.ai",
+    }
 
 
 def test_an_unknown_client_or_redirect_goes_back_nowhere(client: TestClient) -> None:
@@ -273,8 +308,8 @@ def test_a_code_is_traded_for_a_session_and_a_refresh_token(
     assert answer.headers["cache-control"] == "no-store"
     tokens = answer.json()
     assert (tokens["token_type"], tokens["refresh_token"]) == ("Bearer", "r1")
-    session = sessions.verify(tokens["access_token"])
-    assert (session.via, session.organization_id, session.member_ref) == ("mcp", 7, "uref_alice")
+    session = sessions.verify_places(tokens["access_token"])
+    assert (session.via, session.places) == ("mcp", (PLACE,))
     assert session.extra == {"theme": "dark"}
     assert 0 < tokens["expires_in"] <= 15 * 60
     assert sign_ins.renewed == [("r0", sign_ins.started[0]["client_key"])]
@@ -367,6 +402,58 @@ def test_a_refused_renewal_says_whether_to_sign_in_again(
     assert (answer.status_code, answer.json()) == (status, {"error": error})
 
 
+def test_a_sign_in_admitted_nowhere_is_refused(client: TestClient, sign_ins: SignIns) -> None:
+    client_id = register(client)["client_id"]
+    sign_ins.places = ()
+
+    answer = client.post(
+        "/api/v1/auth/oauth/token",
+        data={"grant_type": "refresh_token", "client_id": client_id, "refresh_token": "r5"},
+    )
+
+    assert (answer.status_code, answer.json()) == (400, {"error": "invalid_grant"})
+
+
+def test_admitted_holds_every_place_in_the_communities_the_plug_in_maps() -> None:
+    def community(ref: str, *places: SignInPlace) -> SignInCommunity:
+        return SignInCommunity(
+            member=f"uref_{ref}",
+            community_ref=ref,
+            community_name=ref.title(),
+            community_status="active",
+            plugin_install_id=1,
+            page="stock",
+            community_admin=True,
+            places=places,
+        )
+
+    whole = SignInPlace(
+        initiative_id=None, initiative_name=None, initiative_moderator=False, permissions=("use",)
+    )
+    castle = SignInPlace(
+        initiative_id=4, initiative_name="Castle", initiative_moderator=True, permissions=("use",)
+    )
+    claims = IdTokenClaims(
+        jti="j",
+        exp=2_000_000_000,
+        iat=None,
+        sign_in="sign-in-1",
+        nonce=None,
+        auth_time=None,
+        communities=(community("gref_1", whole, castle), community("gref_2", whole)),
+        raw={},
+    )
+
+    admitted = Admitted.of(claims, organizations={"gref_1": 7}, renewal="r1")
+
+    assert (admitted.sign_in, admitted.expires_at) == ("sign-in-1", 2_000_000_000)
+    assert [(p.organization_id, p.initiative_id, p.initiative_name) for p in admitted.places] == [
+        (7, None, None),
+        (7, 4, "Castle"),
+    ]
+    assert admitted.places[1].member_ref == "uref_gref_1" and admitted.places[1].admin
+
+
 def test_a_token_request_from_an_unregistered_client_is_refused(client: TestClient) -> None:
     answer = client.post(
         "/api/v1/auth/oauth/token",
@@ -387,15 +474,7 @@ def test_the_gate_admits_only_an_mcp_clients_session(
     client: TestClient, sessions: Sessions
 ) -> None:
     def session(via: Via) -> str:
-        return sessions.mint(
-            organization_id=7,
-            community_ref="gref_1",
-            member_ref="uref_alice",
-            page="stock",
-            initiative_id=None,
-            admin=False,
-            via=via,
-        )
+        return sessions.mint(PLACE, via=via)
 
     nobody = client.post("/api/v1/mcp/")
     framed = client.post("/api/v1/mcp/", headers={"Authorization": f"Bearer {session('frame')}"})
@@ -455,16 +534,7 @@ def test_the_user_agent_handed_on_is_capped(client: TestClient, sign_ins: SignIn
 
 
 def test_the_gate_refuses_two_authorizations(client: TestClient, sessions: Sessions) -> None:
-    token = sessions.mint(
-        organization_id=7,
-        community_ref="gref_1",
-        member_ref="uref_alice",
-        page="stock",
-        initiative_id=None,
-        admin=False,
-        via="mcp",
-    )
-    bearer = ("Authorization", f"Bearer {token}")
+    bearer = ("Authorization", f"Bearer {sessions.mint(PLACE, via='mcp')}")
 
     answer = client.post("/api/v1/mcp/", headers=[bearer, bearer])
 
@@ -498,5 +568,5 @@ def test_sessions_and_sealer_may_be_read_when_used(sign_ins: SignIns) -> None:
     ).json()
 
     assert sealer.unseal("mcp-client", client_id)["r"] == [REDIRECT]
-    assert sessions.verify(tokens["access_token"]).via == "mcp"
+    assert sessions.verify_places(tokens["access_token"]).via == "mcp"
     assert {"sessions", "sealer"} <= set(built)

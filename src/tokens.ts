@@ -14,6 +14,9 @@
  * - **Handoff token**, when a member opens one of the plug-in's pages. It names
  *   the member (`sub`), the page, and the initiative it was opened in. It is
  *   for one use.
+ * - **ID token**, from Sign in with Initiative ({@link verifyIdToken}): the
+ *   sign-in, and every community where the person may open the plug-in, each
+ *   with its places and a handoff's claims for each.
  *
  * Each is checked the same way: `alg` = `EdDSA`, the `kid` against the
  * deployment's JWKS (only its OKP/Ed25519 keys are read), the signature,
@@ -75,13 +78,17 @@ export const ID_TOKEN_TYPE = "JWT";
 export const COMMUNITY_STATUSES = ["active", "read_only", "suspended", "on_hold", "deleted"] as const;
 export type CommunityStatus = (typeof COMMUNITY_STATUSES)[number];
 
-/** Claims every token from Initiative carries. */
-export interface InitiativeTokenClaims {
+/** What every token from Initiative is sent in. */
+export interface TokenEnvelope {
   jti: string;
   iss: string;
   aud: string;
   iat: number;
   exp: number;
+}
+
+/** Claims every token Initiative sends a plug-in's server carries. */
+export interface InitiativeTokenClaims extends TokenEnvelope {
   /**
    * The community, by the reference your plug-in knows it by. Stable for your
    * plug-in in that community, across uninstall and reinstall, until the
@@ -158,14 +165,52 @@ export interface HandoffClaims extends InitiativeTokenClaims {
 }
 
 /**
- * An ID token from Sign in with Initiative: the handoff's claims for the place
- * the member chose, from an issuer that is the deployment's own address.
+ * A place in a community where the person may open the plug-in: the community
+ * as a whole, or one initiative in it.
  */
-export interface IdTokenClaims extends HandoffClaims {
+export interface SignInPlace {
+  /** The initiative. Absent for the whole community. */
+  initiative_id?: number;
+  initiative_name?: string;
+  /** With `initiative_id`: whether the member's role there manages it with full access, as a moderator's does. */
+  initiative_moderator?: boolean;
+  /** The ids of your permissions the member holds there, `use` among them. */
+  permissions: string[];
+}
+
+/**
+ * A community where the person may open the plug-in. Without `places`, and
+ * with one of them, it is what a handoff for that place carries.
+ */
+export interface SignInCommunity {
+  /** The person, by the community's own reference for them. */
+  sub: string;
+  community_ref: string;
+  community_name: string;
+  community_status: CommunityStatus;
+  /** The installation. It changes when the plug-in is reinstalled, so never key anything on it. */
+  plugin_install_id: number;
+  /** The page they land in. */
+  surface_id: string;
+  community_admin: boolean;
+  /** Never empty. */
+  places: SignInPlace[];
+}
+
+/**
+ * An ID token from Sign in with Initiative, from an issuer that is the
+ * deployment's own address: the sign-in, and every community where the person
+ * may open the plug-in. Nothing names the person across communities.
+ */
+export interface IdTokenClaims extends TokenEnvelope {
+  /** The sign-in: fresh for each sign-in, the same on each of its renewals. */
+  sub: string;
   /** The `nonce` the sign-in was started with. Absent on a renewal. */
   nonce?: string;
   /** When the member signed in to Initiative, in seconds since the epoch. */
   auth_time?: number;
+  /** Never empty. */
+  communities: SignInCommunity[];
 }
 
 /**
@@ -476,18 +521,23 @@ export async function verifyHandoffToken(
   options: VerifyOptions
 ): Promise<HandoffClaims> {
   const claims = (await verifyInitiativeToken(token, options, HANDOFF_TOKEN_TYPE)) as HandoffClaims;
-  if (typeof claims.sub !== "string" || !claims.sub) {
-    throw new ContextTokenError("handoff token names no member");
-  }
-  if (typeof claims.surface_id !== "string" || !claims.surface_id) {
-    throw new ContextTokenError("handoff token names no page");
-  }
+  checkMemberAndPage(claims, "handoff token");
   checkInitiative(claims);
   return claims;
 }
 
-/** An initiative a handoff or an ID token names is one, or the page was opened for the whole community. */
-function checkInitiative(claims: HandoffClaims): void {
+/** A handoff, or an ID token's community, names the member and the page. */
+function checkMemberAndPage(claims: Pick<HandoffClaims, "sub" | "surface_id">, kind: string): void {
+  if (typeof claims.sub !== "string" || !claims.sub) {
+    throw new ContextTokenError(`${kind} names no member`);
+  }
+  if (typeof claims.surface_id !== "string" || !claims.surface_id) {
+    throw new ContextTokenError(`${kind} names no page`);
+  }
+}
+
+/** An initiative a handoff or an ID token's place names is one, or the page opens for the whole community. */
+function checkInitiative(claims: { initiative_id?: number }): void {
   if (claims.initiative_id !== undefined && (!Number.isInteger(claims.initiative_id) || claims.initiative_id <= 0)) {
     throw new ContextTokenError("initiative_id is not an initiative");
   }
@@ -499,26 +549,41 @@ function checkInitiative(claims: HandoffClaims): void {
  * `issuer` is the deployment's own address (the authorize request's), never
  * `initiative`, and the audience is the plug-in's public id, its `client_id`,
  * not `initiative-plugin:<public id>`: a handoff is not an ID token, nor an ID
- * token a handoff. When `nonce` is given the token must carry it.
+ * token a handoff. When `nonce` is given the token must carry it. Each
+ * community, with each of its places, is checked as a handoff for that place
+ * is (`conformance/id-token.json`).
  */
 export async function verifyIdToken(
   token: string,
   options: VerifyOptions & { issuer: string; nonce?: string }
 ): Promise<IdTokenClaims> {
   // OpenID Connect Core §2: the audience is the client_id, the bare public id.
-  const claims = (await verifyInitiativeToken(
-    token,
-    options,
-    ID_TOKEN_TYPE,
-    options.publicId
-  )) as IdTokenClaims;
+  const claims = (await verifyEnvelope(token, options, ID_TOKEN_TYPE, options.publicId)) as IdTokenClaims;
   if (typeof claims.sub !== "string" || !claims.sub) {
-    throw new ContextTokenError("ID token names no member");
+    throw new ContextTokenError("ID token names no sign-in");
   }
-  if (typeof claims.surface_id !== "string" || !claims.surface_id) {
-    throw new ContextTokenError("ID token names no page");
+  if (!Array.isArray(claims.communities) || claims.communities.length === 0) {
+    throw new ContextTokenError("ID token names no community");
   }
-  checkInitiative(claims);
+  for (const community of claims.communities as unknown[]) {
+    if (!isObject(community)) throw new ContextTokenError("a community in the ID token is not one");
+    const entry = community as unknown as SignInCommunity;
+    if (typeof entry.community_name !== "string" || !entry.community_name) {
+      throw new ContextTokenError("a community in the ID token has no name");
+    }
+    if (!Array.isArray(entry.places) || entry.places.length === 0) {
+      throw new ContextTokenError("a community in the ID token names no place");
+    }
+    checkCommunity(entry);
+    checkMemberAndPage(entry, "ID token");
+    for (const place of entry.places as unknown[]) {
+      if (!isObject(place)) throw new ContextTokenError("a place in the ID token is not one");
+      if ("initiative_moderator" in place && !("initiative_id" in place)) {
+        throw new ContextTokenError("a place for the whole community names an initiative's moderator");
+      }
+      checkInitiative(place);
+    }
+  }
   if (options.nonce !== undefined && claims.nonce !== options.nonce) {
     throw new ContextTokenError("ID token does not carry this sign-in's nonce");
   }
@@ -551,13 +616,37 @@ export async function verifyLifecycleToken(
   return claims;
 }
 
-/** Type, signature, issuer, audience and time: everything the kinds share. */
+/** A context token's or a handoff's envelope, and the community it is for. */
 async function verifyInitiativeToken(
   token: string,
   options: VerifyOptions,
-  typ: string,
-  audience: string = audienceFor(options.publicId)
+  typ: string
 ): Promise<InitiativeTokenClaims> {
+  const claims = (await verifyEnvelope(token, options, typ, audienceFor(options.publicId))) as InitiativeTokenClaims;
+  checkCommunity(claims);
+  return claims;
+}
+
+/** The community a token, or an ID token's entry, names, and where it stands. */
+function checkCommunity(claims: Pick<InitiativeTokenClaims, "community_ref" | "plugin_install_id" | "community_status">): void {
+  if (typeof claims.community_ref !== "string" || !claims.community_ref) {
+    throw new ContextTokenError("token names no community", "claims");
+  }
+  if (claims.plugin_install_id !== undefined && !Number.isInteger(claims.plugin_install_id)) {
+    throw new ContextTokenError("plugin_install_id is not an install", "claims");
+  }
+  if (!COMMUNITY_STATUSES.includes(claims.community_status)) {
+    throw new ContextTokenError(`unknown community status ${String(claims.community_status)}`, "claims");
+  }
+}
+
+/** Type, signature, issuer, audience and time: everything the kinds share. */
+async function verifyEnvelope(
+  token: string,
+  options: VerifyOptions,
+  typ: string,
+  audience: string
+): Promise<TokenEnvelope> {
   const parts = token.split(".");
   if (parts.length !== 3) {
     throw new ContextTokenError("not a JWT", "malformed");
@@ -565,7 +654,7 @@ async function verifyInitiativeToken(
   const [rawHeader, rawPayload, rawSignature] = parts as [string, string, string];
 
   const header = decodeJson(rawHeader) as { alg?: unknown; kid?: unknown; typ?: unknown };
-  const claims = decodeJson(rawPayload) as InitiativeTokenClaims;
+  const claims = decodeJson(rawPayload) as TokenEnvelope;
   if (!isObject(header) || !isObject(claims)) {
     throw new ContextTokenError("not a JWT", "malformed");
   }
@@ -616,15 +705,6 @@ async function verifyInitiativeToken(
   }
   if (typeof claims.jti !== "string" || !claims.jti) {
     throw new ContextTokenError("token carries no jti", "claims");
-  }
-  if (typeof claims.community_ref !== "string" || !claims.community_ref) {
-    throw new ContextTokenError("token names no community", "claims");
-  }
-  if (claims.plugin_install_id !== undefined && !Number.isInteger(claims.plugin_install_id)) {
-    throw new ContextTokenError("plugin_install_id is not an install", "claims");
-  }
-  if (!COMMUNITY_STATUSES.includes(claims.community_status)) {
-    throw new ContextTokenError(`unknown community status ${String(claims.community_status)}`, "claims");
   }
   return claims;
 }

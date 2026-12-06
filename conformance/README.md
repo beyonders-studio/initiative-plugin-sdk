@@ -8,6 +8,7 @@ here: add the case, regenerate, and make every edition pass it.
 | File | What it pins |
 |---|---|
 | `tokens.json` | Verifying Initiative's context, lifecycle and handoff tokens: each refusal's code, the order the checks run in, the leeway, keys published without a `kid`, and a token presented twice |
+| `id-token.json` | Sign in with Initiative's ID token, which reaches the person's whole account: what a good one says about each community and place, and each refusal's code |
 | `token-endpoint.json` | Telling the token endpoint's refusal from Initiative being unavailable |
 | `assertion.json` | Where a plug-in's assertion is addressed when it reaches Initiative at a private address |
 | `sign-in-response.json` | Checking the address a person comes back to from Sign in with Initiative before its code is spent |

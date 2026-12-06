@@ -4,6 +4,7 @@ edition of the SDK runs the same files and must give the same answers."""
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from typing import Any
 from urllib.parse import parse_qs
 
@@ -87,6 +88,37 @@ async def test_replays(replay: dict[str, Any]) -> None:
         except TokenRefused as refused:
             answer = {"ok": False, "code": refused.code}
         assert answer == presented["expect"]
+
+
+ID_TOKENS = vectors("id-token.json")
+
+
+@pytest.mark.parametrize(
+    "case", ID_TOKENS["cases"], ids=[case["name"] for case in ID_TOKENS["cases"]]
+)
+async def test_id_tokens(case: dict[str, Any]) -> None:
+    http = httpx2.AsyncClient(
+        transport=httpx2.MockTransport(lambda request: httpx2.Response(200, json=ID_TOKENS["jwks"]))
+    )
+    clock = lambda: ID_TOKENS["now"]  # noqa: E731
+    verifier = TokenVerifier(
+        public_id=ID_TOKENS["publicId"],
+        base_url=BASE,
+        jwks=JwksCache(http, clock=clock),
+        clock=clock,
+    )
+    try:
+        claims = await verifier.id_token(
+            case["token"], issuer=ID_TOKENS["issuer"], nonce=case["nonce"]
+        )
+        said = json.loads(json.dumps(asdict(claims)))
+        answer: dict[str, Any] = {
+            "ok": True,
+            "claims": {key: said[key] for key in ("sign_in", "nonce", "auth_time", "communities")},
+        }
+    except TokenRefused as refused:
+        answer = {"ok": False, "code": refused.code}
+    assert answer == case["expect"]
 
 
 STATEMENTS = vectors("statements.json")

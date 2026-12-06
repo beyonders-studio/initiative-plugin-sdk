@@ -29,11 +29,19 @@ def initiative(id_token_claims: dict[str, Any]) -> Initiative:
                 "aud": "acme.tracker",
                 "iat": now,
                 "exp": now + 600,
-                "sub": "uref_alice",
-                "surface_id": "stock",
-                "community_ref": "gref_1",
-                "plugin_install_id": 1,
-                "community_status": "active",
+                "sub": "sign-in-1",
+                "communities": [
+                    {
+                        "sub": "uref_alice",
+                        "community_ref": "gref_1",
+                        "community_name": "Barovia",
+                        "community_status": "active",
+                        "plugin_install_id": 1,
+                        "surface_id": "stock",
+                        "community_admin": False,
+                        "places": [{"permissions": ["use"]}],
+                    }
+                ],
                 **id_token_claims,
             },
         )
@@ -57,7 +65,12 @@ def initiative(id_token_claims: dict[str, Any]) -> Initiative:
 
 async def test_a_renewal_answers_the_claims_as_they_stand() -> None:
     signed_in = await initiative({}).sign_in.refresh("first")
-    assert (signed_in.claims.member, signed_in.refresh_token) == ("uref_alice", "next")
+    [community] = signed_in.claims.communities
+    assert (signed_in.claims.sign_in, community.member, signed_in.refresh_token) == (
+        "sign-in-1",
+        "uref_alice",
+        "next",
+    )
 
 
 async def test_a_renewal_answered_with_a_nonce_is_refused() -> None:
