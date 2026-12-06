@@ -186,6 +186,123 @@ const tokens = {
 };
 
 // ---------------------------------------------------------------------------
+// id-token.json: Sign in with Initiative's ID token, which reaches the person's whole account.
+
+const ISSUER = "https://initiative.example.com";
+const NONCE = "nonce-1";
+const wholeCommunity = { permissions: ["use"] };
+const castle = { initiative_id: 4, initiative_name: "Castle", initiative_moderator: true, permissions: ["use", "edit"] };
+const barovia = (extra = {}) => ({
+  sub: "uref_alice",
+  community_ref: "gref_1",
+  community_name: "Barovia",
+  community_status: "active",
+  plugin_install_id: 1,
+  surface_id: "board",
+  community_admin: true,
+  places: [wholeCommunity, castle],
+  ...extra,
+});
+const vallaki = {
+  sub: "uref_alice_v",
+  community_ref: "gref_2",
+  community_name: "Vallaki",
+  community_status: "read_only",
+  plugin_install_id: 2,
+  surface_id: "board",
+  community_admin: false,
+  places: [{ initiative_id: 9, initiative_name: "Town", initiative_moderator: false, permissions: ["use"] }],
+};
+const signInClaims = (extra = {}) => ({
+  jti: "jti-id",
+  iss: ISSUER,
+  aud: PUBLIC_ID,
+  iat: NOW,
+  exp: NOW + 600,
+  sub: "sign-in-1",
+  nonce: NONCE,
+  auth_time: NOW - 60,
+  communities: [barovia()],
+  ...extra,
+});
+const idToken = (claims, head = header("JWT")) => jws(head, claims);
+
+const parsedPlace = ({ initiative_id = null, initiative_name = null, initiative_moderator = false, permissions }) => ({
+  initiative_id,
+  initiative_name,
+  initiative_moderator,
+  permissions,
+});
+const parsedCommunity = ({ sub, surface_id, places, ...community }) => ({
+  member: sub,
+  community_ref: community.community_ref,
+  community_name: community.community_name,
+  community_status: community.community_status,
+  plugin_install_id: community.plugin_install_id,
+  page: surface_id,
+  community_admin: community.community_admin,
+  places: places.map(parsedPlace),
+});
+const signedIn = (claims) => ({
+  ok: true,
+  claims: {
+    sign_in: claims.sub,
+    nonce: claims.nonce ?? null,
+    auth_time: claims.auth_time ?? null,
+    communities: claims.communities.map(parsedCommunity),
+  },
+});
+const idTokenCase = (name, claims, expect, { nonce = NONCE, token = idToken(claims) } = {}) => ({
+  name,
+  token,
+  nonce,
+  expect: expect === ok ? signedIn(claims) : expect,
+});
+const oldShape = signInClaims({
+  sub: "uref_alice",
+  communities: undefined,
+  community_ref: "gref_1",
+  community_status: "active",
+  plugin_install_id: 1,
+  surface_id: "board",
+  initiative_id: 4,
+  permissions: ["use"],
+});
+
+const idTokens = {
+  about:
+    "Sign in with Initiative's ID token, which reaches the person's whole account. For each case: verify `token` as an ID token for the client `publicId` from `issuer`, against `jwks`, with the clock at `now` and 30 seconds of leeway, and, when `nonce` is not null, requiring that nonce. `expect` is refusal with a code, as in tokens.json, or acceptance with what the token says: the sign-in (`sub`), the nonce and auth_time (null when absent), and each community in order, its member (the entry's `sub`) and page (`surface_id`), and its places in order. A place without `initiative_id` is the whole community; a missing `initiative_name` reads as null and a missing `initiative_moderator` as false.",
+  publicId: PUBLIC_ID,
+  issuer: ISSUER,
+  now: NOW,
+  jwks: { keys: [publicJwk(initiative, KID)] },
+  cases: [
+    idTokenCase("a sign-in to one community, as a whole and in an initiative", signInClaims(), ok),
+    idTokenCase("a renewal: two communities, no nonce", signInClaims({ nonce: undefined, communities: [barovia(), vallaki] }), ok, { nonce: null }),
+    idTokenCase("another sign-in's nonce", signInClaims({ nonce: "nonce-2" }), refused("claims")),
+    idTokenCase("naming no sign-in", signInClaims({ sub: undefined }), refused("claims")),
+    idTokenCase("no communities", signInClaims({ communities: [] }), refused("claims")),
+    idTokenCase("the one-place shape of before", oldShape, refused("claims")),
+    idTokenCase("a community that is not an object", signInClaims({ communities: ["gref_1"] }), refused("claims")),
+    idTokenCase("a community with no places", signInClaims({ communities: [barovia({ places: [] })] }), refused("claims")),
+    idTokenCase("a community naming no places", signInClaims({ communities: [barovia({ places: undefined })] }), refused("claims")),
+    idTokenCase("a community with no name", signInClaims({ communities: [barovia({ community_name: undefined })] }), refused("claims")),
+    idTokenCase("a community naming no community", signInClaims({ communities: [barovia({ community_ref: undefined })] }), refused("claims")),
+    idTokenCase("a community naming no member", signInClaims({ communities: [barovia({ sub: undefined })] }), refused("claims")),
+    idTokenCase("a community naming no page", signInClaims({ communities: [barovia({ surface_id: undefined })] }), refused("claims")),
+    idTokenCase("an unknown community status", signInClaims({ communities: [vallaki, barovia({ community_status: "archived" })] }), refused("claims")),
+    idTokenCase("an install that is not one", signInClaims({ communities: [barovia({ plugin_install_id: "1" })] }), refused("claims")),
+    idTokenCase("a place that is not an object", signInClaims({ communities: [barovia({ places: [4] })] }), refused("claims")),
+    idTokenCase("an initiative that is not one", signInClaims({ communities: [barovia({ places: [{ ...castle, initiative_id: 0 }] })] }), refused("claims")),
+    idTokenCase("a moderator of no initiative", signInClaims({ communities: [barovia({ places: [{ initiative_moderator: false, permissions: ["use"] }] })] }), refused("claims")),
+    idTokenCase("a handoff's type", signInClaims(), refused("type"), { token: idToken(signInClaims(), header(HANDOFF)) }),
+    idTokenCase("a handoff's audience", signInClaims({ aud: `initiative-plugin:${PUBLIC_ID}` }), refused("audience")),
+    idTokenCase("a handoff's issuer", signInClaims({ iss: "initiative" }), refused("issuer")),
+    idTokenCase("expired, past the leeway", signInClaims({ iat: NOW - 700, exp: NOW - 31 }), refused("expired")),
+  ],
+};
+
+// ---------------------------------------------------------------------------
 // token-endpoint.json: how the token endpoint's answers are told apart.
 
 const tokenEndpoint = {
@@ -232,7 +349,6 @@ const assertion = {
 // ---------------------------------------------------------------------------
 // sign-in-response.json: the address a person comes back to from Sign in with Initiative.
 
-const ISSUER = "https://initiative.example.com";
 const signInResponse = {
   about:
     "The address Initiative sends a person back to after Sign in with Initiative, checked before the code is spent. The sign-in was started with `state`, against the deployment at `issuer`. `expect` is `code` (spend it) or the error the sign-in fails with: `invalid_request` for a response that is not this sign-in's or not Initiative's, or the protocol's own error, which Initiative sends with its issuer and the state.",
@@ -327,6 +443,7 @@ const cookies = {
 
 const files = {
   "tokens.json": tokens,
+  "id-token.json": idTokens,
   "token-endpoint.json": tokenEndpoint,
   "assertion.json": assertion,
   "sign-in-response.json": signInResponse,

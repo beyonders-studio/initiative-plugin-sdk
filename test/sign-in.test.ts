@@ -43,14 +43,21 @@ function idToken(extra: Record<string, unknown> = {}, typ = "JWT"): string {
       jti: "id-1",
       iss: ISSUER,
       aud: PUBLIC_ID,
-      sub: "uapp_member",
+      sub: "sign-in-1",
       iat,
       exp: iat + 600,
-      community_ref: "gapp_community",
-      community_status: "active",
-      plugin_install_id: 4,
-      surface_id: "inventory",
-      community_admin: false,
+      communities: [
+        {
+          sub: "uapp_member",
+          community_ref: "gapp_community",
+          community_name: "Barovia",
+          community_status: "active",
+          plugin_install_id: 4,
+          surface_id: "inventory",
+          community_admin: false,
+          places: [{ permissions: ["use"] }, { initiative_id: 12, initiative_name: "Castle", initiative_moderator: true, permissions: ["use"] }],
+        },
+      ],
       ...extra,
     },
     typ
@@ -137,10 +144,12 @@ describe("SignIn.complete", () => {
   it("spends the code with the verifier and the plug-in's key, and checks the ID token", async () => {
     const client = initiative().signIn;
     const pending = client.begin({ redirectUri: REDIRECT });
-    idTokenClaims = { nonce: pending.nonce, initiative_id: 12, initiative_moderator: true };
+    idTokenClaims = { nonce: pending.nonce };
     const signedIn = await client.complete(`${REDIRECT}?code=icd_1&state=${pending.state}&iss=${ISSUER}`, pending);
 
-    expect(signedIn.claims).toMatchObject({ sub: "uapp_member", surface_id: "inventory", initiative_id: 12 });
+    expect(signedIn.claims.sub).toBe("sign-in-1");
+    expect(signedIn.claims.communities[0]).toMatchObject({ sub: "uapp_member", surface_id: "inventory" });
+    expect(signedIn.claims.communities[0]!.places[1]).toMatchObject({ initiative_id: 12, initiative_moderator: true });
     expect(signedIn.refreshToken).toBe("irt_next");
     expect(signedIn.expiresAt).toBe(NOW + 600_000);
     const [form] = forms;

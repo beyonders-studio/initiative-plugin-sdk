@@ -64,7 +64,7 @@ export {
   type PendingSignIn,
   type SignedIn,
 } from "./sign-in.js";
-export type { IdTokenClaims } from "./tokens.js";
+export type { IdTokenClaims, SignInCommunity, SignInPlace } from "./tokens.js";
 export {
   ENTITLEMENT_ISSUER_KEY_ENV,
   EntitlementStatementError,

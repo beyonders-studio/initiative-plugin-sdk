@@ -7,14 +7,18 @@ its own key as it does for every other token:
 
 1. :meth:`SignIn.begin` gives the address to send the person to, and what to
    keep until they come back, in the plug-in's own session, never the URL.
-2. Initiative signs them in, and they choose where to open the plug-in.
+2. Initiative signs them in. The sign-in reaches their whole account: nothing
+   asks them for a place, and they switch community or initiative inside the
+   plug-in.
 3. :meth:`SignIn.complete` checks the address they came back to: it must name
-   Initiative as its issuer (RFC 9207) and carry this sign-in's ``state``.
-   Then it spends the code and checks the ID token: the handoff's claims for
-   that place (``conformance/sign-in-response.json``).
-4. :meth:`SignIn.refresh` renews on the server. Initiative answers only while
-   the person is still signed in to it and may still open the page there, so
-   a refusal ends the plug-in's session.
+   Initiative as its issuer (RFC 9207) and carry this sign-in's ``state``
+   (``conformance/sign-in-response.json``). Then it spends the code and checks
+   the ID token: the sign-in, and every community where the person may open
+   the plug-in, each with its places (``conformance/id-token.json``).
+4. :meth:`SignIn.refresh` renews on the server, answering the communities and
+   places as they stand now. Initiative answers only while the person is still
+   signed in to it and may still open the plug-in somewhere, so a refusal ends
+   the plug-in's session.
 
 People are sent to Initiative's public address; the plug-in may reach it at
 another (``Initiative.base_url``), where its keys are read too.
@@ -149,9 +153,9 @@ class SignIn:
         )
 
     async def refresh(self, refresh_token: str) -> SignedIn:
-        """Renew on the server, with the claims as they stand now. An
-        ``invalid_grant`` means the person may no longer open the page: end
-        the plug-in's session."""
+        """Renew on the server, with the claims as they stand now: the same
+        ``sign_in``. An ``invalid_grant`` means the person may no longer open
+        the plug-in anywhere: end the plug-in's session."""
         return await self._redeem(
             [("grant_type", "refresh_token"), ("refresh_token", refresh_token)]
         )
