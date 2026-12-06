@@ -1,18 +1,21 @@
 """The plug-in as an OAuth 2.1 authorization server for MCP clients.
 
-An MCP client (an assistant on the person's own computer) reaches the
-plug-in's MCP server (:mod:`~initiative_plugin_sdk.web.mcp`) with a session of
-its own, ``via`` ``mcp``, as a Bearer token. It gets one the way the MCP
-authorization spec lays out, and the person signs in with their Initiative
-account through the plug-in's Sign in with Initiative (:class:`McpSignIns`):
+An MCP client (an assistant on the person's own computer, or one served from
+the web) reaches the plug-in's MCP server
+(:mod:`~initiative_plugin_sdk.web.mcp`) with a session of its own, ``via``
+``mcp``, as a Bearer token. It gets one the way the MCP authorization spec
+lays out, and the person signs in with their Initiative account through the
+plug-in's Sign in with Initiative (:class:`McpSignIns`). The sign-in reaches
+their whole account: the session holds every place they may act in, and each
+tool call names one.
 
 1. The MCP server answers a call without a session 401, naming its protected
    resource metadata (RFC 9728), which names the plug-in as its authorization
    server. The plug-in's metadata (RFC 8414) names the routes below.
 2. The client registers (RFC 7591). Nothing is kept: its ``client_id`` is its
-   registration, sealed. Only loopback redirect URIs are taken (RFC 8252
-   §7.3), so a code goes back only to a program on the computer the person
-   signed in on.
+   registration, sealed. Its redirect URIs are ``https`` addresses, matched
+   exactly, or ``http`` ones on the loopback interface, matched but for the
+   port the client picks when it starts (RFC 8252 §7.3).
 3. Its authorize request (PKCE, ``S256`` only) starts the plug-in's sign-in.
    Once the person is admitted at the plug-in's return path, the plug-in opens
    a renewal chain for the client and answers :meth:`McpAuthorization.signed_in`:
@@ -22,7 +25,8 @@ account through the plug-in's Sign in with Initiative (:class:`McpSignIns`):
    with another verifier, by another client or for another redirect URI is
    spent and ends its sign-in. The answer is a session minted here, ``via``
    ``mcp``, lasting no longer than Initiative's ID token, and the chain's
-   renewal as the refresh token, which is spent once.
+   renewal as the refresh token, which is spent once. Every renewal answers
+   the places as Initiative states them then.
 5. A revocation ends the sign-in a refresh token belongs to (RFC 7009).
 
 Nothing a client sends here is read past :data:`MAX_BODY_BYTES`, and a
@@ -49,10 +53,10 @@ from starlette.routing import BaseRoute, Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from initiative_plugin_sdk._jws import json_segment, whole_number
-from initiative_plugin_sdk.tokens import HandoffClaims
+from initiative_plugin_sdk.tokens import IdTokenClaims
 from initiative_plugin_sdk.web._ended import RenewalUnavailable, SignInEnded
 from initiative_plugin_sdk.web.sealing import Unsealable
-from initiative_plugin_sdk.web.sessions import SessionRefused, Sessions
+from initiative_plugin_sdk.web.sessions import SessionPlace, SessionRefused, Sessions
 
 __all__ = [
     "Admitted",
@@ -111,17 +115,13 @@ OAuthRefusal = Literal["access_denied", "temporarily_unavailable", "server_error
 
 @dataclass(frozen=True, kw_only=True)
 class Admitted:
-    """A renewal spent: who the sign-in is for now, as Initiative answered,
+    """A renewal spent: where the sign-in may act now, as Initiative answered,
     and the renewal that replaces the one spent."""
 
-    organization_id: int
-    community_ref: str
-    member_ref: str
-    page: str
-    initiative_id: int | None
-    admin: bool
-    initiative_moderator: bool = False
-    permissions: tuple[str, ...] = ()
+    #: The ID token's ``sub``: the sign-in, not the person.
+    sign_in: str
+    #: Every place the person may act in, in the plug-in's communities.
+    places: tuple[SessionPlace, ...]
     #: When Initiative's ID token ends, in seconds since the epoch: the
     #: session ends no later.
     expires_at: int
@@ -133,23 +133,34 @@ class Admitted:
     @classmethod
     def of(
         cls,
-        claims: HandoffClaims,
+        claims: IdTokenClaims,
         *,
-        organization_id: int,
+        organizations: Mapping[str, int],
         renewal: str,
         extra: Mapping[str, Any] | None = None,
     ) -> Admitted:
-        """What an ID token Initiative answered with says, for the plug-in's
-        own ``organization_id``."""
+        """What an ID token Initiative answered with says, in the plug-in's
+        own ids for the communities (``organizations``, by ``community_ref``).
+        A community missing from ``organizations`` is left out."""
         return cls(
-            organization_id=organization_id,
-            community_ref=claims.community_ref,
-            member_ref=claims.member,
-            page=claims.page,
-            initiative_id=claims.initiative_id,
-            admin=claims.community_admin,
-            initiative_moderator=claims.initiative_moderator,
-            permissions=claims.permissions,
+            sign_in=claims.sign_in,
+            places=tuple(
+                SessionPlace(
+                    organization_id=organizations[community.community_ref],
+                    community_ref=community.community_ref,
+                    community_name=community.community_name,
+                    member_ref=community.member,
+                    page=community.page,
+                    initiative_id=place.initiative_id,
+                    initiative_name=place.initiative_name,
+                    admin=community.community_admin,
+                    initiative_moderator=place.initiative_moderator,
+                    permissions=place.permissions,
+                )
+                for community in claims.communities
+                if community.community_ref in organizations
+                for place in community.places
+            ),
             expires_at=claims.exp,
             renewal=renewal,
             extra=extra or {},
@@ -178,16 +189,19 @@ class McpSignIns(Protocol):
         """Send the person to Initiative to sign in, keeping ``pending``
         until they come back to the plug-in's return path. There the plug-in
         admits them as it admits anyone who signs in, opens a renewal chain for
-        client :data:`CLIENT` and ``pending["client_key"]``, and answers
-        :meth:`McpAuthorization.signed_in`, or :meth:`McpAuthorization.refused`
-        when they could not sign in."""
+        the sign-in, client :data:`CLIENT` and ``pending["client_key"]``, and
+        answers :meth:`McpAuthorization.signed_in`, or
+        :meth:`McpAuthorization.refused` when they could not sign in."""
         ...
 
     async def renew(self, renewal: str, *, client_key: str, user_agent: str | None) -> Admitted:
         """Spend ``renewal`` through its chain as a client of the kind
-        :data:`CLIENT` that ``client_key`` names, asking Initiative again. Raises :class:`SignInEnded` when the person must sign
-        in again and :class:`RenewalUnavailable` when Initiative did not
-        answer, leaving the renewal as it was."""
+        :data:`CLIENT` that ``client_key`` names, asking Initiative again, and
+        answer every place the sign-in may act in now (:meth:`Admitted.of`).
+        Raises :class:`SignInEnded` when the person must sign in again, among
+        them one the plug-in admits to none of its communities, and
+        :class:`RenewalUnavailable` when Initiative did not answer, leaving
+        the renewal as it was."""
         ...
 
     async def end(self, renewal: str, *, misused: bool) -> None:
@@ -196,7 +210,7 @@ class McpSignIns(Protocol):
         renewal the plug-in does not know ends nothing."""
         ...
 
-    async def spend(self, key: str, *, organization_id: int, until: int) -> bool:
+    async def spend(self, key: str, *, until: int) -> bool:
         """Record ``key`` as spent until ``until`` (seconds since the epoch)
         when it is not already, answering whether it was not. Whether it was
         spent and the recording are one step."""
@@ -212,32 +226,39 @@ def _not_found() -> JSONResponse:
     return JSONResponse({"detail": "Not Found"}, status_code=404)
 
 
-def _is_loopback(redirect_uri: str) -> bool:
-    """Whether ``redirect_uri`` is an ``http`` address on the loopback
-    interface (RFC 8252 §7.3), with no fragment and no user."""
+def _redirect_kind(redirect_uri: str) -> Literal["https", "loopback"] | None:
+    """Whether ``redirect_uri`` may be registered, with no fragment and no
+    user: an ``https`` address, or an ``http`` one on the loopback interface
+    (RFC 8252 §7.3)."""
     if len(redirect_uri) > _LONGEST_REDIRECT_URI:
-        return False
+        return None
     try:
         parts = urlsplit(redirect_uri)
         _ = parts.port  # a malformed port raises
     except ValueError:
-        return False
-    if parts.scheme != "http" or parts.fragment or parts.username or parts.password:
-        return False
+        return None
     host = parts.hostname
-    if host is None:
-        return False
+    if host is None or parts.fragment or parts.username or parts.password:
+        return None
+    if parts.scheme == "https":
+        return "https"
+    if parts.scheme != "http":
+        return None
     if host in _LOOPBACK_NAMES:
-        return True
+        return "loopback"
     try:
-        return ipaddress.ip_address(host).is_loopback
+        return "loopback" if ipaddress.ip_address(host).is_loopback else None
     except ValueError:
+        return None
+
+
+def _matches(registered: str, presented: str) -> bool:
+    """Whether ``presented`` is ``registered``: exactly, or, on the loopback
+    interface, but for the port the client picks when it starts (RFC 8252 §7.3)."""
+    if presented == registered:
+        return True
+    if _redirect_kind(registered) != "loopback" or _redirect_kind(presented) != "loopback":
         return False
-
-
-def _same_except_port(registered: str, presented: str) -> bool:
-    """Whether ``presented`` is ``registered`` but for its port, which a
-    loopback client picks when it starts (RFC 8252 §7.3)."""
     a, b = urlsplit(registered), urlsplit(presented)
     return (a.scheme, a.hostname, a.path or "/", a.query) == (
         b.scheme,
@@ -452,7 +473,7 @@ class McpAuthorization:
             or not {"code"}.issuperset(response_types)
         ):
             return _error("invalid_client_metadata")
-        if not all(_is_loopback(uri) for uri in redirect_uris):
+        if not all(_redirect_kind(uri) for uri in redirect_uris):
             return _error("invalid_redirect_uri")
         client_id = self.sealer.seal(_CLIENT_ID, {"r": redirect_uris, "n": name})
         if len(client_id) > _LONGEST_CLIENT_ID:
@@ -488,9 +509,7 @@ class McpAuthorization:
         if registered is None:
             return _error("invalid_client")
         redirect_uri = query.get("redirect_uri", "")
-        if not _is_loopback(redirect_uri) or not any(
-            _same_except_port(uri, redirect_uri) for uri in registered
-        ):
+        if not any(_matches(uri, redirect_uri) for uri in registered):
             return _error("invalid_request")
         pending: dict[str, Any] = {
             "client": CLIENT,
@@ -512,16 +531,13 @@ class McpAuthorization:
         """Whether a pending sign-in was started by an MCP client's authorize request."""
         return pending.get("client") == CLIENT and isinstance(pending.get("redirect_uri"), str)
 
-    def signed_in(
-        self, pending: Mapping[str, Any], *, organization_id: int, renewal: str
-    ) -> RedirectResponse:
+    def signed_in(self, pending: Mapping[str, Any], *, renewal: str) -> RedirectResponse:
         """Send the browser back to the MCP client with a code for the
         sign-in ``renewal`` starts. The plug-in clears its pending sign-in on
         the answer."""
         code = self.sealer.seal(
             _CODE,
             {
-                "o": organization_id,
                 "jti": secrets.token_urlsafe(16),
                 "renewal": renewal,
                 "challenge": str(pending["challenge"]),
@@ -588,16 +604,13 @@ class McpAuthorization:
             return _error("invalid_request")
         try:
             sealed = self.sealer.unseal(_CODE, form.get("code", ""), max_age=CODE_LIFETIME)
-            organization_id = int(sealed["o"])
             jti, renewal = str(sealed["jti"]), str(sealed["renewal"])
             challenge, made_for = str(sealed["challenge"]), str(sealed["client_key"])
             redirect_uri = str(sealed["redirect_uri"])
         except (Unsealable, KeyError, TypeError, ValueError):
             return _error("invalid_grant")
         until = int(self._clock()) + CODE_LIFETIME
-        if not await self.sign_ins.spend(
-            f"mcp-code:{jti}", organization_id=organization_id, until=until
-        ):
+        if not await self.sign_ins.spend(f"mcp-code:{jti}", until=until):
             return _error("invalid_grant")
         if not (
             _same(_s256(verifier), challenge)
@@ -615,18 +628,10 @@ class McpAuthorization:
             return _error("invalid_grant")
         except RenewalUnavailable:
             return _error("temporarily_unavailable", 503)
+        if not admitted.places:
+            return _error("invalid_grant")
         access_token = self.sessions.mint(
-            organization_id=admitted.organization_id,
-            community_ref=admitted.community_ref,
-            member_ref=admitted.member_ref,
-            page=admitted.page,
-            initiative_id=admitted.initiative_id,
-            admin=admitted.admin,
-            initiative_moderator=admitted.initiative_moderator,
-            permissions=admitted.permissions,
-            via="mcp",
-            not_after=admitted.expires_at,
-            extra=admitted.extra,
+            *admitted.places, via="mcp", not_after=admitted.expires_at, extra=admitted.extra
         )
         expires = whole_number(json_segment(access_token.split(".")[1]).get("exp")) or 0
         return JSONResponse(
@@ -685,7 +690,7 @@ class McpGate:
         scheme, _, token = authorization.partition(" ")
         try:
             session = (
-                self.authorization.sessions.verify(token.strip())
+                self.authorization.sessions.verify_places(token.strip())
                 if scheme.lower() == "bearer"
                 else None
             )
