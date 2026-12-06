@@ -179,9 +179,12 @@ Its `sessions` and `sealer` (anything with `seal` and `unseal`, `Seals`) may be
 given as functions, read each time they are used. The plug-in gives it its
 sign-in as an `McpSignIns`:
 
-- `start` sends the person to Initiative. At the plug-in's return path, the
-  plug-in admits them, opens a renewal chain for client `mcp` and the pending
-  sign-in's `client_key`, and answers `signed_in`, or `refused`.
+- `start` sends the person to Initiative, adding
+  `McpAuthorization.consent_params(pending)` to the authorize request so
+  Initiative's consent page names the client and the host it returns to. At
+  the plug-in's return path, the plug-in admits them, opens a renewal chain
+  for client `mcp` and the pending sign-in's `client_key`, and answers
+  `signed_in`, or `refused`.
 - `renew` spends a renewal through the chain and answers `Admitted`
   (`Admitted.of(claims, organizations=..., renewal=...)` keeps the communities
   the plug-in knows); it raises `SignInEnded` once the person is admitted

@@ -16,7 +16,10 @@ tool call names one.
    registration, sealed. Its redirect URIs are ``https`` addresses, matched
    exactly, or ``http`` ones on the loopback interface, matched but for the
    port the client picks when it starts (RFC 8252 §7.3).
-3. Its authorize request (PKCE, ``S256`` only) starts the plug-in's sign-in.
+3. Its authorize request (PKCE, ``S256`` only) starts the plug-in's sign-in,
+   whose authorize request to Initiative carries the client's name and the
+   host it returns to (:meth:`McpAuthorization.consent_params`), so
+   Initiative's consent page names the client.
    Once the person is admitted at the plug-in's return path, the plug-in opens
    a renewal chain for the client and answers :meth:`McpAuthorization.signed_in`:
    the browser goes back to the client with a code, sealed, good for
@@ -41,6 +44,7 @@ import ipaddress
 import json
 import re
 import secrets
+import string
 import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
@@ -90,6 +94,9 @@ _MOST_REDIRECT_URIS = 8
 _LONGEST_REDIRECT_URI = 512
 _LONGEST_CLIENT_NAME = 100
 _LONGEST_CLIENT_ID = 4096
+_LONGEST_HOST = 253
+#: The characters of a redirect URI's host Initiative's consent page shows.
+_HOST_CHARACTERS = frozenset(string.ascii_lowercase + string.digits + ".-:")
 _LONGEST_QUERY = {
     "client_id": _LONGEST_CLIENT_ID,
     "redirect_uri": _LONGEST_REDIRECT_URI,
@@ -186,7 +193,8 @@ class McpSignIns(Protocol):
     """What the plug-in's Sign in with Initiative does for an MCP client."""
 
     def start(self, request: Request, pending: Mapping[str, Any]) -> Response:
-        """Send the person to Initiative to sign in, keeping ``pending``
+        """Send the person to Initiative to sign in, the authorize request
+        carrying :meth:`McpAuthorization.consent_params`, keeping ``pending``
         until they come back to the plug-in's return path. There the plug-in
         admits them as it admits anyone who signs in, opens a renewal chain for
         the sign-in, client :data:`CLIENT` and ``pending["client_key"]``, and
@@ -227,9 +235,9 @@ def _not_found() -> JSONResponse:
 
 
 def _redirect_kind(redirect_uri: str) -> Literal["https", "loopback"] | None:
-    """Whether ``redirect_uri`` may be registered, with no fragment and no
-    user: an ``https`` address, or an ``http`` one on the loopback interface
-    (RFC 8252 §7.3)."""
+    """Whether ``redirect_uri`` may be registered, with no fragment, no
+    user and a host Initiative's consent page can show: an ``https`` address,
+    or an ``http`` one on the loopback interface (RFC 8252 §7.3)."""
     if len(redirect_uri) > _LONGEST_REDIRECT_URI:
         return None
     try:
@@ -239,6 +247,8 @@ def _redirect_kind(redirect_uri: str) -> Literal["https", "loopback"] | None:
         return None
     host = parts.hostname
     if host is None or parts.fragment or parts.username or parts.password:
+        return None
+    if not host or len(host) > _LONGEST_HOST or not _HOST_CHARACTERS.issuperset(host):
         return None
     if parts.scheme == "https":
         return "https"
@@ -431,16 +441,19 @@ class McpAuthorization:
 
     # --- clients ------------------------------------------------------------------
 
-    def _registered(self, client_id: str) -> list[str] | None:
-        """The redirect URIs ``client_id`` was registered with, when it is a
-        registration this server sealed."""
+    def _registered(self, client_id: str) -> tuple[list[str], str | None] | None:
+        """The redirect URIs and name ``client_id`` was registered with, when
+        it is a registration this server sealed."""
         if not client_id or len(client_id) > _LONGEST_CLIENT_ID:
             return None
         try:
             client = self.sealer.unseal(_CLIENT_ID, client_id)
         except Unsealable:
             return None
-        return _texts(client.get("r"))
+        redirect_uris, name = _texts(client.get("r")), client.get("n")
+        if redirect_uris is None:
+            return None
+        return redirect_uris, (name.strip() or None) if isinstance(name, str) else None
 
     async def _register(self, request: Request) -> Response:
         """Register an MCP client: answer its ``client_id``, its registration
@@ -508,8 +521,9 @@ class McpAuthorization:
         registered = self._registered(client_id)
         if registered is None:
             return _error("invalid_client")
+        redirect_uris, name = registered
         redirect_uri = query.get("redirect_uri", "")
-        if not any(_matches(uri, redirect_uri) for uri in registered):
+        if not any(_matches(uri, redirect_uri) for uri in redirect_uris):
             return _error("invalid_request")
         pending: dict[str, Any] = {
             "client": CLIENT,
@@ -523,13 +537,28 @@ class McpAuthorization:
             return self._back_to_client(pending, {"error": "invalid_request"})
         if not self._names_this_resource(query.get("resource")):
             return self._back_to_client(pending, {"error": "invalid_target"})
-        pending |= {"challenge": challenge, "client_key": client_key(client_id)}
+        host = urlsplit(redirect_uri).hostname or ""
+        pending |= {
+            "challenge": challenge,
+            "client_key": client_key(client_id),
+            "mcp_client_name": name or host,
+            "mcp_client_host": host,
+        }
         return self.sign_ins.start(request, pending)
 
     @staticmethod
     def is_for_mcp_client(pending: Mapping[str, Any]) -> bool:
         """Whether a pending sign-in was started by an MCP client's authorize request."""
         return pending.get("client") == CLIENT and isinstance(pending.get("redirect_uri"), str)
+
+    @classmethod
+    def consent_params(cls, pending: Mapping[str, Any]) -> dict[str, str]:
+        """What the plug-in adds to its authorize request to Initiative for
+        ``pending``: an MCP client's name and the host it returns to, which
+        Initiative's consent page shows; nothing for any other sign-in."""
+        if not cls.is_for_mcp_client(pending):
+            return {}
+        return {key: str(pending[key]) for key in ("mcp_client_name", "mcp_client_host")}
 
     def signed_in(self, pending: Mapping[str, Any], *, renewal: str) -> RedirectResponse:
         """Send the browser back to the MCP client with a code for the

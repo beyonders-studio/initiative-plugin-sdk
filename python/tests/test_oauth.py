@@ -194,6 +194,7 @@ def test_the_metadata_names_the_server_and_the_resource(client: TestClient) -> N
         ({"redirect_uris": ["claude://callback"]}, "invalid_redirect_uri"),
         ({"redirect_uris": [f"{CLAUDE}#fragment"]}, "invalid_redirect_uri"),
         ({"redirect_uris": ["https://someone@claude.ai/cb"]}, "invalid_redirect_uri"),
+        ({"redirect_uris": ["https://claude_ai.example/cb"]}, "invalid_redirect_uri"),
         ({"redirect_uris": [CLAUDE] * 9}, "invalid_client_metadata"),
         ({"redirect_uris": []}, "invalid_client_metadata"),
         (
@@ -240,12 +241,17 @@ def test_an_authorize_request_starts_the_plug_ins_sign_in(
     assert pending["challenge"] == CHALLENGE
     assert pending["client_state"] == "client-state"
     assert pending["client_key"].startswith("mcp-")
+    assert McpAuthorization.consent_params(pending) == {
+        "mcp_client_name": "127.0.0.1",
+        "mcp_client_host": "127.0.0.1",
+    }
+    assert McpAuthorization.consent_params({"state": "a page's own sign-in"}) == {}
 
 
 def test_a_client_at_an_https_address_is_sent_back_there_exactly(
     client: TestClient, sign_ins: SignIns
 ) -> None:
-    client_id = register(client, redirect_uris=[CLAUDE])["client_id"]
+    client_id = register(client, redirect_uris=[CLAUDE], client_name=" Claude ")["client_id"]
 
     other_port = authorize(
         client, client_id, redirect_uri="https://claude.ai:8443/api/mcp/auth_callback"
@@ -255,6 +261,10 @@ def test_a_client_at_an_https_address_is_sent_back_there_exactly(
     assert (other_port.status_code, other_port.json()) == (400, {"error": "invalid_request"})
     assert answer.headers["location"] == "/initiative"
     assert sign_ins.started[0]["redirect_uri"] == CLAUDE
+    assert McpAuthorization.consent_params(sign_ins.started[0]) == {
+        "mcp_client_name": "Claude",
+        "mcp_client_host": "claude.ai",
+    }
 
 
 def test_an_unknown_client_or_redirect_goes_back_nowhere(client: TestClient) -> None:
