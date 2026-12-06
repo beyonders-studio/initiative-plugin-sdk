@@ -5,7 +5,7 @@
     "version": "11.4.3",
     "x-initiative-source": {
       "version": "0.82.0",
-      "commit": "0210f894fb88ac7d17144e255277affd624e8499"
+      "commit": "364b4c7189105d3f62f55643e2c7cd5db479c383"
     }
   },
   "servers": [
@@ -5772,62 +5772,6 @@
                 }
               }
             }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-plugin-scope": "files:write",
-        "parameters": [
-          {
-            "name": "collection_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "Collection Id"
-            }
-          },
-          {
-            "name": "session_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Session Token"
-            }
-          }
-        ]
-      },
-      "delete": {
-        "tags": [
-          "files"
-        ],
-        "summary": "Delete Collection",
-        "description": "Send a collection to the trash. Its files stay where they are.",
-        "operationId": "delete_collection",
-        "security": [
-          {
-            "PluginToken": []
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -11879,72 +11823,6 @@
         ]
       }
     },
-    "/property-definitions/bulk-delete": {
-      "post": {
-        "tags": [
-          "property-definitions"
-        ],
-        "summary": "Delete Property Definitions",
-        "description": "Delete several of the initiative's definitions at once, with every\nvalue of each and every saved filter's conditions on each: all of them,\nor, when any may not be removed as deleting it alone asks, none.",
-        "operationId": "delete_property_definitions",
-        "security": [
-          {
-            "PluginToken": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PropertyDefinitionBulkDelete"
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-plugin-scope": {
-          "per": "owner's_scope",
-          "any_of": [
-            "files:write",
-            "projects:write",
-            "properties:write"
-          ]
-        },
-        "parameters": [
-          {
-            "name": "session_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Session Token"
-            }
-          }
-        ]
-      }
-    },
     "/property-definitions/promote": {
       "post": {
         "tags": [
@@ -12051,69 +11929,6 @@
                 }
               }
             }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-plugin-scope": {
-          "per": "owner's_scope",
-          "any_of": [
-            "files:write",
-            "projects:write",
-            "properties:write"
-          ]
-        },
-        "parameters": [
-          {
-            "name": "definition_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "Definition Id"
-            }
-          },
-          {
-            "name": "session_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Session Token"
-            }
-          }
-        ]
-      },
-      "delete": {
-        "tags": [
-          "property-definitions"
-        ],
-        "summary": "Delete Property Definition",
-        "description": "Delete a property definition. Cascades to remove all attached values,\nand every saved filter's conditions on it go with it\n(``saved_filters.follow``). A project's or a collection's metadata is\nremoved by whoever may define it.",
-        "operationId": "delete_property_definition",
-        "security": [
-          {
-            "PluginToken": []
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -12810,86 +12625,6 @@
         ]
       }
     },
-    "/delete/{entity_type}/bulk": {
-      "post": {
-        "tags": [
-          "bulk"
-        ],
-        "summary": "Delete Entities",
-        "description": "Put many things of one kind in the trash, each as its single delete\ndoes, with what is inside it: every one of them, or none when any one may\nnot be.",
-        "operationId": "delete_entities",
-        "security": [
-          {
-            "PluginToken": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BulkDeleteRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BulkResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-plugin-scope": {
-          "by": "entity_type",
-          "scopes": {
-            "collection": "files:write"
-          }
-        },
-        "parameters": [
-          {
-            "name": "entity_type",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Entity Type"
-            }
-          },
-          {
-            "name": "session_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Session Token"
-            }
-          }
-        ]
-      }
-    },
     "/users/search": {
       "get": {
         "tags": [
@@ -13277,25 +13012,6 @@
         },
         "type": "object",
         "title": "Body_upload_file_version"
-      },
-      "BulkDeleteRequest": {
-        "properties": {
-          "entity_ids": {
-            "items": {
-              "type": "integer"
-            },
-            "type": "array",
-            "maxItems": 500,
-            "minItems": 1,
-            "title": "Entity Ids"
-          }
-        },
-        "type": "object",
-        "required": [
-          "entity_ids"
-        ],
-        "title": "BulkDeleteRequest",
-        "description": "Many things of one kind to put in the trash together: every one of\nthem or none."
       },
       "BulkEditRequest": {
         "properties": {
@@ -19969,6 +19685,11 @@
             },
             "type": "array",
             "title": "Create"
+          },
+          "close_to_ai": {
+            "type": "boolean",
+            "title": "Close To Ai",
+            "default": false
           }
         },
         "type": "object",
@@ -19978,7 +19699,8 @@
           "roster",
           "answer_join_requests",
           "view",
-          "create"
+          "create",
+          "close_to_ai"
         ],
         "title": "InitiativeCan",
         "description": "What the caller may do in an initiative (:func:`initiative_can`)."
@@ -20085,6 +19807,11 @@
             "title": "Keep Content In",
             "default": false
           },
+          "allow_ai": {
+            "type": "boolean",
+            "title": "Allow Ai",
+            "default": true
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -20141,6 +19868,7 @@
           "auto_join",
           "join_form_id",
           "keep_content_in",
+          "allow_ai",
           "created_at",
           "updated_at",
           "tools",
@@ -22633,30 +22361,6 @@
           "type"
         ],
         "title": "PropertyDefinitionBase"
-      },
-      "PropertyDefinitionBulkDelete": {
-        "properties": {
-          "initiative_id": {
-            "type": "integer",
-            "title": "Initiative Id"
-          },
-          "ids": {
-            "items": {
-              "type": "integer"
-            },
-            "type": "array",
-            "maxItems": 100,
-            "minItems": 1,
-            "title": "Ids"
-          }
-        },
-        "type": "object",
-        "required": [
-          "initiative_id",
-          "ids"
-        ],
-        "title": "PropertyDefinitionBulkDelete",
-        "description": "Definitions of one initiative to delete together, or none of them."
       },
       "PropertyDefinitionCreate": {
         "properties": {
