@@ -2,7 +2,9 @@
 # The contract was taken from Initiative version 0.82.0, commit 0210f894fb88ac7d17144e255277affd624e8499.
 
 """Each resource a plug-in reads by its id, as a field tree, keyed by the
-``<resource>`` of its ``GET /<resource>/{id}``.
+``<resource>`` of its ``GET /<resource>/{id}``; and the ``changes``
+``edit_entities`` takes for each kind, the body of the kind's own update,
+keyed by Initiative's name for the kind.
 
 A node is ``{"type": ...}`` (``string``, ``datetime``, ``int``, ``float``,
 ``bool``, ``object``, ``array`` or ``unknown``), with ``enum``, ``nullable``,
@@ -4772,5 +4774,239 @@ RESOURCES: dict[str, dict[str, Any]] = {
         },
         "template_page_id": {"type": "int", "nullable": True},
         "updated_at": {"type": "datetime"},
+    },
+}
+
+CHANGES: dict[str, dict[str, Any]] = {
+    "calendar": {
+        "color": {"type": "string", "nullable": True},
+        "description": {"type": "string", "nullable": True},
+        "name": {"type": "string", "nullable": True},
+    },
+    "calendar_event": {
+        "all_day": {"type": "bool", "nullable": True},
+        "calendar_id": {"type": "int", "nullable": True},
+        "description": {"type": "string", "nullable": True},
+        "description_base": {"type": "string", "nullable": True},
+        "end_at": {"type": "datetime", "nullable": True},
+        "location": {"type": "string", "nullable": True},
+        "occurrence": {"type": "datetime", "nullable": True},
+        "properties": {
+            "type": "array",
+            "item": {
+                "type": "object",
+                "fields": {"property_id": {"type": "int"}, "value": {"type": "unknown"}},
+            },
+            "nullable": True,
+        },
+        "recurrence": {"type": "string", "nullable": True},
+        "rsvp_open": {"type": "bool", "nullable": True},
+        "scope": {"type": "string", "enum": ["this", "following", "all"], "nullable": True},
+        "start_at": {"type": "datetime", "nullable": True},
+        "tag_ids": {"type": "array", "item": {"type": "int"}, "nullable": True},
+        "title": {"type": "string", "nullable": True},
+        "tz": {"type": "string", "nullable": True},
+    },
+    "collection": {
+        "comments_enabled": {"type": "bool", "nullable": True},
+        "cover_file_id": {"type": "int", "nullable": True},
+        "description": {"type": "string", "nullable": True},
+        "name": {"type": "string", "nullable": True},
+        "properties": {
+            "type": "array",
+            "item": {
+                "type": "object",
+                "fields": {"property_id": {"type": "int"}, "value": {"type": "unknown"}},
+            },
+            "nullable": True,
+        },
+        "tag_ids": {"type": "array", "item": {"type": "int"}, "nullable": True},
+    },
+    "contact": {
+        "addresses": {
+            "type": "array",
+            "item": {
+                "type": "object",
+                "fields": {"label": {"type": "string"}, "value": {"type": "string"}},
+            },
+            "nullable": True,
+        },
+        "emails": {
+            "type": "array",
+            "item": {
+                "type": "object",
+                "fields": {"label": {"type": "string"}, "value": {"type": "string"}},
+            },
+            "nullable": True,
+        },
+        "is_organization": {"type": "bool", "nullable": True},
+        "name": {"type": "string", "nullable": True},
+        "phones": {
+            "type": "array",
+            "item": {
+                "type": "object",
+                "fields": {"label": {"type": "string"}, "value": {"type": "string"}},
+            },
+            "nullable": True,
+        },
+        "websites": {
+            "type": "array",
+            "item": {
+                "type": "object",
+                "fields": {"label": {"type": "string"}, "value": {"type": "string"}},
+            },
+            "nullable": True,
+        },
+    },
+    "file": {
+        "content": {"type": "object", "nullable": True},
+        "content_version": {"type": "string", "nullable": True},
+        "current_version_id": {"type": "int", "nullable": True},
+        "featured_image_url": {"type": "string", "nullable": True},
+        "is_template": {"type": "bool", "nullable": True},
+        "name": {"type": "string", "nullable": True},
+        "replaces_suggestions": {"type": "bool"},
+        "theme": {
+            "type": "object",
+            "fields": {
+                "colors": {
+                    "type": "object",
+                    "fields": {
+                        "accent": {"type": "string"},
+                        "primary": {"type": "string"},
+                        "secondary": {"type": "string"},
+                    },
+                },
+                "fonts": {
+                    "type": "object",
+                    "fields": {"body": {"type": "string"}, "heading": {"type": "string"}},
+                },
+                "name": {"type": "string"},
+            },
+            "nullable": True,
+        },
+    },
+    "form": {
+        "answers_per": {"type": "string", "enum": ["item", "person"], "nullable": True},
+        "description": {"type": "string", "nullable": True},
+        "edit_after_submit": {"type": "bool", "nullable": True},
+        "name": {"type": "string", "nullable": True},
+        "one_per_person": {"type": "bool", "nullable": True},
+    },
+    "form_response": {
+        "answers": {
+            "type": "array",
+            "item": {
+                "type": "object",
+                "fields": {"property_id": {"type": "int"}, "value": {"type": "unknown"}},
+            },
+        },
+        "removed": {"type": "array", "item": {"type": "int"}},
+        "subject": {
+            "type": "object",
+            "fields": {"id": {"type": "int"}, "kind": {"type": "string"}},
+            "nullable": True,
+        },
+        "submit": {"type": "bool"},
+        "tag_ids": {"type": "array", "item": {"type": "int"}, "nullable": True},
+    },
+    "post": {
+        "body": {"type": "object", "nullable": True},
+        "name": {"type": "string", "nullable": True},
+        "scheduled_for": {"type": "datetime", "nullable": True},
+    },
+    "project": {
+        "description": {"type": "string", "nullable": True},
+        "end_date": {"type": "datetime", "nullable": True},
+        "icon": {"type": "string", "nullable": True},
+        "is_template": {"type": "bool", "nullable": True},
+        "name": {"type": "string", "nullable": True},
+        "pinned": {"type": "bool", "nullable": True},
+        "start_date": {"type": "datetime", "nullable": True},
+    },
+    "task": {
+        "add_assignee_ids": {"type": "array", "item": {"type": "string"}, "nullable": True},
+        "assignee_ids": {"type": "array", "item": {"type": "string"}, "nullable": True},
+        "checklist": {
+            "type": "array",
+            "item": {
+                "type": "object",
+                "fields": {
+                    "done": {"type": "bool"},
+                    "id": {"type": "string", "nullable": True},
+                    "text": {
+                        "type": "string",
+                        "description": "A person is mentioned as `@[](<reference>)`, by your reference for them, with no name: read who they are from the members search (`members:read`). Write a mention the same way. A stored file comes without its path: `![alt]()`, `[name]()`.",
+                    },
+                },
+            },
+            "nullable": True,
+        },
+        "description": {"type": "string", "nullable": True},
+        "description_base": {"type": "string", "nullable": True},
+        "due_date": {"type": "datetime", "nullable": True},
+        "merge_properties": {"type": "bool"},
+        "parent_task_id": {"type": "int", "nullable": True},
+        "priority": {
+            "type": "string",
+            "enum": ["low", "medium", "high", "urgent"],
+            "nullable": True,
+        },
+        "properties": {
+            "type": "array",
+            "item": {
+                "type": "object",
+                "fields": {"property_id": {"type": "int"}, "value": {"type": "unknown"}},
+            },
+            "nullable": True,
+        },
+        "recurrence": {"type": "string", "nullable": True},
+        "recurrence_limit": {"type": "int", "nullable": True},
+        "recurrence_strategy": {"type": "string", "enum": ["fixed", "rolling"], "nullable": True},
+        "remove_assignee_ids": {"type": "array", "item": {"type": "string"}, "nullable": True},
+        "scope": {"type": "string", "enum": ["this", "following", "all"], "nullable": True},
+        "start_date": {"type": "datetime", "nullable": True},
+        "status_category": {
+            "type": "string",
+            "enum": ["backlog", "todo", "in_progress", "done"],
+            "nullable": True,
+        },
+        "tag_ids": {"type": "array", "item": {"type": "int"}, "nullable": True},
+        "task_status_id": {"type": "int", "nullable": True},
+        "task_type_id": {"type": "int", "nullable": True},
+        "title": {"type": "string", "nullable": True},
+        "tz": {"type": "string", "nullable": True},
+    },
+    "wiki": {
+        "accent_color": {"type": "string", "nullable": True},
+        "contents_depth": {"type": "int", "nullable": True},
+        "description": {"type": "string", "nullable": True},
+        "home_page_id": {"type": "int", "nullable": True},
+        "name": {"type": "string", "nullable": True},
+        "page_order": {
+            "type": "string",
+            "enum": ["manual", "title", "recently_updated"],
+            "nullable": True,
+        },
+        "reading_width": {"type": "string", "enum": ["wide", "comfortable"], "nullable": True},
+        "show_connections": {"type": "bool", "nullable": True},
+        "show_updated_at": {"type": "bool", "nullable": True},
+        "template_page_id": {"type": "int", "nullable": True},
+    },
+    "wiki_page": {
+        "content": {"type": "object", "nullable": True},
+        "content_version": {"type": "string", "nullable": True},
+        "is_draft": {"type": "bool", "nullable": True},
+        "properties": {
+            "type": "array",
+            "item": {
+                "type": "object",
+                "fields": {"property_id": {"type": "int"}, "value": {"type": "unknown"}},
+            },
+            "nullable": True,
+        },
+        "replaces_suggestions": {"type": "bool"},
+        "tag_ids": {"type": "array", "item": {"type": "int"}, "nullable": True},
+        "title": {"type": "string", "nullable": True},
     },
 }

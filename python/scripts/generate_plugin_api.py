@@ -12,7 +12,8 @@ under ``src/initiative_plugin_sdk/api/``, never edited by hand:
 * ``operations.py``: the operations table (method, path, scope, response type,
   the query parameters that go as JSON) and :class:`PluginApi`, one method per
   operation; ``runtime.py`` beside them is what every method calls;
-* ``resources.py``: the field tree of each resource a plug-in reads by its id.
+* ``resources.py``: the field tree of each resource a plug-in reads by its id,
+  and of the changes ``edit_entities`` takes for each kind.
 
     uv run python scripts/generate_plugin_api.py           # write them
     uv run python scripts/generate_plugin_api.py --check   # CI: are they stale?
@@ -349,22 +350,52 @@ def fields(properties: dict[str, Any], defs: dict[str, Any], depth: int) -> dict
     return tree
 
 
+def edit_changes(spec: dict[str, Any]) -> dict[str, str]:
+    """Each kind ``edit_entities`` changes, and the schema its ``changes`` is
+    held to: the body of the kind's own ``PATCH``, ``update_<kind>``."""
+    operations = {
+        operation.get("operationId"): (verb, operation)
+        for item in spec["paths"].values()
+        for verb, operation in item.items()
+        if isinstance(operation, dict)
+    }
+    edit = operations.get("edit_entities")
+    if edit is None:
+        return {}
+    changes: dict[str, str] = {}
+    for kind in edit[1]["x-plugin-scope"]["scopes"]:
+        verb, update = operations.get(f"update_{kind}", (None, {}))
+        body = update.get("requestBody", {}).get("content", {}).get("application/json", {})
+        ref = body.get("schema", {}).get("$ref")
+        if verb != "patch" or not isinstance(ref, str):
+            raise SystemExit(f"edit_entities takes {kind}, which has no PATCH update_{kind}")
+        changes[kind] = ref.rsplit("/", 1)[-1]
+    return changes
+
+
 def resources_source(spec: dict[str, Any], header: str) -> str:
     defs = spec.get("components", {}).get("schemas", {})
     tree = {
         resource: fields(defs[model].get("properties", {}), defs, 1)
         for resource, model in sorted(detail_reads(spec).items())
     }
+    changes = {
+        kind: fields(defs[model].get("properties", {}), defs, 1)
+        for kind, model in sorted(edit_changes(spec).items())
+    }
     return (
         f"{header}\n"
         '"""Each resource a plug-in reads by its id, as a field tree, keyed by the\n'
-        "``<resource>`` of its ``GET /<resource>/{id}``.\n\n"
+        "``<resource>`` of its ``GET /<resource>/{id}``; and the ``changes``\n"
+        "``edit_entities`` takes for each kind, the body of the kind's own update,\n"
+        "keyed by Initiative's name for the kind.\n\n"
         'A node is ``{"type": ...}`` (``string``, ``datetime``, ``int``, ``float``,\n'
         "``bool``, ``object``, ``array`` or ``unknown``), with ``enum``, ``nullable``,\n"
         "``description``, an object's ``fields`` and an array's ``item`` where they\n"
         'apply."""\n\n'
         "from typing import Any\n\n"
-        f"RESOURCES: dict[str, dict[str, Any]] = {tree!r}\n"
+        f"RESOURCES: dict[str, dict[str, Any]] = {tree!r}\n\n"
+        f"CHANGES: dict[str, dict[str, Any]] = {changes!r}\n"
     )
 
 
