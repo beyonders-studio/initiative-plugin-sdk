@@ -792,6 +792,8 @@ function permissionProblems(body: Manifest): ValidationProblem[] {
 function connectionProblems(body: Manifest): ValidationProblem[] {
   const problems: ValidationProblem[] = [];
   const vendorKeys = new Set((body.vendor?.fields ?? []).map((field) => field.key));
+  const settingKeys = new Set((body.settings ?? []).map((setting) => setting.key));
+  const hosts = body.hosts ?? [];
 
   (body.connections ?? []).forEach((connection, index) => {
     const where = `/connections/${index}`;
@@ -871,7 +873,10 @@ function connectionProblems(body: Manifest): ValidationProblem[] {
       });
     }
 
-    const templated: Array<[string, string | undefined]> = [];
+    // Each value and whether it may name a setting: the addresses the person
+    // and the code are sent to may; the revocation, sent once the install may
+    // be gone, and the client's own values may not.
+    const templated: Array<[string, string | undefined, boolean?]> = [];
     if (flow) {
       for (const key of [
         "authorize_url",
@@ -881,10 +886,10 @@ function connectionProblems(body: Manifest): ValidationProblem[] {
         "install_url",
         "revoke_url",
       ] as const) {
-        templated.push([`${where}/flow/${key}`, flow[key]]);
+        templated.push([`${where}/flow/${key}`, flow[key], SETTING_ADDRESSES.has(key)]);
       }
       for (const [name, value] of Object.entries(flow.authorize_params ?? {})) {
-        templated.push([`${where}/flow/authorize_params/${name}`, value]);
+        templated.push([`${where}/flow/authorize_params/${name}`, value, true]);
       }
     }
     if (connection.token) {
@@ -904,11 +909,23 @@ function connectionProblems(body: Manifest): ValidationProblem[] {
         strings(connection.token.exchange_body, `${where}/token/exchange_body`);
       }
     }
-    for (const [at, value] of templated) {
+    for (const [at, value, namesSettings] of templated) {
+      if (at.endsWith("_url") && value && !fillsADeclaredHost(value, hosts)) {
+        problems.push({ where: at, message: "the address fills a value into its host other than a '*.' host it calls" });
+      }
       for (const name of templateNames(value ?? "")) {
         if (name.startsWith("vendor.")) {
           if (!vendorKeys.has(name.slice("vendor.".length))) {
             problems.push({ where: at, message: `'{${name}}' is not a field of the vendor block` });
+          }
+        } else if (name.startsWith("settings.")) {
+          if (!namesSettings) {
+            problems.push({
+              where: at,
+              message: `'{${name}}': only a flow's authorization, token and install addresses name a setting`,
+            });
+          } else if (!settingKeys.has(name.slice("settings.".length))) {
+            problems.push({ where: at, message: `'{${name}}' is not one of the plug-in's settings` });
           }
         } else if (!fieldKeys.has(name)) {
           problems.push({ where: at, message: `'{${name}}' is not a field of this connection` });
@@ -918,6 +935,22 @@ function connectionProblems(body: Manifest): ValidationProblem[] {
   });
 
   return problems;
+}
+
+/** The flow addresses that may name one of the plug-in's settings. */
+const SETTING_ADDRESSES: ReadonlySet<string> = new Set(["authorize_url", "token_url", "install_url"]);
+
+/**
+ * Whether an address's host is the plug-in's own, or one value and then the
+ * rest of one of its `*.` hosts: `{settings.shop}.myshopify.com` for
+ * `*.myshopify.com`. Initiative holds what fills it to one label.
+ */
+function fillsADeclaredHost(address: string, hosts: readonly string[]): boolean {
+  const host = address.replace(/^https:\/\//, "").split(/[/?#]/, 1)[0];
+  if (!host.includes("{")) return true;
+  const close = host.indexOf("}");
+  const rest = host.slice(close + 1);
+  return host.startsWith("{") && close > 0 && !rest.includes("{") && hosts.includes(`*${rest}`);
 }
 
 /**

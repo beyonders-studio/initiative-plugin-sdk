@@ -1340,6 +1340,36 @@ describe("connections Initiative runs", () => {
     );
   });
 
+  it("fills a '*.' host it calls, and names settings only where a flow may", () => {
+    const manifest = {
+      ...github(),
+      hosts: ["*.myshopify.com"],
+      settings: [{ key: "shop", type: "string", label: { en: "Store" } }],
+    } as Manifest;
+    const [store, account] = manifest.connections!;
+    Object.assign(store.flow!, {
+      authorize_url: "https://{settings.shop}.myshopify.com/admin/oauth/authorize?grant_options[]=per-user",
+      token_url: "https://{settings.shop}.myshopify.com/admin/oauth/access_token?expiring=1",
+      authorize_params: { shop: "{settings.shop}" },
+      client_id: "{settings.shop}",
+      revoke: "rfc7009",
+      revoke_url: "https://{settings.shop}.myshopify.com/revoke",
+    });
+    account.flow!.authorize_url = "https://{login}.github.com/login/oauth/authorize";
+    account.flow!.token_url = "https://{settings.nope}.myshopify.com/token";
+    const problems = validateManifest(manifest).filter((problem) =>
+      problem.where.startsWith("/connections")
+    );
+    expect(messages(problems)).toBe(
+      [
+        "/connections/0/flow/client_id: '{settings.shop}': only a flow's authorization, token and install addresses name a setting",
+        "/connections/0/flow/revoke_url: '{settings.shop}': only a flow's authorization, token and install addresses name a setting",
+        "/connections/1/flow/authorize_url: the address fills a value into its host other than a '*.' host it calls",
+        "/connections/1/flow/token_url: '{settings.nope}' is not one of the plug-in's settings",
+      ].join("\n")
+    );
+  });
+
   it("parses a token's body given as an expression, finding no placeholder in its braces", () => {
     const manifest = github();
     const workspace = manifest.connections![0];

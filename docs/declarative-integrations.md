@@ -100,6 +100,17 @@ it("lists a repository's open issues", async () => {
   has no member's credential. A call made as a member carries a `static`
   connection's credential only when `requires` names it, and is refused
   otherwise.
+- **An address of each customer's own.** For a vendor that gives each
+  customer an address, such as a store at `<name>.myshopify.com`, a flow's
+  `authorize_url`, `token_url`, `install_url` and `authorize_params` may name
+  a setting as `{settings.<key>}`, and an address's host may begin with one
+  value filling a `*.` host in `hosts`:
+  `https://{settings.shop}.myshopify.com/admin/oauth/authorize`. Initiative
+  fills in one DNS label, or refuses the step. While the authorization names
+  a setting with no value, Connect opens `install_url`. A link to
+  `/plugins/connect/<public_id>/<connection>?settings.<key>=<value>` on an
+  Initiative server fills it in: the person chooses a community they run,
+  adds the plug-in there if it isn't yet, sees each value and connects.
 - **A connection per actor.** A read's or write's request or step may name
   one connection for each of the endpoint's `actors` in place of one for
   every call, so a call made as the member carries the member's own

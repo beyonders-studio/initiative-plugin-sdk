@@ -801,12 +801,20 @@ export interface ConnectionFlow {
   type: FlowType;
   /**
    * The vendor's authorization endpoint, https. May name a vendor value as
-   * '{vendor.<key>}' and one of this connection's own fields as '{<key>}'.
+   * '{vendor.<key>}', one of this connection's own fields as '{<key>}', and one
+   * of the plug-in's settings as '{settings.<key>}'. The host is the plug-in's
+   * own, except that it may begin with one value that fills a '*.' host it
+   * calls, as in 'https://{settings.shop}.myshopify.com/admin/oauth/authorize'.
+   * While it names a setting that holds nothing yet, Connect opens
+   * 'install_url' instead, where the vendor's own install fills it in.
    */
   authorize_url: string;
   /**
    * The vendor's token endpoint, https. May name a vendor value as
-   * '{vendor.<key>}' and one of this connection's own fields as '{<key>}'.
+   * '{vendor.<key>}', one of this connection's own fields as '{<key>}', and one
+   * of the plug-in's settings as '{settings.<key>}'. The host is the plug-in's
+   * own, except that it may begin with one value that fills a '*.' host it
+   * calls, as in 'https://{settings.shop}.myshopify.com/admin/oauth/authorize'.
    */
   token_url: string;
   /**
@@ -831,8 +839,8 @@ export interface ConnectionFlow {
   pkce?: boolean;
   /**
    * Extra query parameters for the authorization request. May name a vendor
-   * value as '{vendor.<key>}' and one of this connection's own fields as
-   * '{<key>}'.
+   * value as '{vendor.<key>}', one of this connection's own fields as
+   * '{<key>}', and one of the plug-in's settings as '{settings.<key>}'.
    */
   authorize_params?: Record<string, string>;
   /**
@@ -842,8 +850,11 @@ export interface ConnectionFlow {
    * as choices, and the install page opens when there are none. The vendor then
    * returns to the setup address with the installation's id, and one more
    * authorization trip follows so the plug-in can check who installed it.
-   * Requires 'after_connect'. May name a vendor value as '{vendor.<key>}' and
-   * one of this connection's own fields as '{<key>}'.
+   * Requires 'after_connect'. May name a vendor value as '{vendor.<key>}', one
+   * of this connection's own fields as '{<key>}', and one of the plug-in's
+   * settings as '{settings.<key>}'. The host is the plug-in's own, except that
+   * it may begin with one value that fills a '*.' host it calls, as in
+   * 'https://{settings.shop}.myshopify.com/admin/oauth/authorize'.
    */
   install_url?: string;
   /**
@@ -870,6 +881,8 @@ export interface ConnectionFlow {
    * (https://api.github.com/applications/{vendor.client_id}/grant) for
    * 'github_grant'. Required when 'revoke' is either. May name a vendor value
    * as '{vendor.<key>}' and one of this connection's own fields as '{<key>}'.
+   * The host is the plug-in's own, except that it may begin with one value that
+   * fills a '*.' host it calls.
    */
   revoke_url?: string;
 }
@@ -885,7 +898,8 @@ export interface ConnectionToken {
    * Where the signed JWT is posted, https. The answer's 'token' (or
    * 'access_token') and 'expires_at' (or 'expires_in') are read. May name a
    * vendor value as '{vendor.<key>}' and one of this connection's own fields as
-   * '{<key>}'.
+   * '{<key>}'. The host is the plug-in's own, except that it may begin with one
+   * value that fills a '*.' host it calls.
    */
   exchange_url: string;
   /**
