@@ -186,3 +186,14 @@ async def test_the_default_way_needs_a_client() -> None:
 
     with pytest.raises(TypeError, match="send_call"):
         await PluginApi().list_tags()
+
+
+def test_each_kind_edit_entities_takes_has_its_changes() -> None:
+    from initiative_plugin_sdk.api.operations import OPERATIONS
+    from initiative_plugin_sdk.api.resources import CHANGES
+    from initiative_plugin_sdk.api.runtime import ScopeBy
+
+    scope = OPERATIONS["edit_entities"].scope
+    assert isinstance(scope, ScopeBy)
+    assert set(CHANGES) == set(scope.scopes)
+    assert CHANGES["task"]["task_status_id"]["type"] == "int"
