@@ -45,20 +45,30 @@ const { url, ...pending } = initiative.signIn.begin({ redirectUri: "https://boar
 session.pending = pending;
 return Response.redirect(url, 302);
 
-// 2. They come back to /signed-in, having chosen where to open the page.
+// 2. They come back to /signed-in, signed in to their whole account.
 const signedIn = await initiative.signIn.complete(request.url, session.pending);
-startSession(signedIn.claims, signedIn.refreshToken); // the handoff's claims for that place
+const [community] = signedIn.claims.communities; // every community they may open it in
+startSession(community, community.places[0], signedIn.refreshToken);
 
 // 3. Before signedIn.expiresAt, renew on the server.
 const renewed = await initiative.signIn.refresh(refreshToken);
 ```
 
-The ID token carries what a handoff carries for the place they chose (`sub`,
-`community_ref`, `surface_id`, `community_admin`, `permissions`, and
-`initiative_id` with `initiative_moderator` inside an initiative), and nothing
-about their name, address or other communities. Its issuer is the deployment's
-own address, so a
-handoff is never accepted as an ID token, nor the other way round. Every
-renewal asks Initiative again whether the person is still signed in there and
-may still open the page in that place: an `invalid_grant` (`SignInError`) ends
-your session. Another community is another sign-in.
+A sign-in reaches the person's whole account: nothing asks them where to open
+the plug-in, and they switch community or initiative inside it. The ID token's
+`sub` names the sign-in, fresh for each and the same on each of its renewals,
+not the person. Its `communities` hold every community where they may open the
+plug-in: the person's reference there (`sub`), `community_ref`,
+`community_name`, `community_status`, `surface_id`, `community_admin`, and
+`places`, the community as a whole or an initiative in it (`initiative_id`,
+`initiative_name`, `initiative_moderator`), each with its `permissions`. One
+community with one of its places carries what a handoff for that place
+carries. Nothing names the person across communities, and nothing says their
+name or address.
+
+The ID token's issuer is the deployment's own address, so a handoff is never
+accepted as an ID token, nor the other way round. Every renewal asks
+Initiative again whether the person is still signed in there, and answers the
+communities and places as they stand then: an `invalid_grant` (`SignInError`)
+ends your session. To switch place, start a session for another place the
+latest ID token lists.
