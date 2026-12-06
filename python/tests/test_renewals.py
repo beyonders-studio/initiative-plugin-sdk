@@ -62,14 +62,12 @@ async def opened(
     *,
     client_key: str | None = None,
     idle: timedelta | None = None,
-    subject: str = "uref_alice",
+    sign_in: str = "sign-in-1",
 ) -> str:
     async with session() as db:
         renewal = await CHAINS.open(
             db,
-            organization_id=7,
-            subject=subject,
-            initiative_id=4,
+            sign_in=sign_in,
             initiative_refresh="sealed-1",
             client="mcp",
             client_key=client_key,
@@ -79,8 +77,8 @@ async def opened(
     return renewal
 
 
-async def answered(claimed: Claimed) -> tuple[str, str]:
-    return f"{claimed.initiative_refresh}+", claimed.subject
+async def answered(claimed: Claimed) -> tuple[str, str, str]:
+    return f"{claimed.initiative_refresh}+", claimed.sign_in, claimed.sign_in
 
 
 async def rows(session) -> list[tuple[str | None, bool]]:  # noqa: ANN001
@@ -96,7 +94,7 @@ async def rows(session) -> list[tuple[str | None, bool]]:  # noqa: ANN001
 async def test_a_renewal_is_spent_for_the_next(session) -> None:  # noqa: ANN001
     first = await opened(session)
     renewed = await CHAINS.renew(session, first, client="mcp", client_key=None, ask=answered)
-    assert renewed.answer == "uref_alice"
+    assert renewed.answer == "sign-in-1"
     again = await CHAINS.renew(
         session, renewed.renewal, client="mcp", client_key=None, ask=answered
     )
@@ -121,20 +119,20 @@ async def test_a_renewal_presented_again_ends_the_whole_chain(session) -> None: 
 async def test_initiative_not_answering_gives_the_renewal_back(session) -> None:  # noqa: ANN001
     first = await opened(session)
 
-    async def down(claimed: Claimed) -> tuple[str, str]:
+    async def down(claimed: Claimed) -> tuple[str, str, str]:
         raise RenewalUnavailable
 
     with pytest.raises(RenewalUnavailable):
         await CHAINS.renew(session, first, client="mcp", client_key=None, ask=down)
     assert (
         await CHAINS.renew(session, first, client="mcp", client_key=None, ask=answered)
-    ).answer == "uref_alice"
+    ).answer == "sign-in-1"
 
 
 async def test_initiative_refusing_ends_the_chain(session) -> None:  # noqa: ANN001
     first = await opened(session)
 
-    async def refused(claimed: Claimed) -> tuple[str, str]:
+    async def refused(claimed: Claimed) -> tuple[str, str, str]:
         raise SignInEnded("invalid_grant")
 
     with pytest.raises(SignInEnded) as ended:
@@ -168,7 +166,7 @@ async def test_a_second_presentation_in_flight_is_unavailable_and_ends_nothing(s
     asked = asyncio.Event()
     release = asyncio.Event()
 
-    async def slow(claimed: Claimed) -> tuple[str, str]:
+    async def slow(claimed: Claimed) -> tuple[str, str, str]:
         asked.set()
         await release.wait()
         return await answered(claimed)
@@ -193,7 +191,7 @@ async def test_presenting_it_again_once_the_renewal_in_flight_is_done_ends_the_c
     asked = asyncio.Event()
     release = asyncio.Event()
 
-    async def slow(claimed: Claimed) -> tuple[str, str]:
+    async def slow(claimed: Claimed) -> tuple[str, str, str]:
         asked.set()
         await release.wait()
         return await answered(claimed)
@@ -216,7 +214,7 @@ async def test_presenting_it_again_once_the_renewal_in_flight_is_done_ends_the_c
 async def test_ending_a_chain_while_a_renewal_asks_initiative_stops_that_renewal(session) -> None:  # noqa: ANN001
     first = await opened(session)
 
-    async def signed_out_meanwhile(claimed: Claimed) -> tuple[str, str]:
+    async def signed_out_meanwhile(claimed: Claimed) -> tuple[str, str, str]:
         async with session() as db:
             assert await CHAINS.end(db, first)
             await db.commit()
@@ -248,26 +246,28 @@ async def test_a_renewal_that_ran_out_ends_its_chain(session) -> None:  # noqa: 
 
 async def test_a_newer_sign_in_on_the_same_client_replaces_the_old(session) -> None:  # noqa: ANN001
     first = await opened(session, client_key="install-1")
+    others = await opened(session, client_key="install-2", sign_in="sign-in-2")
     async with session() as db:
-        assert (
-            await CHAINS.replace(db, client="mcp", client_key="install-1", subject="uref_alice")
-            == 1
-        )
+        assert await CHAINS.replace(db, client="mcp", client_key="install-1") == 1
         await db.commit()
     with pytest.raises(SignInEnded):
         await CHAINS.renew(session, first, client="mcp", client_key="install-1", ask=answered)
+    renewed = await CHAINS.renew(
+        session, others, client="mcp", client_key="install-2", ask=answered
+    )
+    assert renewed.answer == "sign-in-2"
 
 
-async def test_replacing_leaves_another_members_sign_in_on_the_same_client(session) -> None:  # noqa: ANN001
-    bobs = await opened(session, client_key="install-1", subject="uref_bob")
-    async with session() as db:
-        assert (
-            await CHAINS.replace(db, client="mcp", client_key="install-1", subject="uref_alice")
-            == 0
-        )
-        await db.commit()
-    renewed = await CHAINS.renew(session, bobs, client="mcp", client_key="install-1", ask=answered)
-    assert renewed.answer == "uref_bob"
+async def test_initiative_answering_for_another_sign_in_ends_the_chain(session) -> None:  # noqa: ANN001
+    first = await opened(session)
+
+    async def another(claimed: Claimed) -> tuple[str, str, str]:
+        return "sealed-2", "sign-in-2", "answer"
+
+    with pytest.raises(SignInEnded) as ended:
+        await CHAINS.renew(session, first, client="mcp", client_key=None, ask=another)
+    assert (ended.value.reason, ended.value.ended_now) == ("ended", True)
+    assert await rows(session) == [("ended", True)]
 
 
 async def test_an_unknown_renewal_is_refused(session) -> None:  # noqa: ANN001

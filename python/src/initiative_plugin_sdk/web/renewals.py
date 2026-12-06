@@ -5,7 +5,9 @@ client) keeps a session going with a renewal: a secret the client presents
 for a fresh session and a new renewal. Initiative's own refresh token stays
 on the server, sealed in the chain. Each renewal is a row; spending one
 writes its replacement as its child, so a sign-in is a chain of rows from its
-first to its live one.
+first to its live one. A chain keeps the sign-in (Initiative's ``sub`` for it)
+and no community, member or initiative: the sign-in reaches the person's whole
+account, and each renewal answers where they may act as it stands then.
 
 * **Spent once.** A renewal is claimed by one statement two requests cannot
   both pass (``UPDATE … RETURNING``), committed before Initiative is asked, so
@@ -17,16 +19,19 @@ first to its live one.
   renewal in flight has been replaced, presenting it again ends the chain.
 * **Initiative not answering is nobody's fault.** The claim is given back,
   to be tried again.
+* **Initiative answers for the same sign-in.** An ID token naming another
+  ends the chain.
 * **Ending is final.** Ending a chain walks to its first row and down through
   every row after it, and stamps a renewal still in flight too, so that
   renewal finds the chain ended and writes no live row into it. Before the
   replacement is written, the claimed row is locked and checked; ending takes
   the same lock, so an end that comes later finds the replacement and ends it.
 
-The table is the plug-in's, in its own schema, with its row security
-(:meth:`RenewalChains.create_table`); every statement here runs in a session
-the plug-in scoped to the community. :meth:`RenewalChains.renew` takes a
-function opening such a session, since it commits three times.
+The table is the plug-in's, one for all its sign-ins
+(:meth:`RenewalChains.create_table`). It belongs to no community, so it is not
+a tenant table and no community's row security applies to it.
+:meth:`RenewalChains.renew` takes a function opening a session on it, since it
+commits three times.
 """
 
 from __future__ import annotations
@@ -65,7 +70,7 @@ EndReason = Literal[
     "reused",
     # presented by a client other than the one it was issued to
     "misused",
-    # Initiative refused, or what it answered did not match the chain
+    # Initiative refused, or answered for another sign-in
     "ended",
     # ran out unspent
     "expired",
@@ -83,9 +88,8 @@ class Claimed:
     """The row a renewal claimed: what the chain knows of the sign-in."""
 
     id: uuid.UUID
-    organization_id: int
-    subject: str
-    initiative_id: int | None
+    #: Initiative's ``sub`` for the sign-in.
+    sign_in: str
     client: str
     client_key: str | None
     #: Initiative's refresh token, as the plug-in sealed it.
@@ -112,23 +116,19 @@ def _hash(secret: str) -> bytes:
 
 
 class RenewalChains:
-    """The renewal chains in one table. ``tenant`` names its column holding the
-    plug-in's own id for the community (``organization_id``)."""
+    """The plug-in's renewal chains, in one table."""
 
     def __init__(
         self,
         *,
         table: str = "sign_ins",
-        tenant: str = "organization_id",
         idle: timedelta = IDLE,
         keep_ended: timedelta = KEEP_ENDED,
         clock: Callable[[], float] = time.time,
     ) -> None:
-        for name in (table, tenant):
-            if not _NAME.match(name):
-                raise ValueError(f"{name!r} is not a plain SQL name")
+        if not _NAME.match(table):
+            raise ValueError(f"{table!r} is not a plain SQL name")
         self.table = table
-        self.tenant = tenant
         self.idle = idle
         self.keep_ended = keep_ended
         self._clock = clock
@@ -136,8 +136,7 @@ class RenewalChains:
         self._claim = text(f"""
             UPDATE {t} SET revoked_at = now(), revoked_reason = 'renewed'
             WHERE token_hash = :hash AND revoked_at IS NULL AND expires_at > :now
-            RETURNING id, {tenant} AS organization_id, subject, initiative_id, client,
-                      client_key, initiative_refresh, started_at
+            RETURNING id, sign_in, client, client_key, initiative_refresh, started_at
         """)
         self._release = text(f"""
             UPDATE {t} SET revoked_at = NULL, revoked_reason = NULL
@@ -173,34 +172,29 @@ class RenewalChains:
         self._has_child = text(f"SELECT 1 FROM {t} WHERE parent_id = :id LIMIT 1")
         self._lock = text(f"SELECT revoked_reason FROM {t} WHERE id = :id FOR UPDATE")
         self._insert = text(f"""
-            INSERT INTO {t} (id, {tenant}, parent_id, token_hash, initiative_refresh, subject,
-                             initiative_id, client, client_key, user_agent, started_at,
-                             created_at, expires_at)
-            VALUES (:id, :organization_id, :parent_id, :hash, :initiative_refresh, :subject,
-                    :initiative_id, :client, :client_key, :user_agent, :started_at,
-                    :now, :expires_at)
+            INSERT INTO {t} (id, parent_id, token_hash, initiative_refresh, sign_in, client,
+                             client_key, user_agent, started_at, created_at, expires_at)
+            VALUES (:id, :parent_id, :hash, :initiative_refresh, :sign_in, :client,
+                    :client_key, :user_agent, :started_at, :now, :expires_at)
         """)
         self._live_for_client = text(f"""
             SELECT id FROM {t}
-            WHERE client = :client AND client_key = :client_key AND subject = :subject
-              AND revoked_at IS NULL
+            WHERE client = :client AND client_key = :client_key AND revoked_at IS NULL
         """)
         self._sweep = text(f"DELETE FROM {t} WHERE revoked_at < :cutoff OR expires_at < :cutoff")
 
     def create_table(self) -> list[str]:
-        """The statements creating the table, for the plug-in's migration. Its
-        row security is the plug-in's to add, on the tenant column."""
-        t, tenant = self.table, self.tenant
+        """The statements creating the table, for the plug-in's migration. It
+        holds no community's rows, so no tenant's row security applies to it."""
+        t = self.table
         return [
             f"""
             CREATE TABLE {t} (
                 id uuid PRIMARY KEY,
-                {tenant} bigint NOT NULL,
                 parent_id uuid,
                 token_hash bytea NOT NULL UNIQUE,
                 initiative_refresh text NOT NULL,
-                subject text NOT NULL,
-                initiative_id bigint,
+                sign_in text NOT NULL,
                 client text NOT NULL,
                 client_key text,
                 user_agent text,
@@ -224,9 +218,7 @@ class RenewalChains:
         self,
         db: AsyncSession,
         *,
-        organization_id: int,
-        subject: str,
-        initiative_id: int | None,
+        sign_in: str,
         initiative_refresh: str,
         client: str,
         client_key: str | None = None,
@@ -234,8 +226,9 @@ class RenewalChains:
         idle: timedelta | None = None,
     ) -> str:
         """Start a sign-in's chain in ``db`` (the caller commits), and answer
-        its first renewal. ``initiative_refresh`` is Initiative's refresh
-        token, sealed by the plug-in. ``client_key`` names the client it is
+        its first renewal. ``sign_in`` is the ID token's (its ``sub``), and
+        ``initiative_refresh`` Initiative's refresh token, sealed by the
+        plug-in. ``client_key`` names the client it is
         issued to (a phone app's install, an MCP client's fingerprint): a
         renewal presented by another ends the chain."""
         secret = secrets.token_urlsafe(32)
@@ -244,12 +237,10 @@ class RenewalChains:
             self._insert,
             {
                 "id": uuid.uuid4(),
-                "organization_id": organization_id,
                 "parent_id": None,
                 "hash": _hash(secret),
                 "initiative_refresh": initiative_refresh,
-                "subject": subject,
-                "initiative_id": initiative_id,
+                "sign_in": sign_in,
                 "client": client,
                 "client_key": client_key,
                 "user_agent": user_agent,
@@ -260,16 +251,12 @@ class RenewalChains:
         )
         return secret
 
-    async def replace(self, db: AsyncSession, *, client: str, client_key: str, subject: str) -> int:
-        """End every live chain one member (``subject``) holds on one client
-        (a phone app signing in again), before a new one opens. Another
-        member's chains on the same client are theirs, and are left alone.
+    async def replace(self, db: AsyncSession, *, client: str, client_key: str) -> int:
+        """End every live chain on one client that holds one sign-in at a
+        time (a phone app's install signing in again), before a new one opens.
         Answers how many were ended."""
         rows = (
-            await db.execute(
-                self._live_for_client,
-                {"client": client, "client_key": client_key, "subject": subject},
-            )
+            await db.execute(self._live_for_client, {"client": client, "client_key": client_key})
         ).all()
         for row in rows:
             await self._end(db, row.id, "replaced")
@@ -282,7 +269,7 @@ class RenewalChains:
         *,
         client: str,
         client_key: str | None,
-        ask: Callable[[Claimed], Awaitable[tuple[str, T]]],
+        ask: Callable[[Claimed], Awaitable[tuple[str, str, T]]],
         user_agent: str | None = None,
         idle: timedelta | None = None,
     ) -> Renewed[T]:
@@ -290,11 +277,12 @@ class RenewalChains:
         (``browser``, ``device``, ``mcp``) that ``client_key`` names: one
         issued to another kind of client, or to another client, ends its chain.
 
-        ``session()`` opens a session scoped to the community the renewal
-        belongs to. ``ask(claimed)`` asks Initiative with the chain's refresh
-        token and checks what it answered against the claimed row; it answers
-        Initiative's new refresh token, sealed, and anything the caller wants
-        back. It raises :class:`RenewalUnavailable` when Initiative did not
+        ``session()`` opens a session on the table. ``ask(claimed)`` asks
+        Initiative with the chain's refresh token; it answers Initiative's new
+        refresh token, sealed, the sign-in its ID token names
+        (``IdTokenClaims.sign_in``), and anything the caller wants back. An ID
+        token naming another sign-in than the chain's ends the chain. ``ask``
+        raises :class:`RenewalUnavailable` when Initiative did not
         answer (the renewal is given back) and :class:`SignInEnded` when the
         sign-in must end (the chain is ended). Raises :class:`SignInEnded`
         whenever the person must sign in again, and :class:`RenewalUnavailable`
@@ -326,7 +314,12 @@ class RenewalChains:
             await db.commit()
 
         try:
-            initiative_refresh, answer = await ask(claimed)
+            initiative_refresh, sign_in, answer = await ask(claimed)
+            if sign_in != claimed.sign_in:
+                logger.warning(
+                    "Initiative renewed another sign-in; this one is ended (row %s)", claimed.id
+                )
+                raise SignInEnded("ended")
         except SignInEnded as ended:
             async with session() as db:
                 ended.ended_now = await self._end(db, claimed.id, "ended")
@@ -351,12 +344,10 @@ class RenewalChains:
                 self._insert,
                 {
                     "id": uuid.uuid4(),
-                    "organization_id": claimed.organization_id,
                     "parent_id": claimed.id,
                     "hash": _hash(next_secret),
                     "initiative_refresh": initiative_refresh,
-                    "subject": claimed.subject,
-                    "initiative_id": claimed.initiative_id,
+                    "sign_in": claimed.sign_in,
                     "client": claimed.client,
                     "client_key": claimed.client_key,
                     "user_agent": user_agent,
