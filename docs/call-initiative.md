@@ -40,9 +40,13 @@ listingUid: plugin.uid })`, which reads billing's key from
   No call is sent unless the token holds the scope it needs: the route's own,
   the one its argument picks (`archiveEntity` on a `file` needs
   `files:write`), the scope of the tool a tool plug-in's kind names, or, where
-  Initiative checks each item, at least one of them, a tool plug-in's scope
-  among them. `MissingScopeError` names
-  the scope instead. Writing implies reading.
+  Initiative checks each item, each item's: every event type a subscription
+  names needs its resource's read scope (`calendar_events.created` needs
+  `calendars:read`, and a tool plug-in's events its tool's), and another
+  plug-in's events are left to Initiative. A call naming no items, such as a
+  rewrite that only moves the address, needs at least one of them.
+  `MissingScopeError` (`MissingScope`) names the scope instead. Writing
+  implies reading.
 
   A tool plug-in's tool ([Declaring a tool](tool-plugins.md)) is served by
   one set of routes, `/plugin-tools/{kind}`, for every tool plug-in. A kind is

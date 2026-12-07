@@ -847,7 +847,7 @@ export class Client {
     const operation: PluginApiOperation = pluginApiOperations[id];
     const { method, path, scope } = operation;
     const values = args.path ?? {};
-    let needs: Scope | ToolScope;
+    let needs: Scope | ToolScope | Array<Scope | ToolScope>;
     if (typeof scope === "string") {
       needs = scope;
     } else if ("by" in scope) {
@@ -862,6 +862,8 @@ export class Client {
       }
     } else if ("tool" in scope) {
       needs = await this.toolScope(String(values[scope.tool]), scope.access);
+    } else if (scope.each !== undefined && Array.isArray(isRecord(args.body) ? args.body[scope.each] : undefined)) {
+      needs = await this.itemScopes((args.body as Record<string, unknown[]>)[scope.each], scope);
     } else {
       // Initiative checks each item; the token needs at least one of them. An
       // item may be a tool plug-in's (its events, say), which needs its tool's
@@ -879,7 +881,29 @@ export class Client {
       if (values[name] === undefined) throw new TypeError(`${id} needs ${name}`);
       return encodeURIComponent(String(values[name]));
     });
-    return this.request(method, `${filled}${queryOf(args.query, operation.json)}`, { scope: needs, body: args.body });
+    return this.call(method, `${COMMUNITY_PREFIX}${filled}${queryOf(args.query, operation.json)}`, { scope: needs, body: args.body });
+  }
+
+  /**
+   * The scopes the items a call names need, every one of them, as its
+   * operation maps them: an item's resource (the item up to its last '.')
+   * picks one from `scopes`, and a tool plug-in's kind (a key, '.' and a uid)
+   * needs its tool's at `tools`. An item neither reaches, such as another
+   * plug-in's event, is Initiative's to decide.
+   */
+  private async itemScopes(
+    items: readonly unknown[],
+    scope: { scopes?: Readonly<Record<string, Scope>>; tools?: "read" | "write" }
+  ): Promise<Array<Scope | ToolScope>> {
+    const needs = new Set<Scope | ToolScope>();
+    for (const item of items) {
+      if (typeof item !== "string" || !item.includes(".")) continue;
+      const resource = item.slice(0, item.lastIndexOf("."));
+      const mapped = scope.scopes?.[resource];
+      if (mapped !== undefined) needs.add(mapped);
+      else if (scope.tools !== undefined && resource.split(".").length === 2) needs.add(await this.toolScope(resource, scope.tools));
+    }
+    return [...needs];
   }
 
   /**
@@ -907,9 +931,12 @@ export class Client {
     return (await this.send(this.installationGrant(), method, `/plugin-platform/installation${path}`, payload)) ?? {};
   }
 
-  private async call(method: string, path: string, options: { scope: string; body?: unknown }): Promise<unknown> {
+  /** A call on the actor's token, sent only when it holds `scope`, or every one of a list. */
+  private async call(method: string, path: string, options: { scope: string | readonly string[]; body?: unknown }): Promise<unknown> {
     const { scopes } = await this.tokens.token(this.grant);
-    if (!grants(scopes, options.scope)) throw new MissingScopeError(options.scope);
+    for (const one of typeof options.scope === "string" ? [options.scope] : options.scope) {
+      if (!grants(scopes, one)) throw new MissingScopeError(one);
+    }
     return this.send(this.grant, method, path, options.body);
   }
 

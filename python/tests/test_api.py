@@ -5,6 +5,8 @@ from __future__ import annotations
 import httpx2
 import pytest
 
+from initiative_plugin_sdk.api.models import WebhookSubscriptionCreate, WebhookSubscriptionUpdate
+from initiative_plugin_sdk.api.operations import PluginApi
 from initiative_plugin_sdk.api.runtime import ResponseShapeError
 from initiative_plugin_sdk.client import (
     Initiative,
@@ -136,6 +138,49 @@ async def test_a_kind_with_no_scope_of_its_own_takes_its_tools() -> None:
         await api.edit_entities(entity_type="tag", body=body)
     edits = [r.url.path for r in sent if not r.url.path.endswith("/oauth/token")]
     assert len(edits) == 1 and edits[0].endswith("/edit/row.K7M2QX8N4TVB9C/bulk")
+
+
+async def test_a_subscription_needs_the_scope_of_each_event_type_it_names() -> None:
+    sent: list[httpx2.Request] = []
+
+    def api(scope: str) -> PluginApi:
+        answer = httpx2.Response(409, json={"detail": "SENT"})
+        return initiative(scope, answer, sent).as_installation("gref_1").api
+
+    def subscribing(*event_types: str) -> WebhookSubscriptionCreate:
+        return {"target_url": "https://acme.example.com/hook", "event_types": list(event_types)}
+
+    # projects:write reads tasks; another plug-in's event is Initiative's to decide.
+    with pytest.raises(InitiativeApiError):
+        await api("projects:write").create_subscription(
+            body=subscribing("tasks.updated", "plugin.acme.github.pushed")
+        )
+    with pytest.raises(MissingScope) as missing:
+        await api("projects:write").create_subscription(
+            body=subscribing("tasks.updated", "calendar_events.created")
+        )
+    assert missing.value.scope == "calendars:read"
+    # A tool plug-in's events need its tool's scope.
+    with pytest.raises(InitiativeApiError):
+        await api("rows.k7m2qx8n4tvb9c:read").create_subscription(
+            body=subscribing("row.k7m2qx8n4tvb9c.updated")
+        )
+    with pytest.raises(MissingScope):
+        await api("projects:read").create_subscription(
+            body=subscribing("row.k7m2qx8n4tvb9c.updated")
+        )
+    # A rewrite naming none needs one of them.
+    moved: WebhookSubscriptionUpdate = {"target_url": "https://acme.example.com/moved"}
+    with pytest.raises(MissingScope):
+        await api("sharing:write").update_subscription(subscription_id=1, body=moved)
+    with pytest.raises(InitiativeApiError):
+        await api("projects:read").update_subscription(subscription_id=1, body=moved)
+    calls = [r.url.path for r in sent if not r.url.path.endswith("/oauth/token")]
+    assert calls == [
+        "/api/v1/c/0/webhooks/subscriptions",
+        "/api/v1/c/0/webhooks/subscriptions",
+        "/api/v1/c/0/webhooks/subscriptions/1",
+    ]
 
 
 async def test_a_plug_in_may_send_each_call_its_own_way() -> None:

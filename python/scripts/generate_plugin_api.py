@@ -103,7 +103,13 @@ def scope_expr(scope: Any, operation_id: str) -> str:
         tools = f", tools={scope['tools']!r}" if scope.get("tools") else ""
         return f"ScopeBy({scope['by']!r}, {dict(sorted(scope['scopes'].items()))!r}{tools})"
     if isinstance(scope, dict) and "per" in scope:
-        return f"ScopeAnyOf({scope['per']!r}, {tuple(scope['any_of'])!r})"
+        each = (
+            f", each={scope['each']!r}, scopes={dict(sorted(scope['scopes'].items()))!r}"
+            if scope.get("each")
+            else ""
+        )
+        tools = f", tools={scope['tools']!r}" if scope.get("tools") else ""
+        return f"ScopeAnyOf({scope['per']!r}, {tuple(scope['any_of'])!r}{each}{tools})"
     if isinstance(scope, dict) and "tool" in scope:
         return f"ScopeOfTool({scope['tool']!r}, {scope['access']!r})"
     raise SystemExit(f"{operation_id}: x-plugin-scope {scope!r} is not a shape this client knows")
@@ -176,6 +182,9 @@ def method_source(path: str, verb: str, operation: dict[str, Any], models: set[s
         if "by" in scope
         else f"the tool plug-in's ``<kind>:{scope['access']}`` for ``{scope['tool']}``"
         if "tool" in scope
+        else f"for each of its ``{scope['each']}``, the scope its resource names"
+        + (f", or a tool plug-in's ``<kind>:{scope['tools']}``" if scope.get("tools") else "")
+        if scope.get("each")
         else f"any of its tools' scopes (checked per ``{scope['per']}``)"
     )
     arguments = [
