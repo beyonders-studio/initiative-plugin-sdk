@@ -15,4 +15,4 @@ The TypeScript edition (``initiative-plugin-sdk`` on npm) is the same SDK:
 both are released at one version and held to the vectors in ``conformance/``.
 """
 
-__version__ = "11.5.1"
+__version__ = "11.5.2"
