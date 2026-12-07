@@ -3,6 +3,7 @@ edition of the SDK runs the same files and must give the same answers."""
 
 from __future__ import annotations
 
+import base64
 import json
 from dataclasses import asdict
 from typing import Any
@@ -19,6 +20,12 @@ from initiative_plugin_sdk.client import (
     InitiativeRefused,
     InitiativeUnavailable,
     new_http_client,
+)
+from initiative_plugin_sdk.deliveries import (
+    Delivery,
+    DeliveryRefused,
+    PluginEvent,
+    read_delivery,
 )
 from initiative_plugin_sdk.keys import generate_key
 from initiative_plugin_sdk.sign_in import PendingSignIn, SignInError
@@ -283,3 +290,60 @@ def test_cookies(case: dict[str, Any]) -> None:
     assert cookies_of(case["headers"]).get(COOKIES["cookie"]) == case["value"]
     check = SameOriginOnly(None, cookie_names=[COOKIES["cookie"]], origins=[])  # type: ignore[arg-type]
     assert check.carries_cookie(case["headers"]) == (case["value"] is not None)
+
+
+DELIVERIES = vectors("deliveries.json")
+KEPT = {
+    (entry["communityRef"], entry["subscriptionId"]): entry["secret"]
+    for entry in DELIVERIES["kept"]
+}
+
+
+def _wire(delivery: Delivery) -> dict[str, Any]:
+    """A delivery in the wire's terms, as the vectors say it."""
+    return {
+        "event_id": delivery.event_id,
+        "subscription_id": delivery.subscription_id,
+        "community_ref": delivery.community_ref,
+        "actor_ref": delivery.actor_ref,
+        "actor_plugin": delivery.actor_plugin,
+        "occurred_at": delivery.occurred_at,
+        "changes": [
+            {
+                "kind": "plugin",
+                "event_type": change.event_type,
+                "initiative_id": change.initiative_id,
+                "plugin": change.plugin,
+                "payload": dict(change.payload),
+            }
+            if isinstance(change, PluginEvent)
+            else {
+                "kind": "resource",
+                "event_type": change.event_type,
+                "action": change.action,
+                "initiative_id": change.initiative_id,
+                "resource": {"type": change.resource_type, "id": change.resource_id},
+                "parents": [{"type": kind, "id": id_} for kind, id_ in change.parents],
+                "changed": list(change.changed),
+                "person_ref": change.person_ref,
+            }
+            for change in delivery.changes
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    "case", DELIVERIES["cases"], ids=[case["name"] for case in DELIVERIES["cases"]]
+)
+def test_deliveries(case: dict[str, Any]) -> None:
+    if "bodyBase64" in case:
+        body = base64.b64decode(case["bodyBase64"])
+    else:
+        body = case["body"].encode("utf-8") + b" " * case.get("pad", 0)
+    try:
+        received = read_delivery(case["headers"], body, now=case["now"])
+        delivery = received.verify(KEPT.get((received.community_ref, received.subscription_id)))
+        answer: dict[str, Any] = {"ok": True, "delivery": _wire(delivery)}
+    except DeliveryRefused as refused:
+        answer = {"ok": False, "reason": refused.reason, "status": refused.status}
+    assert answer == case["expect"]

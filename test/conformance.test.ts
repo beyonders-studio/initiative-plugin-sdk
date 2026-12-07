@@ -16,6 +16,7 @@ import {
   InitiativeUnavailableError,
   SignInError,
 } from "../src/client.js";
+import { DeliveryError, readDelivery, type Delivery } from "../src/deliveries.js";
 import { generatePluginKeys, loadPrivateKey } from "../src/keys.js";
 import { MemorySpentTokens } from "../src/server.js";
 import { EntitlementStatementError, EntitlementStatements } from "../src/statements.js";
@@ -256,6 +257,67 @@ describe("conformance: statements", () => {
         answer = { ok: false, reason: error.reason };
       }
       expect(answer).toEqual(vector.expect);
+    });
+  }
+});
+
+describe("conformance: deliveries", () => {
+  const file = vectors("deliveries.json");
+  const kept = new Map<string, string>(
+    file.kept.map((entry: { communityRef: string; subscriptionId: number; secret: string }) => [
+      `${entry.communityRef}/${entry.subscriptionId}`,
+      entry.secret,
+    ]),
+  );
+  // A delivery in the wire's terms, as the vectors say it.
+  const wire = (delivery: Delivery) => ({
+    event_id: delivery.eventId,
+    subscription_id: delivery.subscriptionId,
+    community_ref: delivery.communityRef,
+    actor_ref: delivery.actorRef,
+    actor_plugin: delivery.actorPlugin,
+    occurred_at: delivery.occurredAt,
+    changes: delivery.changes.map((change) =>
+      change.kind === "resource"
+        ? {
+            kind: change.kind,
+            event_type: change.eventType,
+            action: change.action,
+            initiative_id: change.initiativeId,
+            resource: change.resource,
+            parents: change.parents,
+            changed: change.changed,
+            person_ref: change.personRef,
+          }
+        : {
+            kind: change.kind,
+            event_type: change.eventType,
+            initiative_id: change.initiativeId,
+            plugin: change.plugin,
+            payload: change.payload,
+          },
+    ),
+  });
+
+  for (const vector of file.cases) {
+    it(vector.name, () => {
+      const body =
+        vector.bodyBase64 !== undefined
+          ? Buffer.from(vector.bodyBase64, "base64")
+          : Buffer.concat([Buffer.from(vector.body, "utf-8"), Buffer.alloc(vector.pad ?? 0, " ")]);
+      const answers = [vector.headers, new Headers(vector.headers)].map((headers) => {
+        try {
+          const received = readDelivery(headers, body, { now: vector.now });
+          const delivery = received.verify(kept.get(`${received.communityRef}/${received.subscriptionId}`));
+          return { ok: true, delivery: wire(delivery) };
+        } catch (error) {
+          if (!(error instanceof DeliveryError)) throw error;
+          return { ok: false, reason: error.reason, status: error.status };
+        }
+      });
+      // Node's headers and a fetch Headers answer alike.
+      expect(answers[0]).toEqual(vector.expect);
+      expect(answers[1]).toEqual(vector.expect);
     });
   }
 });

@@ -62,6 +62,25 @@ import { pluginDocument, MANIFEST_PATH } from "./validate.js";
 import { ENTITLEMENT_ISSUER_KEY_ENV, EntitlementStatementError, EntitlementStatements } from "./statements.js";
 
 export {
+  DELIVERY_EVENT_ID_HEADER,
+  DELIVERY_MAX_BYTES,
+  DELIVERY_REFUSAL_STATUS,
+  DELIVERY_SIGNATURE_HEADER,
+  DELIVERY_SKEW_SECONDS,
+  DELIVERY_TIMESTAMP_HEADER,
+  DeliveryError,
+  ReceivedDelivery,
+  readDelivery,
+  type Delivery,
+  type DeliveryChange,
+  type DeliveryHeaders,
+  type DeliveryRefusal,
+  type PluginEvent,
+  type ReadDeliveryOptions,
+  type ResourceChange,
+} from "./deliveries.js";
+
+export {
   ENTITLEMENT_ISSUER_KEY_ENV,
   EntitlementStatementError,
   entitlementMetrics,

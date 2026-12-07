@@ -13,6 +13,7 @@ here: add the case, regenerate, and make every edition pass it.
 | `assertion.json` | Where a plug-in's assertion is addressed when it reaches Initiative at a private address |
 | `sign-in-response.json` | Checking the address a person comes back to from Sign in with Initiative before its code is spent |
 | `statements.json` | Billing's entitlement statements, checked for one community, with versions numbered by the microsecond |
+| `deliveries.json` | Checking what a webhook subscription delivers: each refusal's reason and status, the order the checks run in, the five-minute window, the secret kept per community and subscription, and the envelope handed on |
 | `cookies.json` | Reading the plug-in's session cookie, the same way for the session and the CSRF check (the web layer; TypeScript runs it once it has one) |
 
 Each file's `about` says how to run its cases.
