@@ -2,7 +2,7 @@
 name = "initiative-plugin-sdk"
 # The same version as the TypeScript edition: one release, both languages
 # (scripts/check-python-version.mjs).
-version = "11.5.2"
+version = "11.5.3"
 description = "Build a plug-in for Initiative in Python: verify Initiative's calls, call Initiative as an installation or a member, Sign in with Initiative, and the web layer a plug-in's own pages need."
 readme = "README.md"
 requires-python = ">=3.12"
