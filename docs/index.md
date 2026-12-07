@@ -11,7 +11,7 @@ holds its tokens, and builds its manifest.
 | Import | Holds |
 |---|---|
 | `initiative-plugin-sdk/manifest` | `definePlugin`, `defineEndpoint`, the contract's types, `validateManifest`, `pluginApiCompatible` |
-| `initiative-plugin-sdk/server` | `createPlugin`, `serve`, `EndpointError` |
+| `initiative-plugin-sdk/server` | `createPlugin`, `serve`, `EndpointError`; `readDelivery`, which checks a webhook subscription's deliveries |
 | `initiative-plugin-sdk/client` | `Initiative` and the `Client` it gives, acting as the community or a member; plug-in keys; a backup part's upload and restore |
 | `initiative-plugin-sdk/widget` | What a widget is handed, and the scenes it returns |
 | `initiative-plugin-sdk/parts` | The components a part's tree is built from: `Section`, `Stack`, `Field`, `Value`, `Text`, `Button` |
@@ -44,6 +44,7 @@ The rest is there when you need it:
 | Page | For |
 |---|---|
 | [Hooks](hooks.md) | Code that runs when somebody connects or revokes an account, a vendor sends a webhook, a member sends an email, or a community installs or removes the plug-in |
+| [Hearing Initiative's changes](deliveries.md) | Changes to a community's content as they happen, from a webhook subscription |
 | [Entitlement statements](entitlements.md) | What a community holds of the plug-in |
 | [Backups](backups.md) | What a community's backup carries of the plug-in, and restoring it |
 | [The vendor's own setup](vendor-setup.md) | The values an operator gives once for a vendor's client, and checking them |

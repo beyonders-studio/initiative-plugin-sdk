@@ -5,6 +5,7 @@
 | :mod:`initiative_plugin_sdk.keys` | The plug-in's Ed25519 key, its JWKS, and signing |
 | :mod:`initiative_plugin_sdk.tokens` | Verifying Initiative's context, lifecycle, handoff and ID tokens; spent tokens |
 | :mod:`initiative_plugin_sdk.statements` | Billing's entitlement statements |
+| :mod:`initiative_plugin_sdk.deliveries` | Checking what a webhook subscription delivers |
 | :mod:`initiative_plugin_sdk.client` | Calling Initiative as an installation or a member |
 | :mod:`initiative_plugin_sdk.sign_in` | Sign in with Initiative, the client half |
 | :mod:`initiative_plugin_sdk.server` | The routes Initiative calls, as an ASGI app (extra ``server``) |

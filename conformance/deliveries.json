@@ -1,0 +1,894 @@
+{
+  "about": "Deliveries from a webhook subscription. A plug-in keeps a secret for each subscription, by the community (its own reference) and the subscription's id: `kept` lists them. For each case: read the delivery from `headers` and the body (`body` as UTF-8, followed by `pad` spaces when given, or `bodyBase64`) with the clock at `now`; then verify it with the secret kept for the community and subscription the read answers, or none. `expect` is acceptance with the delivery in the wire's terms, each change marked `resource` or `plugin`, or refusal with the reason of the first check that fails and the status to answer.",
+  "kept": [
+    {
+      "communityRef": "gref_1",
+      "subscriptionId": 7,
+      "secret": "whsec_conformance_gref_1_7"
+    },
+    {
+      "communityRef": "gref_2",
+      "subscriptionId": 7,
+      "secret": "whsec_conformance_gref_2_7"
+    }
+  ],
+  "cases": [
+    {
+      "name": "a change to a calendar event",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=9c3c7361dcb741b0bee4de877e90cb854d1f993e154fd8c22bac9d16410f0b64"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": true,
+        "delivery": {
+          "event_id": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+          "subscription_id": 7,
+          "community_ref": "gref_1",
+          "actor_ref": "uref_3",
+          "actor_plugin": null,
+          "occurred_at": "2026-05-28T20:26:40+00:00",
+          "changes": [
+            {
+              "kind": "resource",
+              "event_type": "calendar_events.updated",
+              "action": "updated",
+              "initiative_id": 12,
+              "resource": {
+                "type": "calendar_events",
+                "id": 77
+              },
+              "parents": [
+                {
+                  "type": "calendars",
+                  "id": 5
+                }
+              ],
+              "changed": [
+                "start_at",
+                "end_at"
+              ],
+              "person_ref": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a batch of changes",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=bee0d7cccbef1925beeee77dd695a2721e4719951a9436374812a69484527003"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":null,\"actor_plugin\":\"acme.tracker\",\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.created\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"created\",\"changed\":[]},{\"event_type\":\"calendar_events.deleted\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":78},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"deleted\",\"changed\":[\"deleted_at\"]},{\"event_type\":\"tasks.updated\",\"initiative_id\":null,\"resource\":{\"type\":\"tasks\",\"id\":41},\"action\":\"updated\",\"changed\":[\"assignee_ids\"],\"person_ref\":\"uref_9\"}]}",
+      "expect": {
+        "ok": true,
+        "delivery": {
+          "event_id": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+          "subscription_id": 7,
+          "community_ref": "gref_1",
+          "actor_ref": null,
+          "actor_plugin": "acme.tracker",
+          "occurred_at": "2026-05-28T20:26:40+00:00",
+          "changes": [
+            {
+              "kind": "resource",
+              "event_type": "calendar_events.created",
+              "action": "created",
+              "initiative_id": 12,
+              "resource": {
+                "type": "calendar_events",
+                "id": 77
+              },
+              "parents": [
+                {
+                  "type": "calendars",
+                  "id": 5
+                }
+              ],
+              "changed": [],
+              "person_ref": null
+            },
+            {
+              "kind": "resource",
+              "event_type": "calendar_events.deleted",
+              "action": "deleted",
+              "initiative_id": 12,
+              "resource": {
+                "type": "calendar_events",
+                "id": 78
+              },
+              "parents": [
+                {
+                  "type": "calendars",
+                  "id": 5
+                }
+              ],
+              "changed": [
+                "deleted_at"
+              ],
+              "person_ref": null
+            },
+            {
+              "kind": "resource",
+              "event_type": "tasks.updated",
+              "action": "updated",
+              "initiative_id": null,
+              "resource": {
+                "type": "tasks",
+                "id": 41
+              },
+              "parents": [],
+              "changed": [
+                "assignee_ids"
+              ],
+              "person_ref": "uref_9"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a plug-in's event",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=93644818d7c82143c9eed4f22ce0c4edd5d0aa0b89e2b202745d9496a1ebfe57"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"acme.tracker.ticket_opened\",\"initiative_id\":12,\"plugin\":\"acme.tracker\",\"payload\":{\"ticket\":4}}]}",
+      "expect": {
+        "ok": true,
+        "delivery": {
+          "event_id": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+          "subscription_id": 7,
+          "community_ref": "gref_1",
+          "actor_ref": "uref_3",
+          "actor_plugin": null,
+          "occurred_at": "2026-05-28T20:26:40+00:00",
+          "changes": [
+            {
+              "kind": "plugin",
+              "event_type": "acme.tracker.ticket_opened",
+              "initiative_id": 12,
+              "plugin": "acme.tracker",
+              "payload": {
+                "ticket": 4
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "one of Initiative's own events, from no plug-in",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=9872cccd8084cd944c0cd48a3d425e0ce0300c29e032ae1def6e51fcfa805abe"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"demo.link_opened\",\"initiative_id\":null,\"plugin\":null,\"payload\":{\"link\":\"lref_1\"}}]}",
+      "expect": {
+        "ok": true,
+        "delivery": {
+          "event_id": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+          "subscription_id": 7,
+          "community_ref": "gref_1",
+          "actor_ref": "uref_3",
+          "actor_plugin": null,
+          "occurred_at": "2026-05-28T20:26:40+00:00",
+          "changes": [
+            {
+              "kind": "plugin",
+              "event_type": "demo.link_opened",
+              "initiative_id": null,
+              "plugin": null,
+              "payload": {
+                "link": "lref_1"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "someone joined the community",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=c4fb80d9f5acd0e22564654ec052671df47c89756d3e81d0f0093d7eedda7d4c"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"communities.updated\",\"initiative_id\":null,\"resource\":{\"type\":\"communities\",\"id\":\"gref_1\"},\"action\":\"updated\",\"changed\":[\"members\"]}]}",
+      "expect": {
+        "ok": true,
+        "delivery": {
+          "event_id": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+          "subscription_id": 7,
+          "community_ref": "gref_1",
+          "actor_ref": "uref_3",
+          "actor_plugin": null,
+          "occurred_at": "2026-05-28T20:26:40+00:00",
+          "changes": [
+            {
+              "kind": "resource",
+              "event_type": "communities.updated",
+              "action": "updated",
+              "initiative_id": null,
+              "resource": {
+                "type": "communities",
+                "id": "gref_1"
+              },
+              "parents": [],
+              "changed": [
+                "members"
+              ],
+              "person_ref": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a change naming another community",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=fa33e1009b7744af1a5a8f5fabed66d8a4d0e2402b6fa9265a00f6ed4c747669"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"communities.updated\",\"initiative_id\":null,\"resource\":{\"type\":\"communities\",\"id\":\"gref_2\"},\"action\":\"updated\",\"changed\":[\"members\"]}]}",
+      "expect": {
+        "ok": false,
+        "reason": "changes",
+        "status": 400
+      }
+    },
+    {
+      "name": "headers in another case",
+      "now": 1780000000,
+      "headers": {
+        "x-initiative-event-id": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-INITIATIVE-TIMESTAMP": "1780000000",
+        "x-Initiative-Signature": "sha256=9c3c7361dcb741b0bee4de877e90cb854d1f993e154fd8c22bac9d16410f0b64"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": true,
+        "delivery": {
+          "event_id": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+          "subscription_id": 7,
+          "community_ref": "gref_1",
+          "actor_ref": "uref_3",
+          "actor_plugin": null,
+          "occurred_at": "2026-05-28T20:26:40+00:00",
+          "changes": [
+            {
+              "kind": "resource",
+              "event_type": "calendar_events.updated",
+              "action": "updated",
+              "initiative_id": 12,
+              "resource": {
+                "type": "calendar_events",
+                "id": 77
+              },
+              "parents": [
+                {
+                  "type": "calendars",
+                  "id": 5
+                }
+              ],
+              "changed": [
+                "start_at",
+                "end_at"
+              ],
+              "person_ref": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "signed five minutes ago",
+      "now": 1780000300,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=9c3c7361dcb741b0bee4de877e90cb854d1f993e154fd8c22bac9d16410f0b64"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": true,
+        "delivery": {
+          "event_id": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+          "subscription_id": 7,
+          "community_ref": "gref_1",
+          "actor_ref": "uref_3",
+          "actor_plugin": null,
+          "occurred_at": "2026-05-28T20:26:40+00:00",
+          "changes": [
+            {
+              "kind": "resource",
+              "event_type": "calendar_events.updated",
+              "action": "updated",
+              "initiative_id": 12,
+              "resource": {
+                "type": "calendar_events",
+                "id": 77
+              },
+              "parents": [
+                {
+                  "type": "calendars",
+                  "id": 5
+                }
+              ],
+              "changed": [
+                "start_at",
+                "end_at"
+              ],
+              "person_ref": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "signed five minutes ahead",
+      "now": 1779999700,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=9c3c7361dcb741b0bee4de877e90cb854d1f993e154fd8c22bac9d16410f0b64"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": true,
+        "delivery": {
+          "event_id": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+          "subscription_id": 7,
+          "community_ref": "gref_1",
+          "actor_ref": "uref_3",
+          "actor_plugin": null,
+          "occurred_at": "2026-05-28T20:26:40+00:00",
+          "changes": [
+            {
+              "kind": "resource",
+              "event_type": "calendar_events.updated",
+              "action": "updated",
+              "initiative_id": 12,
+              "resource": {
+                "type": "calendar_events",
+                "id": 77
+              },
+              "parents": [
+                {
+                  "type": "calendars",
+                  "id": 5
+                }
+              ],
+              "changed": [
+                "start_at",
+                "end_at"
+              ],
+              "person_ref": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "signed a second more than five minutes ago",
+      "now": 1780000301,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=9c3c7361dcb741b0bee4de877e90cb854d1f993e154fd8c22bac9d16410f0b64"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": false,
+        "reason": "stale",
+        "status": 401
+      }
+    },
+    {
+      "name": "signed a second more than five minutes ahead",
+      "now": 1779999699,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=9c3c7361dcb741b0bee4de877e90cb854d1f993e154fd8c22bac9d16410f0b64"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": false,
+        "reason": "stale",
+        "status": 401
+      }
+    },
+    {
+      "name": "a timestamp in fractions of a second",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000.5",
+        "X-Initiative-Signature": "sha256=be138db1fbe4f7a8601f6d13a3548fbc6b0a29202e6ec8af4389856ae968266e"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": false,
+        "reason": "headers",
+        "status": 400
+      }
+    },
+    {
+      "name": "no timestamp",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Signature": "sha256=9c3c7361dcb741b0bee4de877e90cb854d1f993e154fd8c22bac9d16410f0b64"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": false,
+        "reason": "headers",
+        "status": 400
+      }
+    },
+    {
+      "name": "no signature",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": false,
+        "reason": "headers",
+        "status": 400
+      }
+    },
+    {
+      "name": "no event id",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=9c3c7361dcb741b0bee4de877e90cb854d1f993e154fd8c22bac9d16410f0b64"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": false,
+        "reason": "headers",
+        "status": 400
+      }
+    },
+    {
+      "name": "a body of exactly 1 MiB",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=c66a020e73cd6f5cfb6286b70ff3ca117e4ab69a3339de4cc47ca9784285d98f"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "pad": 1048188,
+      "expect": {
+        "ok": true,
+        "delivery": {
+          "event_id": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+          "subscription_id": 7,
+          "community_ref": "gref_1",
+          "actor_ref": "uref_3",
+          "actor_plugin": null,
+          "occurred_at": "2026-05-28T20:26:40+00:00",
+          "changes": [
+            {
+              "kind": "resource",
+              "event_type": "calendar_events.updated",
+              "action": "updated",
+              "initiative_id": 12,
+              "resource": {
+                "type": "calendar_events",
+                "id": 77
+              },
+              "parents": [
+                {
+                  "type": "calendars",
+                  "id": 5
+                }
+              ],
+              "changed": [
+                "start_at",
+                "end_at"
+              ],
+              "person_ref": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a body past 1 MiB",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=a39278f09b5dcff4930101bf5cc411038e125db45d34423852dd2f3206d76cdd"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "pad": 1048189,
+      "expect": {
+        "ok": false,
+        "reason": "too-large",
+        "status": 413
+      }
+    },
+    {
+      "name": "not JSON",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=a16c3d661a6444337340cb535594facb368dc0cdc5e21126307af37cb79fe68c"
+      },
+      "body": "event_id=1",
+      "expect": {
+        "ok": false,
+        "reason": "malformed",
+        "status": 400
+      }
+    },
+    {
+      "name": "a JSON array",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=08c2bef5f206d4ecfa77058028c80961c34d4e0f70ae095478e46883af339070"
+      },
+      "body": "[]",
+      "expect": {
+        "ok": false,
+        "reason": "malformed",
+        "status": 400
+      }
+    },
+    {
+      "name": "not UTF-8",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=060926ee7cc86e4c15c2bfce4b8450ed3111d05ec47ec890a42c1bb5357ba9fb"
+      },
+      "bodyBase64": "e/99",
+      "expect": {
+        "ok": false,
+        "reason": "malformed",
+        "status": 400
+      }
+    },
+    {
+      "name": "a byte-order mark",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=706f45a93cc6a02ff0c8a8b7fa2ebce05e3933d55d8f6023e2ed601ba6809fb2"
+      },
+      "body": "﻿{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": false,
+        "reason": "malformed",
+        "status": 400
+      }
+    },
+    {
+      "name": "NaN",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=a9cc9affcf8a1c3917c4c396ad81228dfc81a9a830e20b5ae36bf79d9406fc80"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":NaN,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": false,
+        "reason": "malformed",
+        "status": 400
+      }
+    },
+    {
+      "name": "no community",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=8516c51047a11b5cf1f23afa4f4c7ec3d97ebec712ccc979b34f92237e3ed756"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": false,
+        "reason": "malformed",
+        "status": 400
+      }
+    },
+    {
+      "name": "a subscription id written as text",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=df37912789dc901288b42153fe0b0f09f2937343c1bb7feb1f8ce346af4c4c11"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":\"7\",\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": false,
+        "reason": "malformed",
+        "status": 400
+      }
+    },
+    {
+      "name": "subscription 0",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=19f11a2fb1d0286f06eaf10edeb8f3a6b59384f03b9eb3525372b8fb9aa6ed23"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":0,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": false,
+        "reason": "malformed",
+        "status": 400
+      }
+    },
+    {
+      "name": "an event id header for another batch",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "9a7e1d40-0000-5000-8000-000000000000",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=9c3c7361dcb741b0bee4de877e90cb854d1f993e154fd8c22bac9d16410f0b64"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": false,
+        "reason": "event-id",
+        "status": 400
+      }
+    },
+    {
+      "name": "a subscription the plug-in keeps none of",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=d25c132e213515a3c58ed4ccaeb30874e8d74829d618593dd165903a3393eef7"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":8,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": false,
+        "reason": "subscription",
+        "status": 404
+      }
+    },
+    {
+      "name": "another community's subscription of the same number",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=0b248fb10e0dc0b77049fc432936b91f135e336ccbaa4c0b89684920db69d8cc"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_2\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": false,
+        "reason": "signature",
+        "status": 401
+      }
+    },
+    {
+      "name": "signed with another secret",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=d610d0c42cfac8665846bae0698a3c1b302a0444d94fa66166c592bd8d8eddef"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": false,
+        "reason": "signature",
+        "status": 401
+      }
+    },
+    {
+      "name": "a body changed after it was signed",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=9c3c7361dcb741b0bee4de877e90cb854d1f993e154fd8c22bac9d16410f0b64"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":78},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": false,
+        "reason": "signature",
+        "status": 401
+      }
+    },
+    {
+      "name": "the same envelope written out again",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=9c3c7361dcb741b0bee4de877e90cb854d1f993e154fd8c22bac9d16410f0b64"
+      },
+      "body": "{\n  \"event_id\": \"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\n  \"subscription_id\": 7,\n  \"community_ref\": \"gref_1\",\n  \"actor_ref\": \"uref_3\",\n  \"actor_plugin\": null,\n  \"occurred_at\": \"2026-05-28T20:26:40+00:00\",\n  \"changes\": [\n    {\n      \"event_type\": \"calendar_events.updated\",\n      \"initiative_id\": 12,\n      \"resource\": {\n        \"type\": \"calendar_events\",\n        \"id\": 77\n      },\n      \"parents\": [\n        {\n          \"type\": \"calendars\",\n          \"id\": 5\n        }\n      ],\n      \"action\": \"updated\",\n      \"changed\": [\n        \"start_at\",\n        \"end_at\"\n      ]\n    }\n  ]\n}",
+      "expect": {
+        "ok": false,
+        "reason": "signature",
+        "status": 401
+      }
+    },
+    {
+      "name": "signed for another timestamp",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=99b5a40c0ba6139bcb8751ca4ba3509bb20ad4d82abb8dd74e618bb0a59a27d9"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": false,
+        "reason": "signature",
+        "status": 401
+      }
+    },
+    {
+      "name": "a signature without its prefix",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "9c3c7361dcb741b0bee4de877e90cb854d1f993e154fd8c22bac9d16410f0b64"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": false,
+        "reason": "signature",
+        "status": 401
+      }
+    },
+    {
+      "name": "a signature in capitals",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=9C3C7361DCB741B0BEE4DE877E90CB854D1F993E154FD8C22BAC9D16410F0B64"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": false,
+        "reason": "signature",
+        "status": 401
+      }
+    },
+    {
+      "name": "no changes",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=d17904978d11c80dd1ce547f9c11cb73fa7e377beadd940cbacb1386b9d4c9a0"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[]}",
+      "expect": {
+        "ok": false,
+        "reason": "changes",
+        "status": 400
+      }
+    },
+    {
+      "name": "a change with no event type",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=380c11c18e63d232690ae94171616d60d89a342be71c768b47a1b90f867b6423"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": false,
+        "reason": "changes",
+        "status": 400
+      }
+    },
+    {
+      "name": "a row named by text",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=7135f1310df50e803399cd76dd6bd84aff72dc97ea0f935ebcc0bda7a52aa40d"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":\"77\"},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": false,
+        "reason": "changes",
+        "status": 400
+      }
+    },
+    {
+      "name": "an initiative named by text",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=c659560ef255285f25eb9e12f746a1e42758c61667ff7d471f62331630fcb769"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":\"12\",\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": false,
+        "reason": "changes",
+        "status": 400
+      }
+    },
+    {
+      "name": "a changed column that is not a name",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=9b44f97e1afbda17fcad9b1e47b5ca9cd1c968847142ee88d2575b083714f96a"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"action\":\"updated\",\"changed\":[1]}]}",
+      "expect": {
+        "ok": false,
+        "reason": "changes",
+        "status": 400
+      }
+    },
+    {
+      "name": "a change with no action",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=96ebace3174b1ff18d6dc8bafc8a7f815d99df53b9036889b08742c8729cbe7e"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"calendar_events.updated\",\"initiative_id\":12,\"resource\":{\"type\":\"calendar_events\",\"id\":77},\"parents\":[{\"type\":\"calendars\",\"id\":5}],\"changed\":[\"start_at\",\"end_at\"]}]}",
+      "expect": {
+        "ok": false,
+        "reason": "changes",
+        "status": 400
+      }
+    },
+    {
+      "name": "a plug-in's event with no payload",
+      "now": 1780000000,
+      "headers": {
+        "X-Initiative-Event-ID": "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d",
+        "X-Initiative-Timestamp": "1780000000",
+        "X-Initiative-Signature": "sha256=97ea7ebb361cd536e5ee01293536e03c03d144ad132fc3de83e2897f6e1f73e0"
+      },
+      "body": "{\"event_id\":\"0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d\",\"subscription_id\":7,\"community_ref\":\"gref_1\",\"actor_ref\":\"uref_3\",\"actor_plugin\":null,\"occurred_at\":\"2026-05-28T20:26:40+00:00\",\"changes\":[{\"event_type\":\"acme.tracker.ticket_opened\",\"initiative_id\":12,\"plugin\":\"acme.tracker\"}]}",
+      "expect": {
+        "ok": false,
+        "reason": "changes",
+        "status": 400
+      }
+    }
+  ]
+}

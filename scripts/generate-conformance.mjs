@@ -12,7 +12,7 @@
  *   node scripts/generate-conformance.mjs --check   # exit non-zero if any is stale
  */
 
-import { createPrivateKey, createPublicKey, sign } from "node:crypto";
+import { createHmac, createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -440,6 +440,194 @@ const cookies = {
 };
 
 // ---------------------------------------------------------------------------
+// deliveries.json: what a webhook subscription delivers.
+
+const DELIVERY_COMMUNITY = "gref_1";
+const DELIVERY_SECRET = "whsec_conformance_gref_1_7";
+const EVENT_ID = "0b8f3c52-6d1e-5a47-9c2b-3e4f5a6b7c8d";
+const MAX_BYTES = 1024 * 1024;
+
+const calendarChange = (extra = {}) => ({
+  event_type: "calendar_events.updated",
+  initiative_id: 12,
+  resource: { type: "calendar_events", id: 77 },
+  parents: [{ type: "calendars", id: 5 }],
+  action: "updated",
+  changed: ["start_at", "end_at"],
+  ...extra,
+});
+const envelope = (extra = {}) => ({
+  event_id: EVENT_ID,
+  subscription_id: 7,
+  community_ref: DELIVERY_COMMUNITY,
+  actor_ref: "uref_3",
+  actor_plugin: null,
+  occurred_at: "2026-05-28T20:26:40+00:00",
+  changes: [calendarChange()],
+  ...extra,
+});
+const hmacOf = (secret, timestamp, body) =>
+  `sha256=${createHmac("sha256", secret).update(`${timestamp}.`).update(body).digest("hex")}`;
+
+/**
+ * One case: `body` is the envelope, an exact string, or bytes; the headers are
+ * Initiative's, signed over the body as sent, unless `headers` replaces them.
+ */
+function delivery(name, expect, options = {}) {
+  const {
+    body = envelope(),
+    pad = 0,
+    timestamp = String(NOW),
+    secret = DELIVERY_SECRET,
+    signedBody,
+    signedTimestamp = timestamp,
+    headers = {},
+    now = NOW,
+  } = options;
+  const text = typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body);
+  const bytes = Buffer.concat([Buffer.isBuffer(text) ? text : Buffer.from(text, "utf-8"), Buffer.alloc(pad, " ")]);
+  const sent = {
+    "X-Initiative-Event-ID": EVENT_ID,
+    "X-Initiative-Timestamp": timestamp,
+    "X-Initiative-Signature": hmacOf(secret, signedTimestamp, signedBody ?? bytes),
+    ...headers,
+  };
+  for (const [key, value] of Object.entries(sent)) if (value === undefined) delete sent[key];
+  const shown = pad > 0 ? { body: text.toString("utf-8"), pad } : Buffer.from(bytes.toString("utf-8"), "utf-8").equals(bytes) ? { body: bytes.toString("utf-8") } : { bodyBase64: bytes.toString("base64") };
+  return { name, now, headers: sent, ...shown, expect };
+}
+
+const turnedAway = (reason, status) => ({ ok: false, reason, status });
+/** What a delivery of `sent` verifies as, in the wire's terms. */
+function verifiedAs(sent = envelope()) {
+  return {
+    ok: true,
+    delivery: {
+      event_id: sent.event_id,
+      subscription_id: sent.subscription_id,
+      community_ref: sent.community_ref,
+      actor_ref: sent.actor_ref ?? null,
+      actor_plugin: sent.actor_plugin ?? null,
+      occurred_at: sent.occurred_at ?? null,
+      changes: sent.changes.map((change) =>
+        "resource" in change
+          ? {
+              kind: "resource",
+              event_type: change.event_type,
+              action: change.action,
+              initiative_id: change.initiative_id ?? null,
+              resource: change.resource,
+              parents: change.parents ?? [],
+              changed: change.changed ?? [],
+              person_ref: change.person_ref ?? null,
+            }
+          : {
+              kind: "plugin",
+              event_type: change.event_type,
+              initiative_id: change.initiative_id ?? null,
+              plugin: change.plugin ?? null,
+              payload: change.payload,
+            },
+      ),
+    },
+  };
+}
+
+const batch = envelope({
+  actor_ref: null,
+  actor_plugin: "acme.tracker",
+  changes: [
+    calendarChange({ event_type: "calendar_events.created", action: "created", changed: [] }),
+    calendarChange({ event_type: "calendar_events.deleted", action: "deleted", resource: { type: "calendar_events", id: 78 }, changed: ["deleted_at"] }),
+    { event_type: "tasks.updated", initiative_id: null, resource: { type: "tasks", id: 41 }, action: "updated", changed: ["assignee_ids"], person_ref: "uref_9" },
+  ],
+});
+const pluginEvent = envelope({
+  changes: [{ event_type: "acme.tracker.ticket_opened", initiative_id: 12, plugin: "acme.tracker", payload: { ticket: 4 } }],
+});
+const ownEvent = envelope({ changes: [{ event_type: "demo.link_opened", initiative_id: null, plugin: null, payload: { link: "lref_1" } }] });
+const joined = envelope({
+  changes: [{ event_type: "communities.updated", initiative_id: null, resource: { type: "communities", id: DELIVERY_COMMUNITY }, action: "updated", changed: ["members"] }],
+});
+const pretty = JSON.stringify(envelope(), null, 2);
+
+const deliveries = {
+  about:
+    "Deliveries from a webhook subscription. A plug-in keeps a secret for each subscription, by the community (its own reference) and the subscription's id: `kept` lists them. For each case: read the delivery from `headers` and the body (`body` as UTF-8, followed by `pad` spaces when given, or `bodyBase64`) with the clock at `now`; then verify it with the secret kept for the community and subscription the read answers, or none. `expect` is acceptance with the delivery in the wire's terms, each change marked `resource` or `plugin`, or refusal with the reason of the first check that fails and the status to answer.",
+  kept: [
+    { communityRef: DELIVERY_COMMUNITY, subscriptionId: 7, secret: DELIVERY_SECRET },
+    { communityRef: "gref_2", subscriptionId: 7, secret: "whsec_conformance_gref_2_7" },
+  ],
+  cases: [
+    delivery("a change to a calendar event", verifiedAs()),
+    delivery("a batch of changes", verifiedAs(batch), { body: batch }),
+    delivery("a plug-in's event", verifiedAs(pluginEvent), { body: pluginEvent }),
+    delivery("one of Initiative's own events, from no plug-in", verifiedAs(ownEvent), { body: ownEvent }),
+    delivery("someone joined the community", verifiedAs(joined), { body: joined }),
+    delivery("a change naming another community", turnedAway("changes", 400), {
+      body: envelope({ changes: [{ ...joined.changes[0], resource: { type: "communities", id: "gref_2" } }] }),
+    }),
+    delivery("headers in another case", verifiedAs(), {
+      headers: {
+        "X-Initiative-Event-ID": undefined,
+        "X-Initiative-Timestamp": undefined,
+        "X-Initiative-Signature": undefined,
+        "x-initiative-event-id": EVENT_ID,
+        "X-INITIATIVE-TIMESTAMP": String(NOW),
+        "x-Initiative-Signature": hmacOf(DELIVERY_SECRET, String(NOW), JSON.stringify(envelope())),
+      },
+    }),
+    delivery("signed five minutes ago", verifiedAs(), { now: NOW + 300 }),
+    delivery("signed five minutes ahead", verifiedAs(), { now: NOW - 300 }),
+    delivery("signed a second more than five minutes ago", turnedAway("stale", 401), { now: NOW + 301 }),
+    delivery("signed a second more than five minutes ahead", turnedAway("stale", 401), { now: NOW - 301 }),
+    delivery("a timestamp in fractions of a second", turnedAway("headers", 400), { timestamp: `${NOW}.5` }),
+    delivery("no timestamp", turnedAway("headers", 400), { headers: { "X-Initiative-Timestamp": undefined } }),
+    delivery("no signature", turnedAway("headers", 400), { headers: { "X-Initiative-Signature": undefined } }),
+    delivery("no event id", turnedAway("headers", 400), { headers: { "X-Initiative-Event-ID": undefined } }),
+    delivery("a body of exactly 1 MiB", verifiedAs(), { pad: MAX_BYTES - Buffer.byteLength(JSON.stringify(envelope())) }),
+    delivery("a body past 1 MiB", turnedAway("too-large", 413), { pad: MAX_BYTES + 1 - Buffer.byteLength(JSON.stringify(envelope())) }),
+    delivery("not JSON", turnedAway("malformed", 400), { body: "event_id=1" }),
+    delivery("a JSON array", turnedAway("malformed", 400), { body: "[]" }),
+    delivery("not UTF-8", turnedAway("malformed", 400), { body: Buffer.from([0x7b, 0xff, 0x7d]) }),
+    delivery("a byte-order mark", turnedAway("malformed", 400), { body: `﻿${JSON.stringify(envelope())}` }),
+    delivery("NaN", turnedAway("malformed", 400), { body: JSON.stringify(envelope()).replace('"subscription_id":7', '"subscription_id":NaN') }),
+    delivery("no community", turnedAway("malformed", 400), { body: envelope({ community_ref: undefined }) }),
+    delivery("a subscription id written as text", turnedAway("malformed", 400), { body: envelope({ subscription_id: "7" }) }),
+    delivery("subscription 0", turnedAway("malformed", 400), { body: envelope({ subscription_id: 0 }) }),
+    delivery("an event id header for another batch", turnedAway("event-id", 400), {
+      headers: { "X-Initiative-Event-ID": "9a7e1d40-0000-5000-8000-000000000000" },
+    }),
+    delivery("a subscription the plug-in keeps none of", turnedAway("subscription", 404), { body: envelope({ subscription_id: 8 }) }),
+    delivery("another community's subscription of the same number", turnedAway("signature", 401), {
+      body: envelope({ community_ref: "gref_2" }),
+    }),
+    delivery("signed with another secret", turnedAway("signature", 401), { secret: "whsec_conformance_other" }),
+    delivery("a body changed after it was signed", turnedAway("signature", 401), {
+      body: envelope({ changes: [calendarChange({ resource: { type: "calendar_events", id: 78 } })] }),
+      signedBody: JSON.stringify(envelope()),
+    }),
+    delivery("the same envelope written out again", turnedAway("signature", 401), { body: pretty, signedBody: JSON.stringify(envelope()) }),
+    delivery("signed for another timestamp", turnedAway("signature", 401), { signedTimestamp: String(NOW - 10) }),
+    delivery("a signature without its prefix", turnedAway("signature", 401), {
+      headers: { "X-Initiative-Signature": hmacOf(DELIVERY_SECRET, String(NOW), JSON.stringify(envelope())).slice("sha256=".length) },
+    }),
+    delivery("a signature in capitals", turnedAway("signature", 401), {
+      headers: { "X-Initiative-Signature": `sha256=${hmacOf(DELIVERY_SECRET, String(NOW), JSON.stringify(envelope())).slice("sha256=".length).toUpperCase()}` },
+    }),
+    delivery("no changes", turnedAway("changes", 400), { body: envelope({ changes: [] }) }),
+    delivery("a change with no event type", turnedAway("changes", 400), { body: envelope({ changes: [calendarChange({ event_type: undefined })] }) }),
+    delivery("a row named by text", turnedAway("changes", 400), { body: envelope({ changes: [calendarChange({ resource: { type: "calendar_events", id: "77" } })] }) }),
+    delivery("an initiative named by text", turnedAway("changes", 400), { body: envelope({ changes: [calendarChange({ initiative_id: "12" })] }) }),
+    delivery("a changed column that is not a name", turnedAway("changes", 400), { body: envelope({ changes: [calendarChange({ changed: [1] })] }) }),
+    delivery("a change with no action", turnedAway("changes", 400), { body: envelope({ changes: [calendarChange({ action: undefined })] }) }),
+    delivery("a plug-in's event with no payload", turnedAway("changes", 400), {
+      body: envelope({ changes: [{ event_type: "acme.tracker.ticket_opened", initiative_id: 12, plugin: "acme.tracker" }] }),
+    }),
+  ],
+};
+
+// ---------------------------------------------------------------------------
 
 const files = {
   "tokens.json": tokens,
@@ -449,6 +637,7 @@ const files = {
   "sign-in-response.json": signInResponse,
   "statements.json": statements,
   "cookies.json": cookies,
+  "deliveries.json": deliveries,
 };
 
 let stale = 0;

@@ -47,6 +47,8 @@ hooks: {
   `{<key>}`. With a connection's secret, it routes the delivery first and
   checks it under the secret of each connection its route value names. A
   delivery whose body a community already has is not handed on again.
+  Changes to a community's own content come another way: [Hearing
+  Initiative's changes](deliveries.md).
 - Each schedule's `run` is called once per community each interval, with
   `since`: when it last succeeded there, or null the first time.
 
