@@ -411,26 +411,48 @@ describe("the plug-in API", () => {
     expect(routes()).toEqual(["POST /c/0/archive/task/3"]);
   });
 
-  it("checks the token holds one of the scopes Initiative checks per item", async () => {
+  it("checks the scope of each event type a subscription names before sending", async () => {
     answers.set("POST /api/v1/c/0/webhooks/subscriptions", () => json(201, { id: 1 }));
-    const body = { target_url: "https://acme.example.com/hook", event_types: ["task.updated"] };
-    await initiative().asInstallation("gapp_1").api.createSubscription({ body });
+    const subscribe = (event_types: string[]) =>
+      initiative()
+        .asInstallation("gapp_1")
+        .api.createSubscription({ body: { target_url: "https://acme.example.com/hook", event_types } });
+    // projects:write reads tasks; another plug-in's event is Initiative's to decide.
+    await subscribe(["tasks.updated", "plugin.acme.github.pushed"]);
     expect(routes()).toEqual(["POST /c/0/webhooks/subscriptions"]);
 
-    scope = "sharing:write";
-    const error = await initiative().asInstallation("gapp_1").api.createSubscription({ body }).catch((caught) => caught);
+    const error = await subscribe(["tasks.updated", "calendar_events.created"]).catch((caught) => caught);
     expect(error).toBeInstanceOf(MissingScopeError);
-    expect(error.scope.split(" ")).toContain("projects:read");
-    expect(error.message).toContain("one of");
+    expect(error.scope).toBe("calendars:read");
     expect(routes()).toHaveLength(1);
   });
 
-  it("counts a tool plug-in's scope toward a scope Initiative checks per item", async () => {
+  it("checks the tool's scope for a tool plug-in's events", async () => {
     scope = "counter_group.tsjvtcm0s7gv2x:read";
     answers.set("POST /api/v1/c/0/webhooks/subscriptions", () => json(201, { id: 1 }));
     const body = { target_url: "https://acme.example.com/hook", event_types: ["counter.tsjvtcm0s7gv2x.updated"] };
     await initiative().asInstallation("gapp_1").api.createSubscription({ body });
     expect(routes()).toEqual(["POST /c/0/webhooks/subscriptions"]);
+
+    scope = "projects:read";
+    const error = await initiative().asInstallation("gapp_1").api.createSubscription({ body }).catch((caught) => caught);
+    expect(error).toBeInstanceOf(MissingScopeError);
+    expect(error.scope).toBe("<tool key>.tsjvtcm0s7gv2x:read");
+    expect(routes()).toHaveLength(1);
+  });
+
+  it("checks the token holds one of the scopes Initiative checks per item when a call names none", async () => {
+    answers.set("PATCH /api/v1/c/0/webhooks/subscriptions/1", () => json(200, { id: 1 }));
+    const args = { path: { subscription_id: 1 }, body: { target_url: "https://acme.example.com/moved" } };
+    await initiative().asInstallation("gapp_1").api.updateSubscription(args);
+    expect(routes()).toEqual(["PATCH /c/0/webhooks/subscriptions/1"]);
+
+    scope = "sharing:write";
+    const error = await initiative().asInstallation("gapp_1").api.updateSubscription(args).catch((caught) => caught);
+    expect(error).toBeInstanceOf(MissingScopeError);
+    expect(error.scope.split(" ")).toContain("projects:read");
+    expect(error.message).toContain("one of");
+    expect(routes()).toHaveLength(1);
   });
 
   it("checks the scope of the tool a tool plug-in's kind is or sits in", async () => {

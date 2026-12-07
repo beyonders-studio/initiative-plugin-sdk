@@ -10,8 +10,10 @@ picked by an argument's value (:class:`ScopeBy`), where a value no scope is
 mapped to is refused before anything is sent, unless it is a tool plug-in's
 kind and the shape takes its tool's scope (``tools``); any of several
 (:class:`ScopeAnyOf`), where Initiative decides per item and the token must
-hold at least one; or a tool plug-in's own (:class:`ScopeOfTool`), named by
-the kind an argument carries. The call is not sent unless the token holds one
+hold at least one, or, where the operation says what each item needs and the
+call names its items, every one of their scopes (:meth:`Call.item_scopes`);
+or a tool plug-in's own (:class:`ScopeOfTool`), named by the kind an argument
+carries. The call is not sent unless the token holds them
 (:class:`~initiative_plugin_sdk.client.MissingScope`).
 
 **The answer is checked on arrival.** A 2xx body is validated, strictly,
@@ -38,7 +40,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
@@ -66,10 +68,19 @@ class ScopeBy:
 
 @dataclass(frozen=True)
 class ScopeAnyOf:
-    """Initiative checks a scope per item (``per``); the token holds at least one of ``any_of``."""
+    """Initiative checks a scope per item (``per``); the token holds at least one of ``any_of``.
+
+    With ``each``, the operation also says what each item in the body's list
+    ``each`` needs: ``scopes`` by the item's resource (the item up to its last
+    ``.``), and for a tool plug-in's kind its tool's scope at ``tools``. An
+    item neither reaches, such as another plug-in's event, is Initiative's to
+    decide."""
 
     per: str
     any_of: tuple[str, ...]
+    each: str | None = None
+    scopes: Mapping[str, str] = field(default_factory=dict)
+    tools: str | None = None
 
 
 @dataclass(frozen=True)
@@ -145,6 +156,44 @@ def needed_scopes(
     raise MissingScope(f"a scope for {scope.argument}={value!r}")
 
 
+def _items(scope: ScopeAnyOf, body: Any) -> list[str] | None:
+    """The items a call's body names in the list ``scope`` says what each
+    needs of, or None when it says nothing or the body names none."""
+    items = body.get(scope.each) if scope.each is not None and isinstance(body, Mapping) else None
+    return [item for item in items if isinstance(item, str)] if isinstance(items, list) else None
+
+
+def _item_resource(item: str) -> str:
+    return item.rpartition(".")[0]
+
+
+def _is_kind(resource: str) -> bool:
+    """Whether ``resource`` has a tool plug-in's kind's form: a key, ``.``
+    and a uid, neither holding a ``.``."""
+    return resource.count(".") == 1
+
+
+def item_scopes(scope: ScopeAnyOf, body: Any, held: frozenset[str]) -> frozenset[str] | None:
+    """The scopes the items a call's ``body`` names need, every one of them,
+    as ``scope`` maps them, or None when it maps none or the body names no
+    items. ``held`` is what the token carries, which a tool plug-in's kind is
+    matched against."""
+    items = _items(scope, body)
+    if items is None:
+        return None
+    needs: set[str] = set()
+    for item in items:
+        resource = _item_resource(item)
+        mapped = scope.scopes.get(resource)
+        if mapped is not None:
+            needs.add(mapped)
+        elif scope.tools is not None and _is_kind(resource):
+            # Any held one admits it; the one asked for is the tool's at the access.
+            tool = min(_tool_scopes(resource, scope.tools, held)).rpartition(":")[0]
+            needs.add(f"{tool}:{scope.tools}")
+    return frozenset(needs)
+
+
 def _picks_tool(scope: ScopeBy, arguments: Mapping[str, Any]) -> bool:
     """Whether a :class:`ScopeBy` falls to a tool plug-in's scope for this call:
     its argument names a tool plug-in's kind, which it maps no scope to."""
@@ -200,6 +249,12 @@ class Call:
         """Whether the scopes that admit the call are read off what the token
         holds (a tool plug-in's): otherwise they are known before any token is."""
         scope = self.operation.scope
+        if isinstance(scope, ScopeAnyOf):
+            items = _items(scope, self.body) or []
+            return scope.tools is not None and any(
+                _item_resource(item) not in scope.scopes and _is_kind(_item_resource(item))
+                for item in items
+            )
         return isinstance(scope, ScopeOfTool) or (
             isinstance(scope, ScopeBy) and _picks_tool(scope, self.arguments)
         )
@@ -210,6 +265,14 @@ class Call:
         ``held`` is what the token carries, read only when
         :attr:`scopes_follow_token`."""
         return needed_scopes(self.operation, self.arguments, held)
+
+    def item_scopes(self, held: frozenset[str] = frozenset()) -> frozenset[str] | None:
+        """For an operation that says what each item it checks needs, and a
+        call naming its items, the scopes the call needs every one of, which
+        it needs in place of :meth:`scopes`; otherwise None. ``held`` is read
+        only when :attr:`scopes_follow_token`."""
+        scope = self.operation.scope
+        return item_scopes(scope, self.body, held) if isinstance(scope, ScopeAnyOf) else None
 
 
 class Calls:
@@ -232,9 +295,15 @@ class Calls:
         if client is None:
             raise TypeError("a PluginApi without a client sends its calls itself (send_call)")
         held = frozenset(await client.scopes())
-        needs = call.scopes(held)
-        if not any(_writes_imply_reads(scope, held) for scope in needs):
-            raise MissingScope(" ".join(sorted(needs)))
+        every = call.item_scopes(held)
+        if every is not None:
+            for scope in sorted(every):
+                if not _writes_imply_reads(scope, held):
+                    raise MissingScope(scope)
+        else:
+            needs = call.scopes(held)
+            if not any(_writes_imply_reads(scope, held) for scope in needs):
+                raise MissingScope(" ".join(sorted(needs)))
         return await client.send(
             call.operation.method, call.path, query=call.query, json_body=call.body
         )

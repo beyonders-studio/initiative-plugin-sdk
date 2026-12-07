@@ -166,6 +166,10 @@ function scopeProse(scope) {
     return `needs the scope its \`${scope.by}\` names${tools}`;
   }
   if ("tool" in scope) return `needs \`<tool kind>:${scope.access}\` for the tool its \`${scope.tool}\` is or sits in`;
+  if (scope.each !== undefined) {
+    const tools = scope.tools ? `, or for a tool plug-in's kind \`<tool kind>:${scope.tools}\`` : "";
+    return `needs, for each of its \`${scope.each}\`, the scope its resource names${tools}`;
+  }
   return `needs one of ${scope.any_of.map((one) => `\`${one}\``).join(", ")}`;
 }
 
@@ -216,6 +220,12 @@ function emit(spec) {
       }
       if (typeof scope === "object" && "by" in scope && scope.tools !== undefined && scope.tools !== "read" && scope.tools !== "write") {
         fail(`${id} needs ${scope.tools} on a tool plug-in's kinds, which is neither read nor write`);
+      }
+      if (typeof scope === "object" && "per" in scope && (scope.each !== undefined || scope.scopes !== undefined)) {
+        if (typeof scope.each !== "string" || typeof scope.scopes !== "object") fail(`${id} names its items' scopes without both each and scopes`);
+        if (scope.tools !== undefined && scope.tools !== "read" && scope.tools !== "write") {
+          fail(`${id} needs ${scope.tools} on a tool plug-in's kinds, which is neither read nor write`);
+        }
       }
       if (typeof scope === "object" && "tool" in scope) {
         if (!inPath.some((one) => one.name === scope.tool)) fail(`${id} picks its tool by ${scope.tool}, which is not a path parameter`);
@@ -302,14 +312,24 @@ const PREAMBLE = `import type { Scope } from "./contract.js";
 /**
  * The scope an operation needs: one scope; the scope an argument picks
  * (\`by\`), or with \`tools\` the tool plug-in's for a kind it maps no scope
- * to; any one of several, when Initiative checks each item (\`per\`); or a
- * tool plug-in's, \`<tool kind>:read\` or \`<tool kind>:write\`, for the tool
- * the kind an argument names is or sits in (\`tool\`).
+ * to; any one of several, when Initiative checks each item (\`per\`), and
+ * with \`each\` the scope of every item in the body's list \`each\`, picked
+ * by its resource (the item up to its last '.') from \`scopes\`, or with
+ * \`tools\` its tool's for a tool plug-in's kind, an item neither reaches
+ * being Initiative's to decide; or a tool plug-in's, \`<tool kind>:read\` or
+ * \`<tool kind>:write\`, for the tool the kind an argument names is or sits
+ * in (\`tool\`).
  */
 export type PluginApiScope =
   | Scope
   | { by: string; scopes: Readonly<Record<string, Scope>>; tools?: "read" | "write" }
-  | { per: string; any_of: readonly Scope[] }
+  | {
+      per: string;
+      any_of: readonly Scope[];
+      each?: string;
+      scopes?: Readonly<Record<string, Scope>>;
+      tools?: "read" | "write";
+    }
   | { tool: string; access: "read" | "write" };
 
 export interface PluginApiOperation {
