@@ -706,7 +706,7 @@ wheels = [
 
 [[package]]
 name = "initiative-plugin-sdk"
-version = "11.5.0"
+version = "11.5.1"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },
