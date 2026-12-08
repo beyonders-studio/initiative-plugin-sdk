@@ -1384,12 +1384,27 @@ function toolProblems(body: Manifest): ValidationProblem[] {
   if (body.plugin_kind !== "tool") {
     if (body.tool !== undefined) push("/tool", "only a tool plug-in declares a tool: its plugin_kind is 'tool'");
     (body.dashboards ?? []).forEach((dashboard, d) => {
+      const ranged = (dashboard.controls ?? []).some((control) => control.type === "date_range");
       dashboard.widgets.forEach((widget, w) => {
         if (widget.binding.source !== undefined || widget.binding.sql !== undefined) {
           push(`/dashboards/${d}/widgets/${w}/binding`, "a query tile is a tool plug-in's: this plug-in's tiles name its read endpoints");
         }
         if (widget.options !== undefined) {
           push(`/dashboards/${d}/widgets/${w}/options`, "only a built-in widget, a tool plug-in's tile, has options");
+        }
+        const dates = widget.binding.dates;
+        if (dates !== undefined) {
+          const where = `/dashboards/${d}/widgets/${w}/binding/dates`;
+          if (!ranged) push(where, "a tile follows the dashboard's dates only on a dashboard with a Date range in its controls");
+          if (dates.first === dates.last) push(where, "the first and the last day go to two different parameters");
+          // An endpoint that is not this plug-in's read is Initiative's to refuse.
+          const endpoint = (body.endpoints ?? []).find((candidate) => candidate.id === widget.binding.endpoint_id);
+          for (const end of ["first", "last"] as const) {
+            const param = endpoint?.params?.find((candidate) => candidate.key === dates[end]);
+            if (endpoint !== undefined && param?.type !== "date") {
+              push(`${where}/${end}`, `'${dates[end]}' is not a 'date' parameter of ${endpoint.id}`);
+            }
+          }
         }
       });
     });
@@ -1410,8 +1425,8 @@ function toolProblems(body: Manifest): ValidationProblem[] {
     dashboard.widgets.forEach((widget, w) => {
       const where = `/dashboards/${d}/widgets/${w}/binding`;
       const binding = widget.binding;
-      if (binding.endpoint_id !== undefined || binding.params !== undefined) {
-        push(where, "a tool plug-in has no endpoints: its tile's binding is { source: 'query', sql }");
+      if (binding.endpoint_id !== undefined || binding.params !== undefined || binding.dates !== undefined) {
+        push(where, "a tool plug-in has no endpoints: its tile's binding is { source: 'query', sql }, following the dates by a query naming in_date_range");
       } else if (binding.source !== "query" || !binding.sql) {
         push(where, "a tool plug-in's tile is a query: its binding is { source: 'query', sql }");
       }

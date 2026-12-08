@@ -2246,6 +2246,47 @@ describe("a tool plug-in", () => {
     expect(text).toContain("/dashboards/0/widgets/0/options: only a built-in widget, a tool plug-in's tile, has options");
   });
 
+  it("lets a service plug-in's tile follow its dashboard's dates by two date parameters", () => {
+    const read = {
+      id: "plugin.acme.tracker.due",
+      direction: "read",
+      params: [
+        { key: "from", type: "date", label: { en: "From" } },
+        { key: "to", type: "date", label: { en: "To" } },
+        { key: "q", type: "string", label: { en: "Search" } },
+      ],
+    };
+    const tile = (first: string, last: string) => ({
+      type: "due",
+      binding: { endpoint_id: read.id, dates: { first, last } },
+    });
+    const ranged = {
+      ...base(),
+      features: ["endpoints", "dashboards"],
+      endpoints: [read],
+      dashboards: [
+        {
+          uid: "0123456789ABCD",
+          public_id: "acme.due",
+          name: "Due",
+          controls: [{ type: "date_range", options: { range: "next-30-days" } }],
+          widgets: [tile("from", "to")],
+        },
+      ],
+    } as Manifest;
+    expect(messages(validateManifest(ranged))).not.toContain("/dates");
+
+    const unranged = {
+      ...ranged,
+      dashboards: [{ ...ranged.dashboards![0], controls: undefined, widgets: [tile("from", "q")] }],
+    } as Manifest;
+    const text = messages(validateManifest(unranged));
+    expect(text).toContain(
+      "/dashboards/0/widgets/0/binding/dates: a tile follows the dashboard's dates only on a dashboard with a Date range in its controls"
+    );
+    expect(text).toContain("/dashboards/0/widgets/0/binding/dates/last: 'q' is not a 'date' parameter of plugin.acme.tracker.due");
+  });
+
   it("is the only kind that carries a tool, and carries one", () => {
     const service = { ...base(), features: ["tool"], tool: countersTool() } as Manifest;
     expect(messages(validateManifest(service))).toContain("/tool: only a tool plug-in declares a tool: its plugin_kind is 'tool'");
