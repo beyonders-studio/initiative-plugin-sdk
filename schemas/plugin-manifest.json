@@ -249,7 +249,7 @@
     },
     "widgets": {
       "type": "array",
-      "maxItems": 12,
+      "maxItems": 32,
       "items": {
         "$ref": "#/$defs/widget"
       }
