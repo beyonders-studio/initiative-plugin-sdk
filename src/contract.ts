@@ -51,11 +51,11 @@ export const WEBHOOK_SCHEMES: readonly WebhookScheme[] = ["hmac_sha1", "hmac_sha
 export type WebhookEncoding = "base64" | "hex";
 export const WEBHOOK_ENCODINGS: readonly WebhookEncoding[] = ["base64", "hex"];
 
-export type ParamType = "bool" | "datetime" | "int" | "select" | "string" | "url";
-export const PARAM_TYPES: readonly ParamType[] = ["bool", "datetime", "int", "select", "string", "url"];
+export type ParamType = "bool" | "date" | "datetime" | "int" | "select" | "string" | "url";
+export const PARAM_TYPES: readonly ParamType[] = ["bool", "date", "datetime", "int", "select", "string", "url"];
 
-export type ReturnValueType = "bool" | "datetime" | "int" | "string" | "url";
-export const RETURN_VALUE_TYPES: readonly ReturnValueType[] = ["bool", "datetime", "int", "string", "url"];
+export type ReturnValueType = "bool" | "date" | "datetime" | "int" | "string" | "url";
+export const RETURN_VALUE_TYPES: readonly ReturnValueType[] = ["bool", "date", "datetime", "int", "string", "url"];
 
 export type Direction = "emit" | "read" | "write";
 export const DIRECTIONS: readonly Direction[] = ["emit", "read", "write"];
@@ -188,6 +188,8 @@ export const CAPS = {
   dashboardBindingParams: 12,
   dashboardWidgetOptions: 12,
   dashboardQueryLength: 20000,
+  dashboardControls: 1,
+  controlPickLength: 40,
   identifierLength: 64,
   toolKeyLength: 17,
   layoutNodes: 300,
@@ -345,7 +347,8 @@ export const FIELDS = {
   targetedChange: ["target", "set", "upsert", "remove"],
   listElement: ["ref", "value", "url", "text", "tone", "max", "state"],
   setting: ["key", "type", "label", "description", "unique", "assigned"],
-  bundledDashboard: ["uid", "public_id", "name", "description", "layout", "widgets"],
+  bundledDashboard: ["uid", "public_id", "name", "description", "layout", "widgets", "controls"],
+  bundledDashboardControl: ["id", "type", "options"],
   bundledDashboardWidget: ["id", "type", "title", "grid", "options", "binding"],
   endpointIdentity: ["kind", "key"],
   vendorAuth: ["header", "prefix"],
@@ -631,6 +634,13 @@ export interface GithubAppManifest {
 
 export interface EndpointParam {
   key: Identifier;
+  /**
+   * What the value is: 'string' text; 'int' a whole number; 'bool' true or
+   * false; 'date' a calendar day, 'YYYY-MM-DD'; 'datetime' an ISO 8601 date and
+   * time with its offset; 'url' an address; 'select' one of 'options'. Two
+   * 'date' parameters can take a dashboard's dates: see a bundled dashboard
+   * tile's 'dates'.
+   */
   type: ParamType;
   required?: boolean;
   label: LocalizedText;
@@ -2429,6 +2439,34 @@ export interface BundledDashboard {
     columns?: number;
   };
   widgets: BundledDashboardWidget[];
+  /**
+   * What a reader of the dashboard may change for every tile that follows it,
+   * as a community's own dashboard holds it: for now a Date range. A service
+   * plug-in's tile follows it by its binding's 'dates', a tool plug-in's by a
+   * query naming in_date_range. What a reader picks is theirs; the dashboard
+   * only says where it starts.
+   */
+  controls?: BundledDashboardControl[];
+}
+
+export interface BundledDashboardControl {
+  id?: Identifier;
+  type: "date_range";
+  options: {
+    /**
+     * The range it starts on, as Initiative spells one: 'last-30-days',
+     * 'next-8-weeks', 'this-month', 'previous-quarter', 'month-to-date', or
+     * 'YYYY-MM-DD..YYYY-MM-DD'. Initiative checks it when it publishes the
+     * dashboard.
+     */
+    range: string;
+    /**
+     * What it starts compared with: 'none' (the default), 'previous-period',
+     * 'previous-year' or 'previous-year-weekday'. A range reaching past today
+     * is compared with nothing.
+     */
+    compare?: string;
+  };
 }
 
 export interface BundledDashboardWidget {
@@ -2467,6 +2505,18 @@ export interface BundledDashboardWidget {
      */
     endpoint_id?: NamespacedId;
     params?: Record<string, string | number | boolean>;
+    /**
+     * A service plug-in's tile only. Which two of its read endpoint's 'date'
+     * parameters take the first and the last day of the dashboard's Date range,
+     * so the tile follows the range a reader picks, as a query naming
+     * in_date_range does. Initiative fills them on each call; a tile without it
+     * never sees the range. Both name parameters the endpoint declares as
+     * 'date', and not the same one.
+     */
+    dates?: {
+      first: Identifier;
+      last: Identifier;
+    };
     /**
      * 'query' for a tool plug-in's tile, whose data is 'sql'. Left out for a
      * service plug-in's, which names an endpoint.

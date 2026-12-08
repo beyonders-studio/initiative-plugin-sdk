@@ -577,7 +577,11 @@ export interface DashboardDeclaration<E, W> extends Omit<BundledDashboard, "widg
   widgets: Array<
     Omit<BundledDashboardWidget, "type" | "binding" | "options"> & {
       type: keyof W & string;
-      binding: { endpoint_id: ReadName<E>; params?: BundledDashboardWidget["binding"]["params"] };
+      binding: {
+        endpoint_id: ReadName<E>;
+        params?: BundledDashboardWidget["binding"]["params"];
+        dates?: BundledDashboardWidget["binding"]["dates"];
+      };
     }
   >;
 }
