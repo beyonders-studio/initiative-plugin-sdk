@@ -381,7 +381,7 @@
     "optionValueLength": 64,
     "accessHintScopes": 24,
     "requiresTerms": 10,
-    "widgets": 12,
+    "widgets": 32,
     "widgetEndpoints": 8,
     "endpoints": 64,
     "paramsPerEndpoint": 12,
