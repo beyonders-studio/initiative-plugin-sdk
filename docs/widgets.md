@@ -23,8 +23,8 @@ contract's size cap. A widget imports nothing at run time.
 ## Following a dashboard's dates
 
 A widget never sees the dashboard it sits on. To narrow by date, its read
-takes two `date` parameters (calendar days, `YYYY-MM-DD`) and answers what
-falls between them:
+takes two `date` parameters, each one calendar day (`YYYY-MM-DD`, not a
+`list`), and answers what falls between them:
 
 ```ts
 params: {

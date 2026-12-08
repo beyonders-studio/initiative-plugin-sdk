@@ -1401,8 +1401,9 @@ function toolProblems(body: Manifest): ValidationProblem[] {
           const endpoint = (body.endpoints ?? []).find((candidate) => candidate.id === widget.binding.endpoint_id);
           for (const end of ["first", "last"] as const) {
             const param = endpoint?.params?.find((candidate) => candidate.key === dates[end]);
-            if (endpoint !== undefined && param?.type !== "date") {
-              push(`${where}/${end}`, `'${dates[end]}' is not a 'date' parameter of ${endpoint.id}`);
+            // Each end takes one day, so a parameter holding a list of them is not one.
+            if (endpoint !== undefined && (param?.type !== "date" || param.list)) {
+              push(`${where}/${end}`, `'${dates[end]}' is not a single 'date' parameter of ${endpoint.id}`);
             }
           }
         }

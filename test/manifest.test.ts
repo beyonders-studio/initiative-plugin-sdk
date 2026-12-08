@@ -2254,6 +2254,7 @@ describe("a tool plug-in", () => {
         { key: "from", type: "date", label: { en: "From" } },
         { key: "to", type: "date", label: { en: "To" } },
         { key: "q", type: "string", label: { en: "Search" } },
+        { key: "days", type: "date", list: true, label: { en: "Days" } },
       ],
     };
     const tile = (first: string, last: string) => ({
@@ -2278,13 +2279,15 @@ describe("a tool plug-in", () => {
 
     const unranged = {
       ...ranged,
-      dashboards: [{ ...ranged.dashboards![0], controls: undefined, widgets: [tile("from", "q")] }],
+      dashboards: [{ ...ranged.dashboards![0], controls: undefined, widgets: [tile("days", "q")] }],
     } as Manifest;
     const text = messages(validateManifest(unranged));
     expect(text).toContain(
       "/dashboards/0/widgets/0/binding/dates: a tile follows the dashboard's dates only on a dashboard with a Date range in its controls"
     );
-    expect(text).toContain("/dashboards/0/widgets/0/binding/dates/last: 'q' is not a 'date' parameter of plugin.acme.tracker.due");
+    expect(text).toContain("/dashboards/0/widgets/0/binding/dates/last: 'q' is not a single 'date' parameter of plugin.acme.tracker.due");
+    // Each end takes one day, which a list of them is not.
+    expect(text).toContain("/dashboards/0/widgets/0/binding/dates/first: 'days' is not a single 'date' parameter of plugin.acme.tracker.due");
   });
 
   it("is the only kind that carries a tool, and carries one", () => {
