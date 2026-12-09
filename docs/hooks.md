@@ -167,12 +167,12 @@ connections: {
   `values` and its `access_token`. Check the account, then answer its values
   and label, or refuse.
 - `client.connectionToken(ref)` for the borrowed connection's handle answers
-  the lent connection's token, refreshed by Initiative. It keeps answering
-  while the lent connection still holds the values it held when the borrowed
-  one was connected. Once they change (another account), the lender is
-  uninstalled or switched off, or the community stops letting the borrower
-  call it, it is refused until an admin connects the borrowed connection
-  again.
+  the lent connection's token, renewed by Initiative. It keeps answering while
+  the lent connection holds the grant the borrowed one checked: renewing its
+  token keeps it, and connecting or saving it again, to the same account or
+  another, ends it. Once it ends, the lender is uninstalled or switched off,
+  or the community stops letting the borrower call it, it is refused until an
+  admin connects the borrowed connection again.
 - The token reaches whatever the lender's credential reaches. Lending is for
   plug-ins of one publisher, which answers for both.
 - The lender keeps its webhooks. The borrower hears the vendor through the
