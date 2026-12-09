@@ -290,7 +290,8 @@ export const FIELDS = {
   githubAppManifest: ["name", "url", "public", "default_permissions", "default_events"],
   endpointParam: ["key", "type", "required", "label", "options", "options_from", "list"],
   endpointReturn: ["key", "type", "label", "list", "of"],
-  connection: ["id", "scope", "label", "fields", "flow", "after_connect", "token", "access_hint", "health", "setup", "summary"],
+  connection: ["id", "scope", "label", "fields", "flow", "after_connect", "token", "access_hint", "health", "setup", "summary", "lend", "borrow"],
+  connectionBorrow: ["plugin", "connection"],
   connectionFlow: ["type", "authorize_url", "token_url", "client_id", "client_secret", "scopes", "pkce", "authorize_params", "install_url", "after_connect", "revoke", "revoke_url"],
   connectionToken: ["type", "exchange_url", "exchange_body", "iss", "key", "alg", "lifetime"],
   webhooks: ["verify", "dedup", "route", "events", "status"],
@@ -801,6 +802,46 @@ export interface Connection {
    * connection's setup is submitted.
    */
   summary?: NamespacedId;
+  /**
+   * Static connections only. True: another plug-in of the same publisher (the
+   * public id before its first '.') may use this connection through a
+   * connection of its own that names it in 'borrow', once the community lets
+   * that plug-in call this one ('plugins:<this public id>'). It is handed this
+   * connection's access token and non-secret values, so it reaches whatever the
+   * credential reaches. The connection itself, its flow, its refreshing and its
+   * webhook routing stay this plug-in's.
+   */
+  lend?: boolean;
+  /**
+   * Another plug-in's connection this one uses in place of a credential of its
+   * own.
+   */
+  borrow?: ConnectionBorrow;
+}
+
+/**
+ * Another plug-in's static connection that one of this plug-in's uses in place
+ * of a credential of its own. Container plug-ins only, on a static connection
+ * that declares no flow, token or health, whose fields are all managed and
+ * which sets 'after_connect'. The other plug-in is the same publisher's, its
+ * connection declares 'lend', and 'service.scopes' asks for 'plugins:<plugin>'.
+ * Connecting it sends the after_connect hook the lent connection's non-secret
+ * values and its access token, and stores what the hook answers along with the
+ * lent connection's values as they were. A token asked for it is the lent
+ * connection's, refreshed by Initiative, while the lent connection still holds
+ * those values. Once they change, the other plug-in is uninstalled or switched
+ * off, or the community stops letting this one call it, asking is refused until
+ * an admin connects it again.
+ */
+export interface ConnectionBorrow {
+  /**
+   * The lending plug-in's public id.
+   */
+  plugin: string;
+  /**
+   * The id of the connection it lends.
+   */
+  connection: Identifier;
 }
 
 /**

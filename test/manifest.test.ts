@@ -1495,6 +1495,70 @@ describe("connections Initiative runs", () => {
     expect(text).toContain("/connections/1/after_connect: after_connect beside the fields is for a static connection without a flow");
   });
 
+  const borrowing = (): Manifest => ({
+    ...base(),
+    service: { public_id: "acme.ledger", protocol: 1, scopes: ["plugins:acme.tracker"] },
+    connections: [
+      {
+        id: "tracker",
+        scope: "static",
+        label: { en: "Tracker" },
+        fields: [{ key: "account", type: "string", label: { en: "Account" }, managed: true }],
+        after_connect: true,
+        borrow: { plugin: "acme.tracker", connection: "workspace" },
+        setup: { label: { en: "Set up" } },
+      },
+    ],
+  });
+
+  it("takes a borrowed connection with managed fields, after_connect and the scope to call the lender", () => {
+    expect(validateManifest(borrowing())).toEqual([]);
+  });
+
+  it("borrows only what a lender keeps, from the same publisher, with the scope asked", () => {
+    const manifest = borrowing();
+    const connection = manifest.connections![0];
+    connection.fields = [{ key: "key", type: "secret", label: { en: "Key" } }];
+    delete connection.after_connect;
+    connection.lend = true;
+    connection.borrow = { plugin: "other.tracker", connection: "workspace" };
+    const text = messages(validateManifest(manifest));
+    expect(text).toContain("/connections/0/fields/0: a borrowed connection holds only the managed values");
+    expect(text).toContain("/connections/0/after_connect: a borrowed connection sets after_connect");
+    expect(text).toContain("/connections/0/lend: a borrowed connection is not lent again");
+    expect(text).toContain("/connections/0/borrow/plugin: only a plug-in of the same publisher ('acme') lends its connection");
+    expect(text).toContain("/connections/0/borrow/plugin: the service's scopes ask for 'plugins:other.tracker'");
+  });
+
+  it("refuses a borrowed connection a credential of its own, or one borrowed from itself", () => {
+    const manifest = borrowing();
+    const connection = manifest.connections![0];
+    connection.scope = "interactive";
+    connection.borrow = { plugin: "acme.ledger", connection: "workspace" };
+    manifest.service!.scopes = ["plugins:acme.ledger"];
+    connection.flow = {
+      type: "oauth2",
+      authorize_url: "https://tracker.example/authorize",
+      token_url: "https://tracker.example/token",
+      client_id: "id",
+    };
+    const text = messages(validateManifest(manifest));
+    expect(text).toContain("/connections/0/scope: a borrowed connection is static");
+    expect(text).toContain("/connections/0/flow: a borrowed connection has no flow of its own");
+    expect(text).toContain("/connections/0/borrow/plugin: a plug-in borrows another plug-in's connection, not one of its own");
+  });
+
+  it("lends only a static connection", () => {
+    const manifest = github();
+    manifest.connections![1].lend = true;
+    expect(messages(validateManifest(manifest))).toContain(
+      "/connections/1/lend: a lent connection is static"
+    );
+    const lent = github();
+    lent.connections![0].lend = true;
+    expect(validateManifest(lent)).toEqual([]);
+  });
+
   it("routes webhooks by a field of a static connection", () => {
     const interactive = github();
     interactive.webhooks!.route.connection = "account";

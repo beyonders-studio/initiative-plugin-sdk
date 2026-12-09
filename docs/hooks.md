@@ -134,6 +134,56 @@ hooks: {
 a declarative plug-in, which has no hook to ask, and a `summary` the community
 summary's rules refuse.
 
+## Another plug-in's connection
+
+A container plug-in can use a connection another plug-in of the same publisher
+already makes, instead of asking the admin for a credential of its own. The
+lender says so on its connection, and the borrower names it:
+
+```ts
+// acme.shop: the store's OAuth connection
+connections: { store: { scope: "static", flow: { /* … */ }, lend: true /* … */ } },
+
+// acme.stock: uses it
+service: { public_id: "acme.stock", scopes: ["plugins:acme.shop"] },
+connections: {
+  store: {
+    scope: "static",
+    label: { en: "Store" },
+    fields: [{ key: "domain", type: "string", label: { en: "Store address" }, managed: true }],
+    after_connect: true,
+    borrow: { plugin: "acme.shop", connection: "store" },
+    setup: { label: { en: "Sync the store" } },
+  },
+},
+```
+
+- The borrowed connection has no fields to type, no flow, no token and no
+  health of its own. Its fields are the managed values `after_connect`
+  answers.
+- It can be connected once the community has installed the lender and made
+  its connection, and lets the borrower call the lender (`plugins:<lender>`).
+  Connecting it runs `after_connect` with the lent connection's non-secret
+  `values` and its `access_token`. Check the account, then answer its values
+  and label, or refuse.
+- `client.connectionToken(ref)` for the borrowed connection's handle answers
+  the lent connection's token, refreshed by Initiative. It keeps answering
+  while the lent connection still holds the values it held when the borrowed
+  one was connected. Once they change (another account), the lender is
+  uninstalled or switched off, or the community stops letting the borrower
+  call it, it is refused until an admin connects the borrowed connection
+  again.
+- The token reaches whatever the lender's credential reaches. Lending is for
+  plug-ins of one publisher, which answers for both.
+- The lender keeps its webhooks. The borrower hears the vendor through the
+  lender's events ([Hearing Initiative's changes](deliveries.md)), not by
+  making webhooks of its own at the vendor.
+
+`validateManifest` refuses a borrowed connection that is not static, has a
+flow, token, health or typed field, lacks `after_connect` or the scope, names
+its own plug-in or another publisher's, or is in a declarative plug-in. It
+refuses `lend` on a connection that is not static.
+
 ## The community's own hooks
 
 Eight hooks are about the community's install rather than a connection: the

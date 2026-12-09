@@ -49,6 +49,7 @@ import {
   TOOL_COLUMNS,
   TOOL_LAYOUT_FIELDS,
   TOOL_SORT_FIELDS,
+  type Connection,
   type Endpoint,
   type FieldDisplay,
   type Feature,
@@ -262,7 +263,7 @@ export function validateManifest(manifest: unknown, options: { publicId?: string
     ...featureProblems(body),
     ...referenceProblems(body, options.publicId),
     ...permissionProblems(body),
-    ...connectionProblems(body),
+    ...connectionProblems(body, options.publicId),
     ...webhookProblems(body),
     ...setupProblems(body),
     ...checkProblems(body),
@@ -789,8 +790,53 @@ function permissionProblems(body: Manifest): ValidationProblem[] {
   return problems;
 }
 
-function connectionProblems(body: Manifest): ValidationProblem[] {
+/** What a connection that uses another plug-in's must and must not say. */
+function borrowProblems(
+  connection: Connection,
+  where: string,
+  owner: string | undefined,
+  asked: ReadonlySet<string>
+): ValidationProblem[] {
   const problems: ValidationProblem[] = [];
+  const borrow = connection.borrow!;
+  const push = (at: string, message: string) => problems.push({ where: `${where}${at}`, message });
+  if (connection.scope !== "static") push("/scope", "a borrowed connection is static: the community's own");
+  for (const key of ["flow", "token", "health"] as const) {
+    if (connection[key] !== undefined) {
+      push(`/${key}`, `a borrowed connection has no ${key} of its own: the lent connection is made and kept by the plug-in that lends it`);
+    }
+  }
+  if (connection.lend) push("/lend", "a borrowed connection is not lent again");
+  connection.fields.forEach((field, position) => {
+    if (field.managed !== true) {
+      push(`/fields/${position}`, "a borrowed connection holds only the managed values its after_connect hook answers");
+    }
+  });
+  if (!connection.after_connect) {
+    push("/after_connect", "a borrowed connection sets after_connect, which checks the account it is lent");
+  }
+  if (owner !== undefined) {
+    if (borrow.plugin === owner) {
+      push("/borrow/plugin", "a plug-in borrows another plug-in's connection, not one of its own");
+    } else if (publisher(borrow.plugin) !== publisher(owner)) {
+      push("/borrow/plugin", `only a plug-in of the same publisher ('${publisher(owner)}') lends its connection`);
+    }
+  }
+  if (!asked.has(`plugins:${borrow.plugin}`)) {
+    push("/borrow/plugin", `the service's scopes ask for 'plugins:${borrow.plugin}', which lets the community allow the borrowing`);
+  }
+  return problems;
+}
+
+/** A public id's publisher: the part before its first '.'. */
+function publisher(publicId: string): string {
+  return publicId.split(".", 1)[0];
+}
+
+function connectionProblems(body: Manifest, publicId: string | undefined): ValidationProblem[] {
+  const problems: ValidationProblem[] = [];
+  const owner = body.service?.public_id ?? publicId;
+  const asked = new Set(body.service?.scopes ?? []);
   const vendorKeys = new Set((body.vendor?.fields ?? []).map((field) => field.key));
   const settingKeys = new Set((body.settings ?? []).map((setting) => setting.key));
   const hosts = body.hosts ?? [];
@@ -806,7 +852,12 @@ function connectionProblems(body: Manifest): ValidationProblem[] {
         message: "an interactive connection declares a flow — each member authorizes their own account",
       });
     }
-    if (connection.scope === "static" && !flow && connection.fields.length === 0) {
+    if (connection.lend && connection.scope !== "static") {
+      problems.push({ where: `${where}/lend`, message: "a lent connection is static: the community's own credential" });
+    }
+    if (connection.borrow) {
+      problems.push(...borrowProblems(connection, where, owner, asked));
+    } else if (connection.scope === "static" && !flow && connection.fields.length === 0) {
       problems.push({
         where: `${where}/fields`,
         message: "a static connection without a flow declares at least one field for an admin to fill in",
@@ -1878,6 +1929,9 @@ function kindProblems(body: Manifest): ValidationProblem[] {
       }
       if (connection.flow?.revoke === "hook") push(`${where}/revoke`, "a declarative plug-in has no revoke hook");
       if (connection.setup) push(`/connections/${index}/setup`, "a declarative plug-in has no setup hook to ask");
+      if (connection.borrow) {
+        push(`/connections/${index}/borrow`, "a declarative plug-in's calls are made with its own connections: only a container plug-in borrows one");
+      }
     });
     if (body.webhooks && !body.webhooks.events && !body.webhooks.status) {
       push("/webhooks", "a declarative plug-in maps deliveries with 'events' or 'status': there is no hook to forward them to");
