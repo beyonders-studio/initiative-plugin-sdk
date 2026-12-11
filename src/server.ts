@@ -6,7 +6,7 @@
  * |---|---|
  * | `GET /healthz`, `GET /readyz` | the container runtime |
  * | `GET /.well-known/jwks.json` | a deployment that registers the plug-in's key by address |
- * | `GET /.well-known/initiative-plugin.json` | a deployment reading the plug-in's manifest document |
+ * | `GET /.well-known/initiative-plugin.json` | a deployment reading which release runs and its manifest |
  * | `GET, POST /v1/endpoints` | Initiative, with a context token |
  * | `POST /v1/hooks/{name}` | Initiative, with a lifecycle token |
  * | a page's path | a member's browser, inside Initiative's frame |
@@ -235,6 +235,8 @@ export function createPlugin(
   const env = options.env ?? process.env;
   const baseUrl = options.baseUrl ?? env.INITIATIVE_BASE_URL;
   if (!baseUrl) throw new TypeError("Initiative's address is required: set INITIATIVE_BASE_URL");
+  const version = plugin.listing?.version;
+  if (!version) throw new TypeError("the plug-in's release is required: declare `listing.version` in its definition");
   const publicBaseUrl = options.publicBaseUrl ?? env.INITIATIVE_PUBLIC_BASE_URL ?? baseUrl;
   const log = options.log ?? consoleLogger;
   const fetchImpl = options.fetch ?? fetch;
@@ -242,7 +244,7 @@ export function createPlugin(
   const context = (options.context ?? {}) as PluginContext;
   const key = pluginKey(options, env, log);
   const manifest = builtManifest(plugin, options.manifest);
-  const document = JSON.stringify(pluginDocument(manifest, { uid: plugin.uid, name: plugin.name }));
+  const document = JSON.stringify(pluginDocument(manifest, { uid: plugin.uid, name: plugin.name, version }));
   const served = publicJwks(key);
   for (const jwk of served.keys) log.info(`plug-in key fingerprint: ${jwkThumbprint(jwk)} (kid ${jwk.kid})`);
   const jwks = JSON.stringify(served);

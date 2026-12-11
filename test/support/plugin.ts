@@ -59,6 +59,7 @@ export function trackerPlugin() {
     publicId: "acme.tracker",
     uid: "K7M2QX8N4TVB9C",
     name: "Tracker",
+    listing: { publisher: "acme", summary: "Tickets.", avatar: "assets/avatar.png", version: "1.4.0" },
     scopes: ["projects:read", "plugins:acme.github"],
     callsPlugins: true,
     vendor: { fields: [{ key: "client_id", type: "string", required: true, label: { en: "Client id" } }] },

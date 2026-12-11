@@ -308,25 +308,26 @@ describe("the document a registrar actually fetches", () => {
   // the well-known path is well-formed and unregisterable — which is exactly
   // how the reference plug-in was wrong, with nothing on either side saying so.
   it("wraps a manifest in the envelope a registrar requires", () => {
-    const document = pluginDocument(base(), { uid: "K7M2QX8N4TVB9C", name: "Tracker" });
+    const document = pluginDocument(base(), { uid: "K7M2QX8N4TVB9C", name: "Tracker", version: "1.4.0" });
 
     expect(document.protocol_version).toBe(1);
     expect(document.public_id).toBe("acme.tracker");
     expect(document.kind).toBe("plugin");
     expect(document.uid).toBe("K7M2QX8N4TVB9C");
+    expect(document.version).toBe("1.4.0");
     expect(document.definition).toEqual(base());
   });
 
   it("leaves out what was not supplied rather than sending nulls", () => {
     // The document is hashed and re-checked; a key present as null is a byte
     // difference that says nothing.
-    const document = pluginDocument(base());
+    const document = pluginDocument(base(), { version: "1.4.0" });
     expect("uid" in document).toBe(false);
     expect("name" in document).toBe(false);
   });
 
   it("accepts what pluginDocument builds", () => {
-    expect(validateDocument(pluginDocument(base()))).toEqual([]);
+    expect(validateDocument(pluginDocument(base(), { version: "1.4.0" }))).toEqual([]);
   });
 
   it("refuses a bare manifest, which is the mistake worth catching", () => {
@@ -337,12 +338,20 @@ describe("the document a registrar actually fetches", () => {
   });
 
   it("refuses a protocol the registrar does not speak", () => {
-    const problems = validateDocument({ ...pluginDocument(base()), protocol_version: 2 });
+    const problems = validateDocument({ ...pluginDocument(base(), { version: "1.4.0" }), protocol_version: 2 });
     expect(messages(problems)).toContain("/protocol_version");
   });
 
+  it("refuses a document that does not name its release", () => {
+    // A deployment applies the manifest of the version that runs, so a build
+    // that cannot say which it is gets none.
+    const { version: _, ...unversioned } = pluginDocument(base(), { version: "1.4.0" });
+    expect(messages(validateDocument(unversioned))).toContain("/version");
+    expect(messages(validateDocument({ ...unversioned, version: " " }))).toContain("/version");
+  });
+
   it("refuses a kind that is not a plug-in", () => {
-    const problems = validateDocument({ ...pluginDocument(base()), kind: "tool" });
+    const problems = validateDocument({ ...pluginDocument(base(), { version: "1.4.0" }), kind: "tool" });
     expect(messages(problems)).toContain("/kind");
   });
 
@@ -350,13 +359,13 @@ describe("the document a registrar actually fetches", () => {
     // The registration is matched by the outer id and the capabilities are
     // namespaced under the inner one, so a mismatch is a real plug-in that half
     // works, and nothing downstream reports it.
-    const problems = validateDocument({ ...pluginDocument(base()), public_id: "acme.other" });
+    const problems = validateDocument({ ...pluginDocument(base(), { version: "1.4.0" }), public_id: "acme.other" });
 
     expect(messages(problems)).toContain("but the definition declares 'acme.tracker'");
   });
 
   it("reports the manifest's own problems, at their path inside it", () => {
-    const problems = validateDocument(pluginDocument({ ...base(), features: ["endpoints"] }));
+    const problems = validateDocument(pluginDocument({ ...base(), features: ["endpoints"] }, { version: "1.4.0" }));
 
     expect(messages(problems)).toContain("/definition/features");
   });

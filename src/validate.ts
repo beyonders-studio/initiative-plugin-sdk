@@ -78,8 +78,8 @@ export const PLUGIN_PROTOCOL_VERSION = 1;
 /**
  * The document served at {@link MANIFEST_PATH}, of which {@link Manifest} is one
  * field: the plug-in's identity beside what it declares it can do. A registrar
- * refuses anything without a `protocol_version`, a `public_id`, a `kind` and a
- * `definition`.
+ * refuses anything without a `protocol_version`, a `public_id`, a `kind`, a
+ * `version` and a `definition`.
  */
 export interface PluginDocument {
   protocol_version: number;
@@ -89,6 +89,12 @@ export interface PluginDocument {
   /** The catalog id: publisher-assigned, immutable, never reused. */
   uid?: string;
   name?: string;
+  /**
+   * The release this build is: its listing's `version`. A deployment applies
+   * that version's manifest from its catalog, never a newer one, and runs a
+   * plug-in that names no version, or one its catalog does not hold, not at all.
+   */
+  version: string;
   definition: Manifest;
 }
 
@@ -98,7 +104,7 @@ export interface PluginDocument {
  */
 export function pluginDocument(
   manifest: Manifest,
-  options: { uid?: string; name?: string } = {}
+  options: { uid?: string; name?: string; version: string }
 ): PluginDocument {
   return {
     protocol_version: manifest.service?.protocol ?? PLUGIN_PROTOCOL_VERSION,
@@ -106,6 +112,7 @@ export function pluginDocument(
     kind: "plugin",
     ...(options.uid ? { uid: options.uid } : {}),
     ...(options.name ? { name: options.name } : {}),
+    version: options.version,
     definition: manifest,
   };
 }
@@ -134,6 +141,12 @@ export function validateDocument(document: unknown): ValidationProblem[] {
   }
   if (body.kind !== "plugin") {
     problems.push({ where: "/kind", message: `must be '${"plugin"}'` });
+  }
+  if (typeof body.version !== "string" || !body.version.trim()) {
+    problems.push({
+      where: "/version",
+      message: "a served document must name the release it is — a deployment runs only a version its catalog holds",
+    });
   }
   if (body.definition === undefined) {
     problems.push({

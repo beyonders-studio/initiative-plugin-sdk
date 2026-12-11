@@ -22,6 +22,7 @@ from initiative_plugin_sdk import server
 from initiative_plugin_sdk._jws import b64url_encode
 from initiative_plugin_sdk.keys import generate_key, public_jwks, sign_jwt
 from initiative_plugin_sdk.server import (
+    MANIFEST_PATH,
     EndpointCall,
     HookBodyInvalid,
     HookCall,
@@ -29,12 +30,18 @@ from initiative_plugin_sdk.server import (
     Refused,
     SetupStep,
     SetupSteps,
+    plugin_document,
 )
 from initiative_plugin_sdk.statements import EntitlementStatements
 from initiative_plugin_sdk.tokens import CONTEXT_TOKEN_TYPE, JwksCache, TokenVerifier, audience_for
 
 PLATFORM = generate_key("platform-1")
 PUBLIC_ID = "acme.tracker"
+MANIFEST = {
+    "plugin_kind": "container",
+    "features": [],
+    "service": {"public_id": PUBLIC_ID, "protocol": 1},
+}
 OPEN = f"plugin.{PUBLIC_ID}.open-tickets"
 
 
@@ -151,6 +158,7 @@ def client(seen: list[Any]) -> TestClient:
         public={OPEN},
         statements=EntitlementStatements(listing_uid="K7M2QX8N4TVB9C", issuer_key_pem=None),
         jwks={"keys": []},
+        document=plugin_document(MANIFEST, version="1.4.0", uid="K7M2QX8N4TVB9C", name="Tracker"),
     )
     return TestClient(Starlette(routes=platform.routes()))
 
@@ -407,6 +415,25 @@ def test_takes_an_email_over_5_mb_where_every_other_hook_refuses_it(
 
 def test_serves_the_plug_ins_keys_when_given(client: TestClient) -> None:
     assert client.get("/.well-known/jwks.json").json() == {"keys": []}
+
+
+def test_serves_its_document_naming_the_release_it_is(client: TestClient) -> None:
+    assert client.get(MANIFEST_PATH).json() == {
+        "protocol_version": 1,
+        "public_id": PUBLIC_ID,
+        "kind": "plugin",
+        "uid": "K7M2QX8N4TVB9C",
+        "name": "Tracker",
+        "version": "1.4.0",
+        "definition": MANIFEST,
+    }
+
+
+def test_a_document_names_its_release() -> None:
+    # A deployment runs only a release its catalog holds, so a build that
+    # cannot say which it is would never run.
+    with pytest.raises(ValueError):
+        plugin_document(MANIFEST, version=" ")
 
 
 def _signed_statement(billing: Any, **claims: Any) -> str:
