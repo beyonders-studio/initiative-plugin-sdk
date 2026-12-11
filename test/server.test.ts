@@ -130,6 +130,7 @@ describe("what the plug-in publishes", () => {
       kind: "plugin",
       uid: "K7M2QX8N4TVB9C",
       name: "Tracker",
+      version: "1.4.0",
       definition: manifestOf(tracker.plugin, MODULES),
     });
   });
@@ -712,6 +713,11 @@ describe("starting", () => {
 
   it("refuses a declarative plug-in, which Initiative answers from its manifest", () => {
     expect(() => createPlugin(issuesPlugin(), { baseUrl: BASE })).toThrow(/declarative plug-in has no service to run/);
+  });
+
+  it("will not start without the release it is, which a deployment runs only when its catalog holds it", () => {
+    const { listing: _, ...unlisted } = trackerPlugin().plugin;
+    expect(() => createPlugin(unlisted, { baseUrl: BASE })).toThrow(/listing\.version/);
   });
 
   it("serves on node:http", async () => {

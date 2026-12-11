@@ -31,7 +31,7 @@ speaks `Request` and `Response`. `serve` runs it on `node:http`, on `PORT`
 |---|---|
 | `GET /healthz`, `GET /readyz` | Answer once the process is up. |
 | `GET /.well-known/jwks.json` | The plug-in's public key. |
-| `GET /.well-known/initiative-plugin.json` | The manifest document: the manifest with the plug-in's id, uid and name. |
+| `GET /.well-known/initiative-plugin.json` | The manifest document: the manifest with the plug-in's id, uid, name and release (`listing.version`). A deployment applies the manifest of the release that answers here, and runs none it does not hold. |
 | `GET, POST /v1/endpoints` | What the plug-in declares; Initiative's endpoint calls, on a context token. |
 | `POST /v1/hooks/{name}` | Initiative's hook calls, on a lifecycle token for that hook. |
 | a page's path | The page's handler. |

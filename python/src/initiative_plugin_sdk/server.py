@@ -5,6 +5,7 @@
 | ``POST /v1/endpoints`` | Initiative, with a context token, for one of the plug-in's endpoints |
 | ``POST /v1/hooks/{name}`` | Initiative, with a lifecycle token minted for that hook |
 | ``GET /.well-known/jwks.json`` | a deployment reading the plug-in's key by address, when given |
+| ``GET /.well-known/initiative-plugin.json`` | a deployment reading which release runs, when given |
 
 Each call is checked before its body is read: the token is verified
 (:class:`~initiative_plugin_sdk.tokens.TokenVerifier`) and spent
@@ -63,6 +64,11 @@ from initiative_plugin_sdk.tokens import (
 )
 
 logger = logging.getLogger(__name__)
+
+#: Where a plug-in serves its manifest document (:func:`plugin_document`).
+MANIFEST_PATH = "/.well-known/initiative-plugin.json"
+#: The wire protocol this SDK speaks.
+PLUGIN_PROTOCOL_VERSION = 1
 
 #: The most a request body may carry. A webhook Initiative forwards may hold up
 #: to 1 MiB, re-encoded as JSON text, where escaping can triple it.
@@ -291,6 +297,34 @@ def refusal(status: int, code: str, detail: str | None = None) -> JSONResponse:
     return JSONResponse(body, status_code=status, headers={"Cache-Control": "no-store"})
 
 
+def plugin_document(
+    manifest: Mapping[str, Any],
+    *,
+    version: str,
+    uid: str | None = None,
+    name: str | None = None,
+) -> dict[str, Any]:
+    """The document to serve at :data:`MANIFEST_PATH`: the manifest with the
+    plug-in's id, uid, name and release, the Node edition's ``pluginDocument``.
+
+    ``version`` is the release this build is, its listing's version. A
+    deployment applies that version's manifest from its catalog, never a newer
+    one, and runs a plug-in that names none, or one it does not hold, not at
+    all. Serve the same bytes every time."""
+    if not version.strip():
+        raise ValueError("a plug-in's document names the release it is")
+    service = manifest.get("service") or {}
+    return {
+        "protocol_version": service.get("protocol", PLUGIN_PROTOCOL_VERSION),
+        "public_id": service.get("public_id", ""),
+        "kind": "plugin",
+        **({"uid": uid} if uid else {}),
+        **({"name": name} if name else {}),
+        "version": version,
+        "definition": dict(manifest),
+    }
+
+
 class Platform:
     """The plug-in platform's routes, for one plug-in.
 
@@ -299,7 +333,8 @@ class Platform:
     as tokens name it, to its handler; ``public`` the endpoints other plug-ins
     may call. ``spent`` records the tokens taken: give replicas one they share.
     ``statements`` verifies the ``entitlement`` hook's statements. ``jwks``,
-    when given, is served at ``/.well-known/jwks.json``. ``max_body_bytes``
+    when given, is served at ``/.well-known/jwks.json``, and ``document``
+    (:func:`plugin_document`) at :data:`MANIFEST_PATH`. ``max_body_bytes``
     caps every body but the ``email`` hook's, which ``max_email_body_bytes``
     caps."""
 
@@ -313,6 +348,7 @@ class Platform:
         public: Collection[str] = (),
         statements: EntitlementStatements | None = None,
         jwks: Mapping[str, Any] | None = None,
+        document: Mapping[str, Any] | None = None,
         max_body_bytes: int = MAX_BODY_BYTES,
         max_email_body_bytes: int = MAX_EMAIL_BODY_BYTES,
     ) -> None:
@@ -323,6 +359,7 @@ class Platform:
         self.public = frozenset(public)
         self.statements = statements
         self.jwks = jwks
+        self.document = document
         self.max_body_bytes = max_body_bytes
         self.max_email_body_bytes = max_email_body_bytes
 
@@ -333,10 +370,15 @@ class Platform:
         ]
         if self.jwks is not None:
             routes.append(Route("/.well-known/jwks.json", self._keys, methods=["GET"]))
+        if self.document is not None:
+            routes.append(Route(MANIFEST_PATH, self._document, methods=["GET"]))
         return routes
 
     async def _keys(self, request: Request) -> Response:
         return JSONResponse(self.jwks)
+
+    async def _document(self, request: Request) -> Response:
+        return JSONResponse(self.document)
 
     async def endpoint(self, request: Request) -> Response:
         claims = await self._verified(request, lambda token: self.verifier.context(token))
