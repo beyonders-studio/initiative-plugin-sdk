@@ -46,7 +46,7 @@ import re
 import secrets
 import string
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol, runtime_checkable
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -59,6 +59,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from initiative_plugin_sdk._jws import json_segment, whole_number
 from initiative_plugin_sdk.tokens import IdTokenClaims
 from initiative_plugin_sdk.web._ended import RenewalUnavailable, SignInEnded
+from initiative_plugin_sdk.web.problems import problem
 from initiative_plugin_sdk.web.sealing import Unsealable
 from initiative_plugin_sdk.web.sessions import SessionPlace, SessionRefused, Sessions
 
@@ -231,7 +232,7 @@ def _error(error: str, status_code: int = 400) -> JSONResponse:
 
 
 def _not_found() -> JSONResponse:
-    return JSONResponse({"detail": "Not Found"}, status_code=404)
+    return problem(404, headers=_NO_STORE)
 
 
 def _redirect_kind(redirect_uri: str) -> Literal["https", "loopback"] | None:
@@ -704,16 +705,16 @@ class McpGate:
             await self.app(scope, receive, send)
             return
         if not self.authorization.enabled():
-            await _answer(send, 404, b'{"detail":"Not Found"}', [])
+            await _not_found()(scope, receive, send)
             return
         presented = [
             value.decode("latin-1") for key, value in scope["headers"] if key == b"authorization"
         ]
         if not presented:
-            await self._refuse(send, presented=False)
+            await self._refuse(presented=False)(scope, receive, send)
             return
         if len(presented) > 1:
-            await self._refuse(send, presented=True)
+            await self._refuse(presented=True)(scope, receive, send)
             return
         authorization = presented[0]
         scheme, _, token = authorization.partition(" ")
@@ -726,37 +727,16 @@ class McpGate:
         except SessionRefused:
             session = None
         if session is None or session.via != CLIENT:
-            await self._refuse(send, presented=True)
+            await self._refuse(presented=True)(scope, receive, send)
             return
         # The one Authorization checked here is the one a tool's call carries.
         state = {**scope.get("state", {}), VERIFIED_AUTHORIZATION: authorization}
         await self.app({**scope, "state": state}, receive, send)
 
-    async def _refuse(self, send: Send, *, presented: bool) -> None:
+    def _refuse(self, *, presented: bool) -> JSONResponse:
         challenge = f'Bearer resource_metadata="{self.authorization.resource_metadata_url}"'
         if presented:
             challenge += ', error="invalid_token"'
-        await _answer(
-            send,
-            401,
-            b'{"detail":"NOT_AUTHENTICATED"}',
-            [(b"www-authenticate", challenge.encode())],
+        return problem(
+            401, "NOT_AUTHENTICATED", headers={**_NO_STORE, "WWW-Authenticate": challenge}
         )
-
-
-async def _answer(
-    send: Send, status: int, body: bytes, headers: Iterable[tuple[bytes, bytes]]
-) -> None:
-    await send(
-        {
-            "type": "http.response.start",
-            "status": status,
-            "headers": [
-                (b"content-type", b"application/json"),
-                (b"content-length", str(len(body)).encode()),
-                (b"cache-control", b"no-store"),
-                *headers,
-            ],
-        }
-    )
-    await send({"type": "http.response.body", "body": body})

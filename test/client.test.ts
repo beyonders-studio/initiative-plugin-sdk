@@ -78,7 +78,7 @@ const fetchImpl = (async (input: string | URL | Request, init: RequestInit = {})
     return json(200, { access_token: `token-${issued}`, token_type: "Bearer", expires_in: 600, scope });
   }
   const answer = answers.get(`${request.method} ${new URL(request.url).pathname}`);
-  return answer ? answer(request) : json(404, { detail: "not_found" });
+  return answer ? answer(request) : json(404, { code: "not_found" });
 }) as typeof fetch;
 
 function decode(jwt: string): Record<string, unknown> {
@@ -290,9 +290,9 @@ describe("reaching Initiative", () => {
   });
 
   it("marks an API error that may pass as retryable", () => {
-    expect(new InitiativeApiError(503, null).retryable).toBe(true);
-    expect(new InitiativeApiError(429, null).retryable).toBe(true);
-    expect(new InitiativeApiError(404, null).retryable).toBe(false);
+    expect(new InitiativeApiError(503, undefined).retryable).toBe(true);
+    expect(new InitiativeApiError(429, undefined).retryable).toBe(true);
+    expect(new InitiativeApiError(404, undefined).retryable).toBe(false);
   });
 });
 
@@ -318,17 +318,17 @@ describe("calls", () => {
 
   it("sends a call answered 401 once more, on a fresh token", async () => {
     let calls = 0;
-    answers.set("GET /api/v1/c/0/projects/", () => (++calls === 1 ? json(401, { detail: "expired" }) : json(200, [])));
+    answers.set("GET /api/v1/c/0/projects/", () => (++calls === 1 ? json(401, { code: "expired" }) : json(200, [])));
     await initiative().asInstallation("gapp_1").request("GET", "/projects/", { scope: "projects:read" });
     const projects = sent.filter((one) => one.url.endsWith("/projects/"));
     expect(projects.map((one) => one.authorization)).toEqual(["Bearer token-1", "Bearer token-2"]);
   });
 
-  it("raises Initiative's detail on a refusal", async () => {
-    answers.set("POST /api/v1/plugin-platform/installation/connections/cref_1/token", () => json(409, { detail: "PLUGIN_CHANNEL_CONNECTION_EXPIRED" }));
+  it("raises Initiative's code on a refusal", async () => {
+    answers.set("POST /api/v1/plugin-platform/installation/connections/cref_1/token", () => json(409, { code: "PLUGIN_CHANNEL_CONNECTION_EXPIRED" }));
     const error = await initiative().asInstallation("gapp_1").connectionToken("cref_1").catch((caught) => caught);
     expect(error).toBeInstanceOf(InitiativeApiError);
-    expect(error).toMatchObject({ status: 409, detail: "PLUGIN_CHANNEL_CONNECTION_EXPIRED" });
+    expect(error).toMatchObject({ status: 409, code: "PLUGIN_CHANNEL_CONNECTION_EXPIRED" });
   });
 
   it("calls another plug-in through Initiative, needing plugins:<its public id>", async () => {
@@ -605,7 +605,7 @@ describe("the installation itself", () => {
       reason: null,
     });
     expect(entitlementMetrics().statements.applied).toBe(before + 1);
-    answers.set("GET /api/v1/plugin-platform/installation/entitlement", () => json(404, { detail: "NO_ENTITLEMENT" }));
+    answers.set("GET /api/v1/plugin-platform/installation/entitlement", () => json(404, { code: "NO_ENTITLEMENT" }));
     expect(await client.entitlement()).toBeNull();
   });
 
@@ -684,8 +684,8 @@ describe("the installation itself", () => {
   it("lists every installation, following the pages to the end", async () => {
     answers.set("GET /api/v1/plugin-platform/installations", (request) =>
       new URL(request.url).searchParams.get("page") === "2"
-        ? json(200, [{ installation: "gapp_2", active: false }])
-        : json(200, [{ installation: "gapp_1", active: true }], { Link: '</api/v1/plugin-platform/installations?page=2>; rel="next"' })
+        ? json(200, { items: [{ installation: "gapp_2", active: false }] })
+        : json(200, { items: [{ installation: "gapp_1", active: true }] }, { Link: '</api/v1/plugin-platform/installations?page=2>; rel="next"' })
     );
     expect(await initiative().installations()).toEqual([
       { installation: "gapp_1", active: true },
@@ -697,7 +697,7 @@ describe("the installation itself", () => {
 
   it("does not follow a next page to another origin", async () => {
     answers.set("GET /api/v1/plugin-platform/installations", () =>
-      json(200, [{ installation: "gapp_1", active: true }], {
+      json(200, { items: [{ installation: "gapp_1", active: true }] }, {
         Link: '<https://elsewhere.example/api/v1/plugin-platform/installations?page=2>; rel="next"',
       })
     );
@@ -755,9 +755,9 @@ describe("backup parts", () => {
   });
 
   const refusals: Array<[number, unknown, string]> = [
-    [409, { detail: "PART_CLOSED" }, "the part was already uploaded (409): PART_CLOSED"],
+    [409, { code: "PART_CLOSED", detail: "Already uploaded" }, "the part was already uploaded (409) PART_CLOSED: Already uploaded"],
     [413, null, "the part is over the backup's upload limit (413)"],
-    [401, { detail: "PART_TOKEN_EXPIRED" }, "Initiative answered 401: PART_TOKEN_EXPIRED"],
+    [401, { code: "PART_TOKEN_EXPIRED" }, "Initiative answered 401 PART_TOKEN_EXPIRED"],
     [200, {}, "Initiative answered 200"],
   ];
   for (const [status, body, says] of refusals) {
@@ -800,7 +800,7 @@ describe("backup parts", () => {
   });
 
   it("says why a download, an id map or a report was refused, and refuses an id map that is not one, user ids among them", async () => {
-    answer = () => json(401, { detail: "PART_TOKEN_EXPIRED" });
+    answer = () => json(401, { code: "PART_TOKEN_EXPIRED" });
     await expect(fetchRestorePart(restore, { fetch: partFetch })).rejects.toMatchObject({ name: "BackupPartError", status: 401 });
     await expect(fetchIdMap(restore, { fetch: partFetch })).rejects.toMatchObject({ status: 401 });
     await expect(reportRestore(restore, { status: "done" }, { fetch: partFetch })).rejects.toMatchObject({ status: 401 });

@@ -52,7 +52,7 @@ class Initiative_:
             )
         route = self.routes.get(f"{request.method} {request.url.path}")
         if route is None:
-            return httpx2.Response(404, json={"detail": "not_found"})
+            return httpx2.Response(404, json={"code": "not_found"})
         return route(request) if callable(route) else route
 
     def initiative(self, **options: Any) -> Initiative:
@@ -136,9 +136,7 @@ async def test_drops_expired_tokens_from_the_cache(initiative: Initiative_) -> N
 async def test_sends_a_call_answered_401_once_more_on_a_fresh_token(
     initiative: Initiative_,
 ) -> None:
-    answers = iter(
-        [httpx2.Response(401, json={"detail": "expired"}), httpx2.Response(200, json=[])]
-    )
+    answers = iter([httpx2.Response(401, json={"code": "expired"}), httpx2.Response(200, json=[])])
     initiative.routes["GET /api/v1/c/0/projects/"] = lambda request: next(answers)
     await (
         initiative.initiative()
@@ -164,13 +162,13 @@ def test_writing_implies_reading() -> None:
     assert not grants(["projects:read"], "projects:write")
 
 
-async def test_raises_initiatives_detail(initiative: Initiative_) -> None:
+async def test_raises_initiatives_code(initiative: Initiative_) -> None:
     initiative.routes["POST /api/v1/plugin-platform/installation/connections/cref_1/token"] = (
-        httpx2.Response(409, json={"detail": "PLUGIN_CHANNEL_CONNECTION_EXPIRED"})
+        httpx2.Response(409, json={"code": "PLUGIN_CHANNEL_CONNECTION_EXPIRED"})
     )
     with pytest.raises(InitiativeApiError) as failed:
         await initiative.initiative().as_installation("gref_1").connection_token("cref_1")
-    assert (failed.value.status, failed.value.detail) == (409, "PLUGIN_CHANNEL_CONNECTION_EXPIRED")
+    assert (failed.value.status, failed.value.code) == (409, "PLUGIN_CHANNEL_CONNECTION_EXPIRED")
     assert not failed.value.retryable
 
 
@@ -187,10 +185,10 @@ async def test_follows_pages_but_never_off_initiatives_origin(initiative: Initia
         [
             httpx2.Response(
                 200,
-                json=[{"installation": "gref_1", "active": True}],
+                json={"items": [{"installation": "gref_1", "active": True}]},
                 headers={"Link": '</api/v1/plugin-platform/installations?page=2>; rel="next"'},
             ),
-            httpx2.Response(200, json=[{"installation": "gref_2", "active": False}]),
+            httpx2.Response(200, json={"items": [{"installation": "gref_2", "active": False}]}),
         ]
     )
     initiative.routes["GET /api/v1/plugin-platform/installations"] = lambda request: next(pages)
@@ -202,7 +200,7 @@ async def test_follows_pages_but_never_off_initiatives_origin(initiative: Initia
 
     initiative.routes["GET /api/v1/plugin-platform/installations"] = httpx2.Response(
         200,
-        json=[],
+        json={"items": []},
         headers={"Link": '<https://elsewhere.example/next>; rel="next"'},
     )
     with pytest.raises(InitiativeApiError):

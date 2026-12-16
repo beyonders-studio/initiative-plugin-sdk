@@ -80,7 +80,7 @@ const fetchImpl = (async (input: string | URL | Request, init: RequestInit = {})
       refresh_token: "irt_next",
     });
   }
-  return json(404, { detail: "not_found" });
+  return json(404, { code: "NOT_FOUND" });
 }) as typeof fetch;
 
 const initiative = () =>

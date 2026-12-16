@@ -39,7 +39,7 @@ this order, and refuses it at the first failure:
 
 Only then is your hook called, with `version` and `values` taken from the
 verified claims and nothing else in the body. A refused statement is answered
-`422 {"error": "statement-refused", "detail": "<reason>"}` and never reaches
+422 with the `code` `statement-refused` and the reason as `detail`, and never reaches
 your hook; `client.entitlement()` throws `EntitlementStatementError`, whose
 `reason` is one of `no-key`, `bad-key`, `malformed`, `alg`, `typ`,
 `signature`, `iss`, `listing`, `community` or `claims`.

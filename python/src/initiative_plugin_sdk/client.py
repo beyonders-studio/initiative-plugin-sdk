@@ -101,13 +101,26 @@ class ConsentRequired(InitiativeRefused):
 
 
 class InitiativeApiError(Exception):
-    """A call to Initiative answered with an error status, and its ``detail``."""
+    """A call to Initiative answered with an error status: the ``code`` a
+    program reads and the ``detail`` a person does, where it carried them."""
 
-    def __init__(self, status: int, detail: object) -> None:
-        suffix = f": {detail}" if isinstance(detail, str) else ""
-        super().__init__(f"Initiative answered {status}{suffix}")
+    def __init__(self, status: int, code: str | None, detail: str | None = None) -> None:
+        said = (f" {code}" if code else "") + (f": {detail}" if detail else "")
+        super().__init__(f"Initiative answered {status}{said}")
         self.status = status
+        self.code = code
         self.detail = detail
+
+    @classmethod
+    def of(cls, status: int, body: object) -> InitiativeApiError:
+        """The refusal an error answer's ``body`` (RFC 9457) holds."""
+        told = body if isinstance(body, dict) else {}
+        code, detail = told.get("code"), told.get("detail")
+        return cls(
+            status,
+            code if isinstance(code, str) else None,
+            detail if isinstance(detail, str) else None,
+        )
 
     @property
     def retryable(self) -> bool:
@@ -291,10 +304,13 @@ class Initiative:
             response = await self.send(None, "GET", url)
             body = _json(response)
             if response.is_error:
-                raise InitiativeApiError(response.status_code, _detail(body))
-            if not isinstance(body, list):
-                raise InitiativeApiError(response.status_code, "installations: expected an array")
-            for item in body:
+                raise InitiativeApiError.of(response.status_code, body)
+            items = body.get("items") if isinstance(body, dict) else None
+            if not isinstance(items, list):
+                raise InitiativeApiError(
+                    response.status_code, None, "installations: expected a list"
+                )
+            for item in items:
                 if isinstance(item, dict):
                     found.append(
                         Installation(
@@ -601,7 +617,7 @@ class Client:
             "POST", path, f"plugins:{public_id}", {"params": dict(params or {})}
         )
         if not isinstance(body, dict) or not isinstance(body.get("result"), dict):
-            raise InitiativeApiError(200, "call: the plug-in answered without a result")
+            raise InitiativeApiError(200, None, "call: the plug-in answered without a result")
         return body
 
     # -- the installation's own -------------------------------------------
@@ -628,7 +644,7 @@ class Client:
         )
         access_token = text(body.get("access_token"))
         if access_token is None:
-            raise InitiativeApiError(200, "connection token: no access_token")
+            raise InitiativeApiError(200, None, "connection token: no access_token")
         expires_at = body.get("expires_at")
         return ConnectionToken(
             access_token,
@@ -770,7 +786,7 @@ class Client:
             return response.content
         body = _json(response)
         if response.is_error:
-            raise InitiativeApiError(response.status_code, _detail(body))
+            raise InitiativeApiError.of(response.status_code, body)
         return body
 
 
@@ -793,7 +809,7 @@ def _same_origin(link: str, came_from: str) -> str:
     resolved = urljoin(came_from, link)
     if urlsplit(resolved)[:2] != urlsplit(came_from)[:2]:
         raise InitiativeApiError(
-            200, f"the next page is at another origin ({urlsplit(resolved).netloc})"
+            200, None, f"the next page is at another origin ({urlsplit(resolved).netloc})"
         )
     return resolved
 
@@ -805,7 +821,3 @@ def _json(response: httpx2.Response) -> Any:
         return response.json()
     except ValueError:
         return None
-
-
-def _detail(body: object) -> object:
-    return body.get("detail") if isinstance(body, dict) else None

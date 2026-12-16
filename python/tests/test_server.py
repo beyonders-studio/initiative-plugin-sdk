@@ -8,6 +8,7 @@ import json
 import logging
 import time
 import uuid
+from http import HTTPStatus
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +44,12 @@ MANIFEST = {
     "service": {"public_id": PUBLIC_ID, "protocol": 1},
 }
 OPEN = f"plugin.{PUBLIC_ID}.open-tickets"
+
+
+def refusal(status: int, code: str, detail: str | None = None) -> dict[str, Any]:
+    """A refusal's body (RFC 9457)."""
+    body = {"title": HTTPStatus(status).phrase, "status": status, "code": code}
+    return body | ({"detail": detail} if detail else {})
 
 
 def token(**claims: Any) -> str:
@@ -186,7 +193,7 @@ def test_takes_each_token_once(client: TestClient) -> None:
     assert post(client, "/v1/endpoints", {"endpoint": OPEN}, once).status_code == 200
     again = post(client, "/v1/endpoints", {"endpoint": OPEN}, once)
     assert again.status_code == 401
-    assert again.json() == {"error": "unauthorized", "detail": "this token was already used"}
+    assert again.json() == refusal(401, "unauthorized", "this token was already used")
 
 
 def test_refuses_a_call_without_a_token_or_with_another_kind(client: TestClient) -> None:
@@ -222,14 +229,14 @@ def test_answers_a_handlers_refusal_and_hides_its_failure(client: TestClient) ->
         {"endpoint": OPEN, "params": {"project": "refuse"}},
         endpoint_token(),
     )
-    assert (refused.status_code, refused.json()) == (409, {"error": "PROJECT_CLOSED"})
+    assert (refused.status_code, refused.json()) == (409, refusal(409, "PROJECT_CLOSED"))
     failed = post(
         client,
         "/v1/endpoints",
         {"endpoint": OPEN, "params": {"project": "crash"}},
         endpoint_token(),
     )
-    assert (failed.status_code, failed.json()) == (500, {"error": "internal"})
+    assert (failed.status_code, failed.json()) == (500, refusal(500, "internal"))
 
 
 def test_answers_an_unknown_hook_404_before_reading_its_token(client: TestClient) -> None:
@@ -280,7 +287,7 @@ def test_answers_500_for_steps_initiative_would_not_take(
         elsewhere = call_setup(client, values={"suggest": "elsewhere"})
         # More steps than the contract's cap.
         many = call_setup(client, values={"more": 7})
-    assert (elsewhere.status_code, elsewhere.json()) == (500, {"error": "internal"})
+    assert (elsewhere.status_code, elsewhere.json()) == (500, refusal(500, "internal"))
     assert many.status_code == 500
     assert 'steps/1/questions/0/value "elsewhere" is not one of its options' in caplog.text
     assert "steps: 9, more than 8" in caplog.text
@@ -292,7 +299,7 @@ def test_refuses_setup_answers_that_are_not_each_a_key_and_a_value(
     bad = call_setup(client, values={}, answers={"location-1": 3})
     assert (bad.status_code, bad.json()) == (
         400,
-        {"error": "invalid-request", "detail": "not a setup call"},
+        refusal(400, "invalid-request", "not a setup call"),
     )
     assert seen == []
 
@@ -325,7 +332,7 @@ def test_refuses_a_statement_before_its_handler_runs(client: TestClient, seen: l
     answer = post(client, "/v1/hooks/entitlement", {"statement": "abc"}, hook_token("entitlement"))
     assert (answer.status_code, answer.json()) == (
         422,
-        {"error": "statement-refused", "detail": "no-key"},
+        refusal(422, "statement-refused", "no-key"),
     )
     assert seen == []
 
@@ -354,7 +361,7 @@ def test_refuses_every_statement_without_billings_key(seen: list[Any]) -> None:
 
     assert (answer.status_code, answer.json()) == (
         422,
-        {"error": "statement-refused", "detail": "no-key"},
+        refusal(422, "statement-refused", "no-key"),
     )
     assert seen == []
 
@@ -393,7 +400,7 @@ def test_refuses_an_email_hook_body_that_is_not_one(client: TestClient, seen: li
         answer = call_email(client, body)
         assert (answer.status_code, answer.json()) == (
             400,
-            {"error": "invalid-request", "detail": "not an email call"},
+            refusal(400, "invalid-request", "not an email call"),
         )
     assert seen == []
 
@@ -503,5 +510,5 @@ def test_a_statement_is_taken_only_for_the_hooks_community(
     if status == 204:
         assert [statement.community_ref for statement in seen] == ["gref_1"]
     else:
-        assert answer.json() == {"error": "statement-refused", "detail": "community"}
+        assert answer.json() == refusal(422, "statement-refused", "community")
         assert seen == []
