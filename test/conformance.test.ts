@@ -162,7 +162,7 @@ describe("conformance: the token endpoint", () => {
       });
       const answer = await initiative
         .asInstallation("gref_1")
-        .request("GET", "/projects/", { scope: "projects:read" })
+        .request("GET", "/projects", { scope: "projects:read" })
         .then(
           () => ({ expect: "token" }),
           (error) => {
@@ -199,7 +199,7 @@ describe("conformance: the assertion", () => {
         key: loadPrivateKey(pluginKey.privateKeyPem, "plugin-1"),
         fetch: fetchImpl,
       });
-      await initiative.asInstallation("gref_1").request("GET", "/projects/", { scope: "projects:read" });
+      await initiative.asInstallation("gref_1").request("GET", "/projects", { scope: "projects:read" });
       const [sent] = requests;
       expect(sent!.url).toBe(vector.request);
       const { iss, sub, aud, iat, exp } = sent!.assertion as Record<string, number | string>;

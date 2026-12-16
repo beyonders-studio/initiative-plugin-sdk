@@ -17,7 +17,7 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
+import { createServer, STATUS_CODES, type IncomingHttpHeaders, type Server } from "node:http";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 
@@ -162,7 +162,8 @@ export class MemorySpentTokens implements SpentTokens {
 }
 
 /**
- * A handler's refusal: answered with `status` and `{ error: code, detail }`.
+ * A handler's refusal: answered with `status`, and `code` and `detail` in the
+ * standard error body (RFC 9457).
  * Anything else a handler throws is answered 500.
  */
 export class EndpointError extends Error {
@@ -514,7 +515,7 @@ export function createPlugin(
       return await run();
     } catch (error) {
       if (error instanceof EndpointError) {
-        return json(error.status, error.detail === undefined ? { error: error.code } : { error: error.code, detail: error.detail });
+        return refuse(error.status, error.code, error.detail);
       }
       log.error(`${what} failed`, error);
       return refuse(500, "internal");
@@ -862,10 +863,10 @@ function json(status: number, body: unknown): Response {
   return text(status, JSON.stringify(body));
 }
 
-function text(status: number, body: string): Response {
+function text(status: number, body: string, type = "application/json; charset=utf-8"): Response {
   return new Response(body, {
     status,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+    headers: { "Content-Type": type, "Cache-Control": "no-store" },
   });
 }
 
@@ -873,8 +874,9 @@ function empty(status: number): Response {
   return new Response(null, { status, headers: { "Cache-Control": "no-store" } });
 }
 
+/** A refusal, as the standard error body (RFC 9457). */
 function refuse(status: number, code: string, detail?: string): Response {
-  return json(status, detail === undefined ? { error: code } : { error: code, detail });
+  return text(status, JSON.stringify({ title: STATUS_CODES[status], status, detail, code }), "application/problem+json");
 }
 
 /** A hook the plug-in may define, other than a schedule. */

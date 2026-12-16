@@ -281,7 +281,7 @@ def test_refuses_an_unsafe_request_carrying_the_cookie_from_another_site(
     answer = guarded().post("/change", headers=headers)
     assert (answer.status_code == 200) == allowed
     if not allowed:
-        assert answer.json() == {"detail": "CROSS_SITE_REQUEST"}
+        assert answer.json() == {"title": "Forbidden", "status": 403, "code": "CROSS_SITE_REQUEST"}
 
 
 def test_lets_a_safe_request_through_from_anywhere() -> None:

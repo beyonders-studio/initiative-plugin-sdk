@@ -49,7 +49,9 @@ RESERVED = frozenset({"self", "body"})
 
 
 def ref_name(ref: str, models: set[str]) -> str:
-    name = ref.rsplit("/", 1)[-1]
+    """The model a reference names: ``ItemList_TagRead_`` is ``ItemListTagRead``
+    in models.py."""
+    name = "".join(part[:1].upper() + part[1:] for part in ref.rsplit("/", 1)[-1].split("_"))
     if name not in models:
         raise SystemExit(f"{ref} has no model of that name in models.py")
     return name

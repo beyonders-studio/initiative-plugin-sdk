@@ -11,7 +11,8 @@ Each call is checked before its body is read: the token is verified
 (:class:`~initiative_plugin_sdk.tokens.TokenVerifier`) and spent
 (:class:`~initiative_plugin_sdk.tokens.SpentTokens`), since Initiative signs a
 fresh token for every call and every retry. Only then is the body read, up to
-:data:`MAX_BODY_BYTES`. A refusal answers ``{"error": code, "detail": sentence}``.
+:data:`MAX_BODY_BYTES`. A refusal answers the standard error body (RFC 9457), its
+``code`` for a program and its ``detail`` for a person.
 
 **Endpoints.** The body names the endpoint, which must be the one the token
 was minted for, and carries its ``params``. A call another plug-in made
@@ -62,6 +63,7 @@ from initiative_plugin_sdk.tokens import (
     TokenVerifier,
     spent_until,
 )
+from initiative_plugin_sdk.web.problems import problem
 
 logger = logging.getLogger(__name__)
 
@@ -270,7 +272,7 @@ EndpointHandler = Callable[[EndpointCall], Awaitable[Mapping[str, Any]]]
 
 
 class Refused(Exception):
-    """A handler's refusal, answered with ``status`` and ``{"error": code, "detail": detail}``."""
+    """A handler's refusal, answered with ``status``, ``code`` and ``detail``."""
 
     def __init__(self, status: int, code: str, detail: str | None = None) -> None:
         super().__init__(f"{code}: {detail}" if detail else code)
@@ -291,10 +293,7 @@ class _TooLarge(Exception):
 
 
 def refusal(status: int, code: str, detail: str | None = None) -> JSONResponse:
-    body: dict[str, Any] = {"error": code}
-    if detail is not None:
-        body["detail"] = detail
-    return JSONResponse(body, status_code=status, headers={"Cache-Control": "no-store"})
+    return problem(status, code, detail, headers={"Cache-Control": "no-store"})
 
 
 def plugin_document(

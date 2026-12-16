@@ -312,10 +312,12 @@ export class ConsentRequiredError extends InitiativeAuthError {
 export class InitiativeApiError extends Error {
   constructor(
     readonly status: number,
-    /** Initiative's machine-readable `detail`, when the body carried one. */
-    readonly detail: unknown
+    /** Initiative's machine-readable code, when the answer carried one. */
+    readonly code: string | undefined,
+    /** What went wrong, in a sentence, when the answer carried one. */
+    readonly detail?: string
   ) {
-    super(`Initiative answered ${status}${typeof detail === "string" ? `: ${detail}` : ""}`);
+    super(`Initiative answered ${status}${told(code, detail)}`);
     this.name = "InitiativeApiError";
   }
 
@@ -565,9 +567,11 @@ export class Initiative {
     while (url !== null) {
       const response: Response = await this.tokens.send(null, url, { headers: { Accept: "application/json" } });
       const body = await readJson(response);
-      if (!response.ok) throw new InitiativeApiError(response.status, detailOf(body));
-      if (!Array.isArray(body)) throw new InitiativeApiError(response.status, "installations: expected an array");
-      for (const item of body as Array<Record<string, unknown>>) {
+      if (!response.ok) throw new InitiativeApiError(response.status, ...refusalOf(body));
+      if (!isRecord(body) || !Array.isArray(body.items)) {
+        throw new InitiativeApiError(response.status, undefined, "installations: expected a list");
+      }
+      for (const item of body.items as Array<Record<string, unknown>>) {
         installations.push({ installation: String(item.installation ?? ""), active: item.active !== false });
       }
       const next = nextLink(response.headers.get("link"));
@@ -717,7 +721,7 @@ export class Client {
     const path = `/plugin-platform/plugins/${encodeURIComponent(publicId)}/endpoints/${encodeURIComponent(endpointId)}`;
     const body = await this.call("POST", path, { scope: `plugins:${publicId}`, body: { params } });
     if (!isRecord(body) || !isRecord(body.result)) {
-      throw new InitiativeApiError(200, "call: the plug-in answered without a result");
+      throw new InitiativeApiError(200, undefined, "call: the plug-in answered without a result");
     }
     return body as unknown as InvokeOutcome;
   }
@@ -778,7 +782,7 @@ export class Client {
       `/connections/${encodeURIComponent(connectionRef)}/token`
     )) as Record<string, unknown>;
     if (typeof body.access_token !== "string" || !body.access_token) {
-      throw new InitiativeApiError(200, "connection token: no access_token");
+      throw new InitiativeApiError(200, undefined, "connection token: no access_token");
     }
     return {
       accessToken: body.access_token,
@@ -953,7 +957,7 @@ export class Client {
     const type = response.headers.get("content-type");
     if (response.ok && type && !/json/i.test(type)) return response.blob();
     const body = await readJson(response);
-    if (!response.ok) throw new InitiativeApiError(response.status, detailOf(body));
+    if (!response.ok) throw new InitiativeApiError(response.status, ...refusalOf(body));
     return body;
   }
 }
@@ -991,11 +995,11 @@ const PART_REFUSALS: Record<number, string> = {
  * the backup's upload limit.
  */
 export class BackupPartError extends InitiativeApiError {
-  constructor(status: number, detail: unknown) {
-    super(status, detail);
+  constructor(status: number, code: string | undefined, detail?: string) {
+    super(status, code, detail);
     this.name = "BackupPartError";
     const refusal = PART_REFUSALS[status];
-    if (refusal) this.message = `${refusal} (${status})${typeof detail === "string" ? `: ${detail}` : ""}`;
+    if (refusal) this.message = `${refusal} (${status})${told(code, detail)}`;
   }
 }
 
@@ -1078,7 +1082,7 @@ function partCall(access: { url: string; token: string }, fetchImpl: typeof fetc
 }
 
 async function partRefusal(response: Response): Promise<BackupPartError> {
-  return new BackupPartError(response.status, detailOf(await readJson(response)));
+  return new BackupPartError(response.status, ...refusalOf(await readJson(response)));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -1116,7 +1120,7 @@ function nullableString(value: unknown): string | null {
 function sameOrigin(link: string, from: string): string {
   const resolved = new URL(link, from);
   if (resolved.origin !== new URL(from).origin) {
-    throw new InitiativeApiError(200, `the next page is at another origin (${resolved.origin})`);
+    throw new InitiativeApiError(200, undefined, `the next page is at another origin (${resolved.origin})`);
   }
   return resolved.toString();
 }
@@ -1139,6 +1143,10 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
-function detailOf(body: unknown): unknown {
-  return isRecord(body) && "detail" in body ? body.detail : body;
+const told = (code?: string, detail?: string) => (code ? ` ${code}` : "") + (detail ? `: ${detail}` : "");
+
+/** The code and the sentence of an error answer (RFC 9457), where it has them. */
+function refusalOf(body: unknown): [code: string | undefined, detail: string | undefined] {
+  const { code, detail } = isRecord(body) ? body : {};
+  return [typeof code === "string" ? code : undefined, typeof detail === "string" ? detail : undefined];
 }

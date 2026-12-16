@@ -57,9 +57,9 @@ listingUid: plugin.uid })`, which reads billing's key from
 
   | Method | Route | Does | Needs |
   |---|---|---|---|
-  | `readPluginTool` | `GET /plugin-tools/{kind}` | The tool as it declares it, by its kind or an item's: its names, the fields of its rows and of each item with their kinds and options, which item sits under which, and its actions with the fields they ask for. | `<tool kind>:read` |
-  | `listPluginToolRows` | `GET /plugin-tools/{kind}/` | A page of the tool's rows in an initiative (`initiative_id`), or of an item's under the row it sits in (`parent_id`). | `<tool kind>:read` |
-  | `createPluginToolRow` | `POST /plugin-tools/{kind}/` | A new row there, its `fields` by key and its `people` by reference. A field left out starts at its default. | `<tool kind>:write` |
+  | `readPluginTool` | `GET /plugin-tools/{kind}/declaration` | The tool as it declares it, by its kind or an item's: its names, the fields of its rows and of each item with their kinds and options, which item sits under which, and its actions with the fields they ask for. | `<tool kind>:read` |
+  | `listPluginToolRows` | `GET /plugin-tools/{kind}` | A page of the tool's rows in an initiative (`initiative_id`), or of an item's under the row it sits in (`parent_id`). | `<tool kind>:read` |
+  | `createPluginToolRow` | `POST /plugin-tools/{kind}` | A new row there, its `fields` by key and its `people` by reference. A field left out starts at its default. | `<tool kind>:write` |
   | `readPluginToolRow` | `GET /plugin-tools/{kind}/{row_id}` | One row. | `<tool kind>:read` |
   | `updatePluginToolRow` | `PATCH /plugin-tools/{kind}/{row_id}` | Changes what is sent. | `<tool kind>:write` |
   | `duplicatePluginToolRow` | `POST /plugin-tools/{kind}/{row_id}/duplicate` | A copy of a row with the items under it. | `<tool kind>:write` |
@@ -131,5 +131,5 @@ may pass:
 | Error | When | |
 |---|---|---|
 | `InitiativeAuthError` | the token endpoint refused (`invalid_grant`, `invalid_target`, `invalid_client`, …) | The plug-in was uninstalled, or removed from that initiative: stop, don't retry. `ConsentRequiredError` is the member's consent. |
-| `InitiativeApiError` | the API answered with an error status, with Initiative's `detail` | `retryable` is true for 408, 429 and 5xx. |
+| `InitiativeApiError` | the API answered with an error status: `code` is Initiative's, for your code to read, and `detail` says it in a sentence | `retryable` is true for 408, 429 and 5xx. |
 | `InitiativeUnavailableError` | the request failed or timed out, or the token endpoint answered 408, 429 or 5xx, or an error naming no OAuth error | Try again later. `status` is null when there was no answer. |

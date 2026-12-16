@@ -6,6 +6,7 @@
 
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { STATUS_CODES } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,6 +25,14 @@ import {
 import { CONTEXT_TOKEN_TYPE, HANDOFF_TOKEN_TYPE } from "../src/tokens.js";
 import { issuesPlugin, trackerPlugin } from "./support/plugin.js";
 import { BILLING_PUBLIC_PEM, OTHER_PRIVATE_KEY, RSA_PUBLIC_PEM, statement } from "./support/statement.js";
+
+/** A refusal's body (RFC 9457). */
+const refusal = (status: number, code: string, detail?: string) => ({
+  title: STATUS_CODES[status],
+  status,
+  code,
+  ...(detail === undefined ? {} : { detail }),
+});
 
 const BASE = "https://initiative.example.com/api/v1";
 const platform = generatePluginKeys({ kid: "platform-1" });
@@ -199,13 +208,13 @@ describe("endpoint calls", () => {
   it("answers a handler's refusal with its status and code", async () => {
     const { status, body } = await invoke("open-tickets", { project: "refuse" });
     expect(status).toBe(409);
-    expect(body).toEqual({ error: "not-configured", detail: "no project yet" });
+    expect(body).toEqual(refusal(409, "not-configured", "no project yet"));
   });
 
   it("answers a handler that fails with 500, and logs it", async () => {
     const { status, body } = await invoke("open-tickets", { project: "fail" });
     expect(status).toBe(500);
-    expect(body).toEqual({ error: "internal" });
+    expect(body).toEqual(refusal(500, "internal"));
     expect(logs).toEqual(["plugin.acme.tracker.open-tickets failed"]);
   });
 
@@ -232,7 +241,7 @@ describe("endpoint calls", () => {
     it(`refuses ${what}`, async () => {
       const answer = await call();
       expect(answer.status).toBe(status);
-      expect(`${answer.body.error} ${answer.body.detail ?? ""}`).toContain(says);
+      expect(`${answer.body.code} ${answer.body.detail ?? ""}`).toContain(says);
       expect(seen).toHaveLength(0);
     });
   }
@@ -240,7 +249,7 @@ describe("endpoint calls", () => {
   it("refuses a body over the cap", async () => {
     const { status, body } = await post("/v1/endpoints", { endpoint: "x", filler: "x".repeat(6 * 1024 * 1024) }, contextToken("x"));
     expect(status).toBe(413);
-    expect(body).toEqual({ error: "too-large" });
+    expect(body).toEqual(refusal(413, "too-large"));
   });
 });
 
@@ -250,7 +259,7 @@ describe("spent tokens", () => {
     expect((await invoke("open-tickets", { project: "p1" }, token)).status).toBe(200);
     expect(await invoke("open-tickets", { project: "p1" }, token)).toMatchObject({
       status: 401,
-      body: { error: "unauthorized", detail: "this token was already used" },
+      body: refusal(401, "unauthorized", "this token was already used"),
     });
   });
 
@@ -333,7 +342,7 @@ describe("hooks", () => {
   it("answers 404 for a hook the plug-in does not have, and 400 for a body that is not the hook's", async () => {
     expect((await post("/v1/hooks/before_connect", connected, hookToken("before_connect"))).status).toBe(404);
     const bad = await post("/v1/hooks/after_connect", { connection: "account", actor: "nobody" }, hookToken("after_connect"));
-    expect(bad).toEqual({ status: 400, body: { error: "invalid-request", detail: "not an after_connect call" } });
+    expect(bad).toEqual({ status: 400, body: refusal(400, "invalid-request", "not an after_connect call") });
     const empty = await post("/v1/hooks/after_connect", { connection: "shop", actor: "installation" }, hookToken("after_connect"));
     expect(empty.status).toBe(400);
   });
@@ -353,7 +362,7 @@ describe("the email hook", () => {
 
   it("refuses a body that is not an email call", async () => {
     for (const body of [{ message: "QQ==" }, { member: "uref_alice" }, { member: "uref_alice", message: "not base64!" }]) {
-      expect(await email(body)).toEqual({ status: 400, body: { error: "invalid-request", detail: "not an email call" } });
+      expect(await email(body)).toEqual({ status: 400, body: refusal(400, "invalid-request", "not an email call") });
     }
     expect(seen).toHaveLength(0);
   });
@@ -363,9 +372,9 @@ describe("the email hook", () => {
     expect((await email({ member: "uref_alice", message })).status).toBe(204);
     expect((seen[0].call.message as Uint8Array).length).toBe(6 * 1024 * 1024);
     const delivery = { connection: "workspace", headers: {}, body: message };
-    expect(await post("/v1/hooks/webhook", delivery, hookToken("webhook"))).toEqual({ status: 413, body: { error: "too-large" } });
+    expect(await post("/v1/hooks/webhook", delivery, hookToken("webhook"))).toEqual({ status: 413, body: refusal(413, "too-large") });
     const over = { member: "uref_alice", message: "x".repeat(36 * 1024 * 1024) };
-    expect(await email(over)).toEqual({ status: 413, body: { error: "too-large" } });
+    expect(await email(over)).toEqual({ status: 413, body: refusal(413, "too-large") });
     expect(seen).toHaveLength(1);
   });
 });
@@ -393,7 +402,7 @@ describe("the setup hook", () => {
 
   it("answers 500 in place of steps Initiative would not take, and logs why", async () => {
     // A suggestion that is not one of the question's options.
-    expect(await setup({ values: { suggest: "elsewhere" } })).toEqual({ status: 500, body: { error: "internal" } });
+    expect(await setup({ values: { suggest: "elsewhere" } })).toEqual({ status: 500, body: refusal(500, "internal") });
     expect(logs[0]).toContain('steps/1/questions/0/value "elsewhere" is not one of its options');
     // More steps than the contract's cap.
     expect((await setup({ values: { more: 7 } })).status).toBe(500);
@@ -402,7 +411,7 @@ describe("the setup hook", () => {
 
   it("refuses answers that are not each a key and a value", async () => {
     const bad = await setup({ answers: { "location-1": 3 } });
-    expect(bad).toEqual({ status: 400, body: { error: "invalid-request", detail: "not a setup call" } });
+    expect(bad).toEqual({ status: 400, body: refusal(400, "invalid-request", "not a setup call") });
     expect(seen).toHaveLength(0);
   });
 });
@@ -447,7 +456,7 @@ describe("community hooks", () => {
     expect(held.status).toBe(204);
     expect(seen[0].call).toMatchObject({ status: "on_hold", community_status: "on_hold" });
     const unknown = await post("/v1/hooks/community_status", { status: "archived" }, hookToken("community_status"));
-    expect(unknown).toEqual({ status: 400, body: { error: "invalid-request", detail: "not a community_status call" } });
+    expect(unknown).toEqual({ status: 400, body: refusal(400, "invalid-request", "not a community_status call") });
   });
 
   it("hands on a change of the plug-in's own state, and refuses one it does not know", async () => {
@@ -458,7 +467,7 @@ describe("community hooks", () => {
     expect(seen[0]).toMatchObject({ name: "plugin_status", call: { installation: "gapp_1", community_status: "active" } });
     for (const status of ["suspended", "archived", undefined]) {
       const refused = await post("/v1/hooks/plugin_status", { status }, hookToken("plugin_status"));
-      expect(refused).toEqual({ status: 400, body: { error: "invalid-request", detail: "not a plugin_status call" } });
+      expect(refused).toEqual({ status: 400, body: refusal(400, "invalid-request", "not a plugin_status call") });
     }
     expect(seen).toHaveLength(4);
   });
@@ -509,7 +518,7 @@ describe("community hooks", () => {
       if (env) handler = start({ env });
       const before = entitlementMetrics().statements[`refused-${reason}`] ?? 0;
       const answer = await post("/v1/hooks/entitlement", { statement: make() }, hookToken("entitlement"));
-      expect(answer).toEqual({ status: 422, body: { error: "statement-refused", detail: reason } });
+      expect(answer).toEqual({ status: 422, body: refusal(422, "statement-refused", reason) });
       expect(seen).toHaveLength(0);
       expect(entitlementMetrics().statements[`refused-${reason}`]).toBe(before + 1);
     });
@@ -584,7 +593,7 @@ describe("backup hooks", () => {
 
   it("answers 500 for a backup that fails or answers neither upload nor empty, and logs it", async () => {
     const stuck = await post("/v1/hooks/backup", { backup: asked }, hookToken("backup", { community_ref: "gapp_stuck" }));
-    expect(stuck).toEqual({ status: 500, body: { error: "internal" } });
+    expect(stuck).toEqual({ status: 500, body: refusal(500, "internal") });
     const tracker = trackerPlugin();
     const plugin = { ...tracker.plugin, hooks: { ...tracker.plugin.hooks, backup: async () => "later" as never } };
     handler = createPlugin(plugin, {
@@ -629,7 +638,7 @@ describe("backup hooks", () => {
   for (const [hook, what, body] of malformed) {
     it(`refuses a ${hook} call with ${what}`, async () => {
       const answer = await post(`/v1/hooks/${hook}`, body, hookToken(hook));
-      expect(answer).toEqual({ status: 400, body: { error: "invalid-request", detail: `not a ${hook} call` } });
+      expect(answer).toEqual({ status: 400, body: refusal(400, "invalid-request", `not a ${hook} call`) });
       expect(seen).toHaveLength(0);
     });
   }

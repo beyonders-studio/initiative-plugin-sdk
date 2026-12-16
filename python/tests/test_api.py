@@ -53,12 +53,12 @@ def initiative(scope: str, answer: httpx2.Response, sent: list[httpx2.Request]) 
 async def test_answers_a_checked_body() -> None:
     sent: list[httpx2.Request] = []
     api = (
-        initiative("tags:read", httpx2.Response(200, json=[TAG]), sent)
+        initiative("tags:read", httpx2.Response(200, json={"items": [TAG]}), sent)
         .as_installation("gref_1")
         .api
     )
-    assert await api.list_tags() == [TAG]
-    assert sent[-1].url.path == "/api/v1/c/0/tags/"
+    assert await api.list_tags() == {"items": [TAG]}
+    assert sent[-1].url.path == "/api/v1/c/0/tags"
 
 
 async def test_sends_nothing_the_token_does_not_cover() -> None:
@@ -76,18 +76,18 @@ async def test_sends_nothing_the_token_does_not_cover() -> None:
 async def test_writing_covers_reading() -> None:
     sent: list[httpx2.Request] = []
     api = (
-        initiative("tags:write", httpx2.Response(200, json=[TAG]), sent)
+        initiative("tags:write", httpx2.Response(200, json={"items": [TAG]}), sent)
         .as_installation("gref_1")
         .api
     )
-    assert await api.list_tags() == [TAG]
+    assert await api.list_tags() == {"items": [TAG]}
 
 
 async def test_refuses_an_answer_not_of_the_published_shape() -> None:
     sent: list[httpx2.Request] = []
     wrong = {**TAG, "id": "one"}
     api = (
-        initiative("tags:read", httpx2.Response(200, json=[wrong]), sent)
+        initiative("tags:read", httpx2.Response(200, json={"items": [wrong]}), sent)
         .as_installation("gref_1")
         .api
     )
@@ -99,13 +99,18 @@ async def test_refuses_an_answer_not_of_the_published_shape() -> None:
 async def test_raises_initiatives_refusal() -> None:
     sent: list[httpx2.Request] = []
     api = (
-        initiative("tags:read", httpx2.Response(404, json={"detail": "NOT_FOUND"}), sent)
+        initiative(
+            "tags:read",
+            httpx2.Response(404, json={"code": "NOT_FOUND", "detail": "Tag not found"}),
+            sent,
+        )
         .as_installation("gref_1")
         .api
     )
     with pytest.raises(InitiativeApiError) as failed:
         await api.list_tags()
-    assert (failed.value.status, failed.value.detail) == (404, "NOT_FOUND")
+    assert str(failed.value) == "Initiative answered 404 NOT_FOUND: Tag not found"
+    assert (failed.value.code, failed.value.detail) == ("NOT_FOUND", "Tag not found")
 
 
 async def test_a_tool_scope_is_matched_by_its_uid() -> None:
@@ -144,7 +149,7 @@ async def test_a_subscription_needs_the_scope_of_each_event_type_it_names() -> N
     sent: list[httpx2.Request] = []
 
     def api(scope: str) -> PluginApi:
-        answer = httpx2.Response(409, json={"detail": "SENT"})
+        answer = httpx2.Response(409, json={"code": "SENT"})
         return initiative(scope, answer, sent).as_installation("gref_1").api
 
     def subscribing(*event_types: str) -> WebhookSubscriptionCreate:
@@ -209,15 +214,13 @@ async def test_a_plug_in_may_send_each_call_its_own_way() -> None:
         def call_misshapen(self, call: Call, error: ValidationError) -> Exception:
             return Mine(call.operation.id, "shape")
 
-    assert await OwnWay(httpx2.Response(200, json=[TAG])).list_tags() == [TAG]
+    assert await OwnWay(httpx2.Response(200, json={"items": [TAG]})).list_tags() == {"items": [TAG]}
     call, scopes = sent[0]
-    assert (call.operation.id, call.path, scopes) == ("list_tags", "/tags/", {"tags:read"})
+    assert (call.operation.id, call.path, scopes) == ("list_tags", "/tags", {"tags:read"})
     assert not call.scopes_follow_token
 
     with pytest.raises(Mine) as refused:
-        await OwnWay(httpx2.Response(404, json={"detail": "PROJECT_NOT_FOUND"})).read_project(
-            project_id=7
-        )
+        await OwnWay(httpx2.Response(404, json={"code": "NOT_FOUND"})).read_project(project_id=7)
     assert refused.value.args == ("read_project", 404)
     assert sent[1][0].path == "/projects/7"
 

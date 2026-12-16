@@ -310,13 +310,11 @@ class Calls:
 
     def call_refused(self, call: Call, response: httpx2.Response) -> Exception:
         """What a call answered with a status of 400 or more raises."""
-        detail = None
         try:
             answer = response.json()
-            detail = answer.get("detail") if isinstance(answer, dict) else None
         except ValueError:
-            pass
-        return InitiativeApiError(response.status_code, detail)
+            answer = None
+        return InitiativeApiError.of(response.status_code, answer)
 
     def call_misshapen(self, call: Call, error: ValidationError) -> Exception:
         """What a call answered in a shape other than its operation's raises."""

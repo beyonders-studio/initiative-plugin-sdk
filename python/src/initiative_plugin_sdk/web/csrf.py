@@ -24,16 +24,16 @@ Whether a request carries a cookie is read the way the session is read
 
 from __future__ import annotations
 
-import json
 from collections.abc import Collection
 
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from initiative_plugin_sdk.web.problems import problem
 from initiative_plugin_sdk.web.sessions import cookies_of
 
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
-#: The error a cross-site request is refused with.
+#: The code a cross-site request is refused with.
 CROSS_SITE_REQUEST = "CROSS_SITE_REQUEST"
 
 
@@ -64,18 +64,7 @@ class SameOriginOnly:
         if not self.carries_cookie(cookie_headers) or self.same_origin(headers):
             await self.app(scope, receive, send)
             return
-        body = json.dumps({"detail": CROSS_SITE_REQUEST}).encode()
-        await send(
-            {
-                "type": "http.response.start",
-                "status": 403,
-                "headers": [
-                    (b"content-type", b"application/json"),
-                    (b"content-length", str(len(body)).encode()),
-                ],
-            }
-        )
-        await send({"type": "http.response.body", "body": body})
+        await problem(403, CROSS_SITE_REQUEST)(scope, receive, send)
 
     def carries_cookie(self, cookie_headers: list[str]) -> bool:
         return not self.cookie_names.isdisjoint(cookies_of(cookie_headers))
