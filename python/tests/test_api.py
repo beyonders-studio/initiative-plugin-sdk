@@ -53,12 +53,12 @@ def initiative(scope: str, answer: httpx2.Response, sent: list[httpx2.Request]) 
 async def test_answers_a_checked_body() -> None:
     sent: list[httpx2.Request] = []
     api = (
-        initiative("tags:read", httpx2.Response(200, json=[TAG]), sent)
+        initiative("tags:read", httpx2.Response(200, json={"items": [TAG]}), sent)
         .as_installation("gref_1")
         .api
     )
-    assert await api.list_tags() == [TAG]
-    assert sent[-1].url.path == "/api/v1/c/0/tags/"
+    assert await api.list_tags() == {"items": [TAG]}
+    assert sent[-1].url.path == "/api/v1/c/0/tags"
 
 
 async def test_sends_nothing_the_token_does_not_cover() -> None:
@@ -76,18 +76,18 @@ async def test_sends_nothing_the_token_does_not_cover() -> None:
 async def test_writing_covers_reading() -> None:
     sent: list[httpx2.Request] = []
     api = (
-        initiative("tags:write", httpx2.Response(200, json=[TAG]), sent)
+        initiative("tags:write", httpx2.Response(200, json={"items": [TAG]}), sent)
         .as_installation("gref_1")
         .api
     )
-    assert await api.list_tags() == [TAG]
+    assert await api.list_tags() == {"items": [TAG]}
 
 
 async def test_refuses_an_answer_not_of_the_published_shape() -> None:
     sent: list[httpx2.Request] = []
     wrong = {**TAG, "id": "one"}
     api = (
-        initiative("tags:read", httpx2.Response(200, json=[wrong]), sent)
+        initiative("tags:read", httpx2.Response(200, json={"items": [wrong]}), sent)
         .as_installation("gref_1")
         .api
     )
@@ -214,9 +214,9 @@ async def test_a_plug_in_may_send_each_call_its_own_way() -> None:
         def call_misshapen(self, call: Call, error: ValidationError) -> Exception:
             return Mine(call.operation.id, "shape")
 
-    assert await OwnWay(httpx2.Response(200, json=[TAG])).list_tags() == [TAG]
+    assert await OwnWay(httpx2.Response(200, json={"items": [TAG]})).list_tags() == {"items": [TAG]}
     call, scopes = sent[0]
-    assert (call.operation.id, call.path, scopes) == ("list_tags", "/tags/", {"tags:read"})
+    assert (call.operation.id, call.path, scopes) == ("list_tags", "/tags", {"tags:read"})
     assert not call.scopes_follow_token
 
     with pytest.raises(Mine) as refused:

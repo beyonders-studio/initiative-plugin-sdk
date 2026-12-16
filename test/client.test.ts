@@ -126,8 +126,8 @@ describe("tokens", () => {
   });
 
   it("narrows a token to one initiative and fewer scopes", async () => {
-    answers.set("GET /api/v1/c/0/projects/", () => json(200, []));
-    await initiative().asInstallation("gapp_1", { initiative: 42, scopes: ["projects:read"] }).request("GET", "/projects/", { scope: "projects:read" });
+    answers.set("GET /api/v1/c/0/projects", () => json(200, []));
+    await initiative().asInstallation("gapp_1", { initiative: 42, scopes: ["projects:read"] }).request("GET", "/projects", { scope: "projects:read" });
     const [form] = tokenForms();
     expect(form.get("resource")).toBe("urn:initiative:initiative:42");
     expect(form.get("scope")).toBe("projects:read");
@@ -135,10 +135,10 @@ describe("tokens", () => {
   });
 
   it("asks for a standing only when told to, and only where it applies", async () => {
-    answers.set("GET /api/v1/c/0/projects/", () => json(200, []));
+    answers.set("GET /api/v1/c/0/projects", () => json(200, []));
     const plugin = initiative();
-    await plugin.asInstallation("gapp_1", { initiative: 42, level: "moderator" }).request("GET", "/projects/", { scope: "projects:read" });
-    await plugin.asInstallation("gapp_1", { level: "community_admin" }).request("GET", "/projects/", { scope: "projects:read" });
+    await plugin.asInstallation("gapp_1", { initiative: 42, level: "moderator" }).request("GET", "/projects", { scope: "projects:read" });
+    await plugin.asInstallation("gapp_1", { level: "community_admin" }).request("GET", "/projects", { scope: "projects:read" });
     expect(tokenForms().map((form) => [form.get("level"), form.get("resource")])).toEqual([
       ["moderator", "urn:initiative:initiative:42"],
       ["community_admin", null],
@@ -148,13 +148,13 @@ describe("tokens", () => {
   });
 
   it("acts for a member on the JWT-bearer grant, and says when they have not consented", async () => {
-    answers.set("GET /api/v1/c/0/projects/", () => json(200, []));
-    await initiative().asMember("gapp_1", "uapp_alice", { purpose: "node-7" }).request("GET", "/projects/", { scope: "projects:read" });
+    answers.set("GET /api/v1/c/0/projects", () => json(200, []));
+    await initiative().asMember("gapp_1", "uapp_alice", { purpose: "node-7" }).request("GET", "/projects", { scope: "projects:read" });
     const [form] = tokenForms();
     expect(form.get("grant_type")).toBe("urn:ietf:params:oauth:grant-type:jwt-bearer");
     expect(decode(form.get("assertion")!)).toMatchObject({ sub: "uapp_alice", installation: "gapp_1", purpose: "node-7" });
 
-    const refused = initiative().asMember("gapp_1", "uapp_nobody").request("GET", "/projects/", { scope: "projects:read" });
+    const refused = initiative().asMember("gapp_1", "uapp_nobody").request("GET", "/projects", { scope: "projects:read" });
     await expect(refused).rejects.toBeInstanceOf(ConsentRequiredError);
   });
 
@@ -185,7 +185,7 @@ describe("reaching Initiative", () => {
       key: loadPrivateKey(keys.privateKeyPem, keys.kid),
       fetch: internal,
     });
-    await client.asInstallation("gapp_1").request("GET", "/projects/", { scope: "projects:read" }).catch(() => {});
+    await client.asInstallation("gapp_1").request("GET", "/projects", { scope: "projects:read" }).catch(() => {});
     expect(seen[0]).toBe(`${INTERNAL}/plugin-platform/oauth/token`);
   });
 
@@ -202,7 +202,7 @@ describe("reaching Initiative", () => {
     for (const status of [408, 429, 500, 502, 503]) {
       const error = await answering(() => json(status, { error: "Rate limit exceeded: 100 per 1 minute" }))
         .asInstallation("gapp_1")
-        .request("GET", "/projects/", { scope: "projects:read" })
+        .request("GET", "/projects", { scope: "projects:read" })
         .catch((caught) => caught);
       expect(error).toBeInstanceOf(InitiativeUnavailableError);
       expect(error).toMatchObject({ status });
@@ -214,7 +214,7 @@ describe("reaching Initiative", () => {
     ] as const) {
       const error = await answering(() => json(status, { error: code }))
         .asInstallation("gapp_1")
-        .request("GET", "/projects/", { scope: "projects:read" })
+        .request("GET", "/projects", { scope: "projects:read" })
         .catch((caught) => caught);
       expect(error).toBeInstanceOf(InitiativeAuthError);
       expect(error).toMatchObject({ error: code, status });
@@ -244,7 +244,7 @@ describe("reaching Initiative", () => {
         key: loadPrivateKey(keys.privateKeyPem, keys.kid),
       })
         .asInstallation("gapp_1")
-        .request("GET", "/projects/", { scope: "projects:read" })
+        .request("GET", "/projects", { scope: "projects:read" })
         .catch((caught) => caught);
       expect(error).toBeInstanceOf(InitiativeUnavailableError);
       expect(elsewhere).toEqual([]);
@@ -262,7 +262,7 @@ describe("reaching Initiative", () => {
     ]) {
       const error = await answering(answer)
         .asInstallation("gapp_1")
-        .request("GET", "/projects/", { scope: "projects:read" })
+        .request("GET", "/projects", { scope: "projects:read" })
         .catch((caught) => caught);
       expect(error).toBeInstanceOf(InitiativeUnavailableError);
     }
@@ -271,7 +271,7 @@ describe("reaching Initiative", () => {
   it("reports a request that failed or took too long as Initiative being unavailable", async () => {
     const failed = await answering(() => Promise.reject(new TypeError("fetch failed")))
       .asInstallation("gapp_1")
-      .request("GET", "/projects/", { scope: "projects:read" })
+      .request("GET", "/projects", { scope: "projects:read" })
       .catch((caught) => caught);
     expect(failed).toBeInstanceOf(InitiativeUnavailableError);
     expect(failed).toMatchObject({ status: null });
@@ -284,7 +284,7 @@ describe("reaching Initiative", () => {
       fetch: ((_input: string | URL | Request, init: RequestInit = {}) =>
         new Promise((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(init.signal?.reason)))) as typeof fetch,
     });
-    const slow = (await hanging.asInstallation("gapp_1").request("GET", "/projects/", { scope: "projects:read" }).catch((caught) => caught)) as Error;
+    const slow = (await hanging.asInstallation("gapp_1").request("GET", "/projects", { scope: "projects:read" }).catch((caught) => caught)) as Error;
     expect(slow).toBeInstanceOf(InitiativeUnavailableError);
     expect(String(slow.message)).toMatch(/timed out/);
   });
@@ -307,20 +307,20 @@ describe("calls", () => {
   });
 
   it("sends nothing a token's scopes do not cover, and names the scope; writing implies reading", async () => {
-    answers.set("GET /api/v1/c/0/projects/", () => json(200, []));
+    answers.set("GET /api/v1/c/0/projects", () => json(200, []));
     const client = initiative().asInstallation("gapp_1");
-    await expect(client.request("GET", "/projects/", { scope: "projects:read" })).resolves.toEqual([]);
-    const error = (await client.request("GET", "/files/", { scope: "files:read" }).catch((caught) => caught)) as MissingScopeError;
+    await expect(client.request("GET", "/projects", { scope: "projects:read" })).resolves.toEqual([]);
+    const error = (await client.request("GET", "/files", { scope: "files:read" }).catch((caught) => caught)) as MissingScopeError;
     expect(error).toBeInstanceOf(MissingScopeError);
     expect(error.scope).toBe("files:read");
-    expect(sent.filter((one) => one.url.includes("/files/"))).toHaveLength(0);
+    expect(sent.filter((one) => one.url.includes("/files"))).toHaveLength(0);
   });
 
   it("sends a call answered 401 once more, on a fresh token", async () => {
     let calls = 0;
-    answers.set("GET /api/v1/c/0/projects/", () => (++calls === 1 ? json(401, { code: "expired" }) : json(200, [])));
-    await initiative().asInstallation("gapp_1").request("GET", "/projects/", { scope: "projects:read" });
-    const projects = sent.filter((one) => one.url.endsWith("/projects/"));
+    answers.set("GET /api/v1/c/0/projects", () => (++calls === 1 ? json(401, { code: "expired" }) : json(200, [])));
+    await initiative().asInstallation("gapp_1").request("GET", "/projects", { scope: "projects:read" });
+    const projects = sent.filter((one) => one.url.endsWith("/projects"));
     expect(projects.map((one) => one.authorization)).toEqual(["Bearer token-1", "Bearer token-2"]);
   });
 
@@ -348,26 +348,25 @@ describe("the plug-in API", () => {
 
   it("sends a typed call's method, path, query and body under /c/0, and answers its body", async () => {
     answers.set("PATCH /api/v1/c/0/tasks/7", (request) => json(200, { id: 7, ...JSON.parse(request.body) }));
-    answers.set("GET /api/v1/c/0/projects/", () => json(200, { items: [] }));
+    answers.set("GET /api/v1/c/0/projects", () => json(200, { items: [] }));
     const client = initiative().asInstallation("gapp_1");
 
     const task = await client.api.updateTask({ path: { task_id: 7 }, body: { title: "Ship it" } });
     expect(task).toMatchObject({ id: 7, title: "Ship it" });
     await client.api.listProjects({ query: { tag_ids: [1, 2], initiative_id: null, search: undefined } });
-    expect(routes()).toEqual(["PATCH /c/0/tasks/7", "GET /c/0/projects/?tag_ids=1&tag_ids=2"]);
+    expect(routes()).toEqual(["PATCH /c/0/tasks/7", "GET /c/0/projects?tag_ids=1&tag_ids=2"]);
     // @ts-expect-error update_task needs its task_id
     void (() => client.api.updateTask({ body: {} }));
   });
 
   it("sends each query parameter the operation takes as JSON as one JSON string", async () => {
-    answers.set("GET /api/v1/c/0/tasks/", () => json(200, { items: [] }));
+    answers.set("GET /api/v1/c/0/tasks", () => json(200, { items: [] }));
     const conditions = [{ field: "priority", op: "eq" as const, value: "high" }];
-    const sorting = [{ field: "due_date", dir: "desc" as const }];
 
-    await initiative().asInstallation("gapp_1").api.listTasks({ query: { conditions, sorting, page: 2 } });
+    await initiative().asInstallation("gapp_1").api.listTasks({ query: { conditions, sort: "-due_date", page: 2 } });
     const query = new URL(sent.at(-1)!.url).searchParams;
     expect(query.getAll("conditions")).toEqual([JSON.stringify(conditions)]);
-    expect(query.getAll("sorting")).toEqual([JSON.stringify(sorting)]);
+    expect(query.get("sort")).toBe("-due_date");
     expect(query.get("page")).toBe("2");
   });
 
@@ -457,14 +456,14 @@ describe("the plug-in API", () => {
 
   it("checks the scope of the tool a tool plug-in's kind is or sits in", async () => {
     scope = "counter_group.tsjvtcm0s7gv2x:write";
-    answers.set("GET /api/v1/c/0/plugin-tools/counter_group.tsjvtcm0s7gv2x/", () => json(200, { items: [] }));
-    answers.set("POST /api/v1/c/0/plugin-tools/counter.tsjvtcm0s7gv2x/", (request) => json(201, JSON.parse(request.body)));
+    answers.set("GET /api/v1/c/0/plugin-tools/counter_group.tsjvtcm0s7gv2x", () => json(200, { items: [] }));
+    answers.set("POST /api/v1/c/0/plugin-tools/counter.tsjvtcm0s7gv2x", (request) => json(201, JSON.parse(request.body)));
     const api = initiative().asInstallation("gapp_1").api;
     await api.listPluginToolRows({ path: { kind: "counter_group.tsjvtcm0s7gv2x" }, query: { initiative_id: 4 } });
     await api.createPluginToolRow({ path: { kind: "counter.tsjvtcm0s7gv2x" }, body: { name: "Torches", parent_id: 9 } });
     expect(routes()).toEqual([
-      "GET /c/0/plugin-tools/counter_group.tsjvtcm0s7gv2x/?initiative_id=4",
-      "POST /c/0/plugin-tools/counter.tsjvtcm0s7gv2x/",
+      "GET /c/0/plugin-tools/counter_group.tsjvtcm0s7gv2x?initiative_id=4",
+      "POST /c/0/plugin-tools/counter.tsjvtcm0s7gv2x",
     ]);
 
     const other = await api.readPluginToolRow({ path: { kind: "deck.a7m2qx8n4tvb9c", row_id: 1 } }).catch((caught) => caught);
@@ -506,7 +505,7 @@ describe("the plug-in API", () => {
 
   it("reads a tool under its read scope and steps a row under its write scope", async () => {
     scope = "counter_group.tsjvtcm0s7gv2x:read";
-    answers.set("GET /api/v1/c/0/plugin-tools/counter_group.tsjvtcm0s7gv2x", () =>
+    answers.set("GET /api/v1/c/0/plugin-tools/counter_group.tsjvtcm0s7gv2x/declaration", () =>
       json(200, { kind: "counter_group.tsjvtcm0s7gv2x", key: "counter_group", fields: [], items: [], actions: [] })
     );
     answers.set("POST /api/v1/c/0/plugin-tools/counter.tsjvtcm0s7gv2x/2/step", (request) =>
@@ -524,7 +523,7 @@ describe("the plug-in API", () => {
     const unheld = await reading.readPluginTool({ path: { kind: "deck.a7m2qx8n4tvb9c" } }).catch((caught) => caught);
     expect(unheld).toBeInstanceOf(MissingScopeError);
     expect(unheld.scope).toBe("<tool key>.a7m2qx8n4tvb9c:read");
-    expect(routes()).toEqual(["GET /c/0/plugin-tools/counter_group.tsjvtcm0s7gv2x"]);
+    expect(routes()).toEqual(["GET /c/0/plugin-tools/counter_group.tsjvtcm0s7gv2x/declaration"]);
 
     scope = "counter_group.tsjvtcm0s7gv2x:write";
     const stepped = await initiative()
@@ -532,7 +531,7 @@ describe("the plug-in API", () => {
       .api.stepPluginToolRow({ path: { kind: "counter.tsjvtcm0s7gv2x", row_id: 2 }, body: { field: "count", by: -3 } });
     expect(stepped).toMatchObject({ sent: { field: "count", by: -3 } });
     expect(routes()).toEqual([
-      "GET /c/0/plugin-tools/counter_group.tsjvtcm0s7gv2x",
+      "GET /c/0/plugin-tools/counter_group.tsjvtcm0s7gv2x/declaration",
       "POST /c/0/plugin-tools/counter.tsjvtcm0s7gv2x/2/step",
     ]);
   });

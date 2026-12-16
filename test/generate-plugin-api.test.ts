@@ -23,7 +23,7 @@ const document = () => ({
   info: { title: "Initiative plug-in API", version: "0.75.0" },
   servers: [{ url: "/api/v1/c/0" }],
   paths: {
-    "/tasks/": {
+    "/tasks": {
       get: {
         operationId: "list_tasks",
         "x-plugin-scope": "projects:read",
@@ -85,7 +85,7 @@ describe("taking the document from Initiative", () => {
     served = {
       ...document(),
       paths: {
-        "/tasks/": {
+        "/tasks": {
           get: {
             operationId: "list_tasks",
             "x-plugin-scope": "projects:read",
@@ -107,7 +107,7 @@ describe("a tool plug-in's scope", () => {
   const toolRoute = (parameter: string) => ({
     ...document(),
     paths: {
-      "/plugin-tools/{kind}/": {
+      "/plugin-tools/{kind}": {
         get: {
           operationId: "list_plugin_tool_rows",
           "x-plugin-scope": { tool: "kind", access: "read" },
@@ -121,7 +121,7 @@ describe("a tool plug-in's scope", () => {
   it("is the tool's scope for the kind its path names, in the table and the method's words", async () => {
     served = toolRoute("kind");
     await generate("--url", base);
-    expect(client()).toContain('list_plugin_tool_rows: { method: "GET", path: "/plugin-tools/{kind}/", scope: { tool: "kind", access: "read" } },');
+    expect(client()).toContain('list_plugin_tool_rows: { method: "GET", path: "/plugin-tools/{kind}", scope: { tool: "kind", access: "read" } },');
     expect(client()).toContain("needs `<tool kind>:read` for the tool its `kind` is or sits in.");
   });
 
@@ -146,7 +146,7 @@ describe("the client from the published document", () => {
 
   it("is stale when the document changed and the client did not", async () => {
     const spec = published();
-    spec.paths["/tasks/"].get.operationId = "list_every_task";
+    spec.paths["/tasks"].get.operationId = "list_every_task";
     writeFileSync(join(root, "schemas", "plugin-api.json"), `${JSON.stringify(spec, null, 2)}\n`);
     await expect(generate("--check")).rejects.toMatchObject({
       code: 1,

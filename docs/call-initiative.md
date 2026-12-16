@@ -57,9 +57,9 @@ listingUid: plugin.uid })`, which reads billing's key from
 
   | Method | Route | Does | Needs |
   |---|---|---|---|
-  | `readPluginTool` | `GET /plugin-tools/{kind}` | The tool as it declares it, by its kind or an item's: its names, the fields of its rows and of each item with their kinds and options, which item sits under which, and its actions with the fields they ask for. | `<tool kind>:read` |
-  | `listPluginToolRows` | `GET /plugin-tools/{kind}/` | A page of the tool's rows in an initiative (`initiative_id`), or of an item's under the row it sits in (`parent_id`). | `<tool kind>:read` |
-  | `createPluginToolRow` | `POST /plugin-tools/{kind}/` | A new row there, its `fields` by key and its `people` by reference. A field left out starts at its default. | `<tool kind>:write` |
+  | `readPluginTool` | `GET /plugin-tools/{kind}/declaration` | The tool as it declares it, by its kind or an item's: its names, the fields of its rows and of each item with their kinds and options, which item sits under which, and its actions with the fields they ask for. | `<tool kind>:read` |
+  | `listPluginToolRows` | `GET /plugin-tools/{kind}` | A page of the tool's rows in an initiative (`initiative_id`), or of an item's under the row it sits in (`parent_id`). | `<tool kind>:read` |
+  | `createPluginToolRow` | `POST /plugin-tools/{kind}` | A new row there, its `fields` by key and its `people` by reference. A field left out starts at its default. | `<tool kind>:write` |
   | `readPluginToolRow` | `GET /plugin-tools/{kind}/{row_id}` | One row. | `<tool kind>:read` |
   | `updatePluginToolRow` | `PATCH /plugin-tools/{kind}/{row_id}` | Changes what is sent. | `<tool kind>:write` |
   | `duplicatePluginToolRow` | `POST /plugin-tools/{kind}/{row_id}/duplicate` | A copy of a row with the items under it. | `<tool kind>:write` |

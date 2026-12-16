@@ -183,7 +183,7 @@ async def test_token_endpoint(case: dict[str, Any]) -> None:
     )
     try:
         await initiative.as_installation("gref_1").request(
-            "GET", "/projects/", scope="projects:read"
+            "GET", "/projects", scope="projects:read"
         )
         got: dict[str, Any] = {"expect": "token"}
     except ConsentRequired:
@@ -230,7 +230,7 @@ async def test_assertion(case: dict[str, Any]) -> None:
         key=PLUGIN_KEY,
         http=new_http_client(transport=httpx2.MockTransport(answer)),
     )
-    await initiative.as_installation("gref_1").request("GET", "/projects/", scope="projects:read")
+    await initiative.as_installation("gref_1").request("GET", "/projects", scope="projects:read")
     url, assertion = sent[0]
     assert url == case["request"]
     assert {

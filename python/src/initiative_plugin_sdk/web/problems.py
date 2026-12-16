@@ -35,16 +35,16 @@ def problem(
     headers: Mapping[str, str] | None = None,
     **members: Any,
 ) -> JSONResponse:
-    """The answer to a refused request. A member that is ``None`` is left out."""
-    body = {
-        "title": HTTPStatus(status).phrase,
-        "status": status,
-        "detail": detail,
-        "code": code,
-        **members,
-    }
+    """The answer to a refused request, without the ``code`` or ``detail`` it
+    has none of. ``members`` go in as they are."""
+    said = {"detail": detail, "code": code}
     return JSONResponse(
-        {name: value for name, value in body.items() if value is not None},
+        {
+            "title": HTTPStatus(status).phrase,
+            "status": status,
+            **{name: value for name, value in said.items() if value is not None},
+            **members,
+        },
         status_code=status,
         headers=dict(headers) if headers else None,
         media_type=PROBLEM_JSON,
