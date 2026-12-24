@@ -39,7 +39,7 @@ concurrency:
 
 jobs:
   release:
-    uses: beyonders-studio/.github/.github/workflows/release.yml@38de1c784104cbe48467c6eaa3515b252f861ff9
+    uses: beyonders-studio/.github/.github/workflows/release.yml@2b4b8e1342459255212335d8d544bf7c70f5063f
     with:
       kind: ${{ inputs.kind }}
       same-branch: true
