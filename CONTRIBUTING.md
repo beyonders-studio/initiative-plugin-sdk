@@ -14,6 +14,7 @@ approves each run; tick **dry-run** to see what it would do first.
   (**pull-requests**: `201, 202`) into the open release (**into**:
   `release/v12.0.1`).
 
-Merging the release pull request tags `vX.Y.Z`, which publishes it: a GitHub
+The release pull request merges itself once it is approved and its checks
+pass. That tags `vX.Y.Z`, which publishes it: a GitHub
 Release with the version's changelog section, and the package on npm once the
 `npm` environment approves.
