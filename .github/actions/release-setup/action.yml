@@ -1,0 +1,14 @@
+name: Set up a release
+description: >-
+  What scripts/release/prepare needs, for the shared Release workflow:
+  Node.js, to move package-lock.json and restamp the plug-in API, and uv, to
+  relock the Python edition.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24
+    - name: Install uv
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2

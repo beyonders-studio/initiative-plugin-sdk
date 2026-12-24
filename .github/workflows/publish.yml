@@ -1,10 +1,9 @@
 name: Publish
 
-# A release is a merge to main that leaves package.json at a version with no
-# tag yet: the release pull request the Promote workflow opens. This workflow
-# then runs the checks CI runs, tags the version and cuts its GitHub Release,
-# and publishes it to npm behind the `npm` environment. Any other push to main
-# finds its version already tagged and does nothing.
+# A release is its tag, vX.Y.Z, which tag-release.yml makes as the release app
+# once the release pull request merges; only the release app creates release
+# tags. This workflow then runs the checks CI runs, cuts the version's GitHub
+# Release, and publishes it to npm behind the `npm` environment.
 #
 # npm trusts this workflow, in the `npm` environment, as the package's
 # publisher (trusted publishing, over GitHub's OIDC token), so no npm token is
@@ -12,22 +11,14 @@ name: Publish
 # that built it. Renaming this file or the environment breaks publishing until
 # the trusted publisher on npmjs.com names them again.
 #
-# Tags are no trigger: a tag pushed by hand publishes nothing. Run by hand to
-# publish a tag that already exists, such as a release whose publish was
-# rejected or failed.
-#
-# Tag, release and publish live in one workflow on purpose: a tag pushed with
-# the workflow's own token starts no other workflow. And it deliberately has
-# no concurrency group: a release run is never cancelled by a later push.
+# Run it by hand on a tag (Use workflow from) to publish that release again,
+# such as one whose publish was rejected or failed. It deliberately has no
+# concurrency group: a release run is never cancelled by another.
 
 on:
   push:
-    branches: [main]
+    tags: ["v*.*.*"]
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "The existing tag to publish (for example v4.1.0)"
-        required: true
 
 permissions:
   contents: read
@@ -41,71 +32,36 @@ jobs:
       contents: read
     outputs:
       version: ${{ steps.decide.outputs.version }}
-      ref: ${{ steps.decide.outputs.ref }}
-      tag: ${{ steps.decide.outputs.tag }}
-      release: ${{ steps.decide.outputs.release }}
-      publish: ${{ steps.decide.outputs.publish }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
 
-      - name: Decide the version and what to do
+      - name: Check the tag names its version
         id: decide
         env:
-          TAG: ${{ inputs.tag }}
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
         run: |
-          if [[ -n "$TAG" ]]; then
-            # By hand: publish a tag that already exists, from its commit.
-            if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-              echo "::error::tag must be vX.Y.Z."
-              exit 1
-            fi
-            if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
-              echo "::error::$TAG is not a tag."
-              exit 1
-            fi
-            ref=$(git rev-list -n 1 "$TAG")
-            version="${TAG#v}"
-            at_tag=$(git show "$ref:package.json" | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version")
-            if [[ "$at_tag" != "$version" ]]; then
-              echo "::error::package.json at $TAG says $at_tag."
-              exit 1
-            fi
-            release=false
-            publish=true
-          else
-            ref="$GITHUB_SHA"
-            version="$(node -p "require('./package.json').version")"
-            if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
-              echo "v$version is already released; nothing to do"
-              release=false
-              publish=false
-            else
-              release=true
-              publish=true
-            fi
+          if [[ "$REF_TYPE" != tag || ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Publish runs on a release tag, vX.Y.Z, not $TAG."
+            exit 1
           fi
-          {
-            echo "version=$version"
-            echo "ref=$ref"
-            echo "tag=v$version"
-            echo "release=$release"
-            echo "publish=$publish"
-          } >> "$GITHUB_OUTPUT"
+          version="${TAG#v}"
+          at_tag="$(node -p "require('./package.json').version")"
+          if [[ "$at_tag" != "$version" ]]; then
+            echo "::error::package.json at $TAG says $at_tag."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   check:
     name: Check
     needs: decide
-    if: needs.decide.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.decide.outputs.ref }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -121,45 +77,27 @@ jobs:
       - run: npm run test:command
 
   github-release:
-    name: Tag and GitHub Release
+    name: GitHub Release
     needs: [decide, check]
-    if: needs.decide.outputs.release == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.decide.outputs.ref }}
-          fetch-depth: 0
-
-      - name: Tag the version
-        env:
-          TAG: ${{ needs.decide.outputs.tag }}
-          REF: ${{ needs.decide.outputs.ref }}
-        run: |
-          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
-            echo "$TAG is already tagged"
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -a "$TAG" "$REF" -m "Release $TAG"
-          git push origin "$TAG"
 
       - name: Create the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.decide.outputs.tag }}
+          TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.decide.outputs.version }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "$TAG already has a release"
             exit 0
           fi
-          # The version's CHANGELOG section when the repository keeps one,
-          # else notes generated from the merged pull requests.
+          # The version's CHANGELOG section, else notes generated from the
+          # merged pull requests.
           notes=(--generate-notes)
           if [[ -f CHANGELOG.md ]]; then
             awk -v ver="$VERSION" '
@@ -176,13 +114,6 @@ jobs:
   publish:
     name: Publish to npm
     needs: [decide, check, github-release]
-    # After the release on a merge; with no release job when run by hand for
-    # an existing tag.
-    if: >-
-      ${{ !cancelled()
-      && needs.decide.outputs.publish == 'true'
-      && needs.check.result == 'success'
-      && contains(fromJSON('["success", "skipped"]'), needs.github-release.result) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # Its required reviewers approve each publish, and npm's trusted publisher
@@ -195,8 +126,6 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.decide.outputs.ref }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
