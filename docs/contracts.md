@@ -87,6 +87,6 @@ npm run generate:plugin-api -- --url https://initiative.example.com
 ```
 
 With no source, `npm run generate:plugin-api` regenerates the client from the
-file and restamps its `info.version` with the package's; the Promote workflow
-does this when it bumps the version. `npm run check:generated` fails when
+file and restamps its `info.version` with the package's; a release does this
+when it moves the version. `npm run check:generated` fails when
 either the file's version or the client is stale.

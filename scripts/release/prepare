@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# What a release changes besides package.json's version and CHANGELOG.md. The
+# shared Release workflow (beyonders-studio/.github) runs it on the release
+# branch once the version moves, and again after a backport; what it changes
+# is committed with the release. Running it twice changes nothing the second
+# time.
+#
+#   RELEASE_VERSION  the version being released, package.json's
+#
+# Needs Node.js and uv (.github/actions/release-setup).
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+version="${RELEASE_VERSION:?}"
+if [[ "$(node -p "require('./package.json').version")" != "$version" ]]; then
+  echo "::error::package.json is not at $version." >&2
+  exit 1
+fi
+
+# package-lock.json names the package's own version too.
+npm version "$version" --no-git-tag-version --allow-same-version --ignore-scripts >/dev/null
+
+# The published plug-in API is versioned as the package is: its info.version
+# is the contract version, so it is restamped with the release.
+node scripts/generate-plugin-api.mjs >/dev/null
+
+# One release, both languages: the Python edition carries the same version.
+sed -i.bak -E "s/^version = \"[^\"]+\"$/version = \"$version\"/" python/pyproject.toml
+sed -i.bak -E "s/^__version__ = \"[^\"]+\"$/__version__ = \"$version\"/" python/src/initiative_plugin_sdk/__init__.py
+rm -f python/pyproject.toml.bak python/src/initiative_plugin_sdk/__init__.py.bak
+(cd python && uv lock --quiet)
+node scripts/check-python-version.mjs

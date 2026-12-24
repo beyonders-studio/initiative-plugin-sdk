@@ -1,0 +1,51 @@
+name: Release
+
+# Actions → Release → Run workflow. A patch, minor or major cuts
+# release/vX.Y.Z from main and opens its pull request into main; a backport
+# brings merged pull requests into an open release through a pull request into
+# its branch. Both run the shared release workflow (beyonders-studio/.github),
+# as the release app, so what they open gets its CI. scripts/release/prepare
+# moves package-lock.json, the plug-in API and the Python edition to the
+# version. Every run waits for a code owner's approval (the release
+# environment). Merging the release's pull request publishes it
+# (tag-release.yml, then publish.yml).
+
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: patch, minor or major cuts a release; backport brings fixes into one
+        type: choice
+        options: [patch, minor, major, backport]
+        default: patch
+      pull-requests:
+        description: "Backport: the merged pull requests into main, by number (201, 202)"
+        type: string
+        default: ""
+      into:
+        description: "Backport: the open release's branch (release/v12.0.1)"
+        type: string
+        default: ""
+      dry-run:
+        description: Show what would happen, and change nothing
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    uses: beyonders-studio/.github/.github/workflows/release.yml@2b4b8e1342459255212335d8d544bf7c70f5063f
+    with:
+      kind: ${{ inputs.kind }}
+      same-branch: true
+      pull-requests: ${{ inputs.pull-requests }}
+      into: ${{ inputs.into }}
+      dry-run: ${{ inputs.dry-run }}
+    permissions:
+      contents: read
+    secrets: inherit
