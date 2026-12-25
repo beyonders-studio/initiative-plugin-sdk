@@ -347,7 +347,7 @@ export const FIELDS = {
   change: ["set", "upsert", "remove"],
   targetedChange: ["target", "set", "upsert", "remove"],
   listElement: ["ref", "value", "url", "text", "tone", "max", "state"],
-  setting: ["key", "type", "label", "description", "unique", "assigned"],
+  setting: ["key", "type", "label", "description", "suffix", "unique", "assigned"],
   bundledDashboard: ["uid", "public_id", "name", "description", "layout", "widgets", "controls"],
   bundledDashboardControl: ["id", "type", "options"],
   bundledDashboardWidget: ["id", "type", "title", "grid", "options", "binding"],
@@ -2439,6 +2439,10 @@ export interface Setting {
    * A line under the label.
    */
   description?: LocalizedText;
+  /**
+   * Text after the box, such as '.myshopify.com' after a store's name.
+   */
+  suffix?: LocalizedText;
   /**
    * No two communities on a deployment hold the same value for this plug-in,
    * and the value is a 'uniqueSettingValue'. An admin who renames it keeps the
