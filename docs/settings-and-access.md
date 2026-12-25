@@ -10,6 +10,7 @@ install, keyed by setting key, at most 16. A part's text names one as
 ```ts
 settings: {
   prefix: { type: "string", label: { en: "Reference prefix" }, unique: true, assigned: "community_name" },
+  shop: { type: "string", label: { en: "Store" }, suffix: { en: ".myshopify.com" } },
 },
 ```
 
@@ -22,6 +23,10 @@ community's name, in lowercase, with a short random suffix when another
 community holds that value. An admin may rename it. The earlier values stay the
 community's, and expressions read them as `aliases.<key>`, so a reference made
 under one still resolves.
+
+A `description` is a line under the label, and a `suffix` is text after the
+box, such as `.myshopify.com` after a store's name, so the box holds only the
+part an admin types.
 
 **Help** is markdown, by language tag, at most 2000 characters in each.
 Initiative shows it behind a "?" on the headers of the plug-in's parts and on
