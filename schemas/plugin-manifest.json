@@ -36,7 +36,7 @@
         },
         "scopes": {
           "type": "array",
-          "maxItems": 54,
+          "maxItems": 52,
           "uniqueItems": true,
           "items": {
             "anyOf": [
@@ -64,8 +64,6 @@
                   "relationships:write",
                   "tags:read",
                   "tags:write",
-                  "properties:read",
-                  "properties:write",
                   "sharing:read",
                   "sharing:write",
                   "members:read",
@@ -162,7 +160,7 @@
     },
     "scopes": {
       "type": "array",
-      "maxItems": 54,
+      "maxItems": 52,
       "uniqueItems": true,
       "items": {
         "anyOf": [
@@ -190,8 +188,6 @@
               "relationships:write",
               "tags:read",
               "tags:write",
-              "properties:read",
-              "properties:write",
               "sharing:read",
               "sharing:write",
               "members:read",

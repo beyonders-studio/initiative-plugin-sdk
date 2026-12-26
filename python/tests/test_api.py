@@ -22,6 +22,13 @@ TAG = {
     "color": "#f00",
     "id": 1,
     "community_id": "gref_1",
+    "initiative_id": None,
+    "type": None,
+    "position": 0,
+    "options": None,
+    "currency": None,
+    "counter": None,
+    "uses": 0,
     "created_at": "2026-12-01T00:00:00Z",
     "updated_at": "2026-12-01T00:00:00Z",
 }

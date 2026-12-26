@@ -4,8 +4,9 @@
     "title": "Initiative plug-in API",
     "version": "12.0.0",
     "x-initiative-source": {
-      "version": "0.84.1",
-      "commit": "07d6697898a04319fc6f076a31bc5f7d0aee29b1"
+      "version": "0.85.0",
+      "commit": "8d91abc836d81d0db02e173b98625931e5cbbd44",
+      "uncommitted_changes": true
     }
   },
   "servers": [
@@ -569,7 +570,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A tag's value is {\"field\": \"tag_values\", \"op\": \"eq\", \"value\": {\"tag_id\": <id>, \"value\": <value>}}, and a property's {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five of them at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"tag_id\": <id>, \"conditions\": [...]}}, or \"property_id\" for a property, matches a row whose id is that number tag's or property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -825,7 +826,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A tag's value is {\"field\": \"tag_values\", \"op\": \"eq\", \"value\": {\"tag_id\": <id>, \"value\": <value>}}, and a property's {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five of them at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"tag_id\": <id>, \"conditions\": [...]}}, or \"property_id\" for a property, matches a row whose id is that number tag's or property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -939,6 +940,42 @@
               "title": "Collection Id"
             },
             "description": "Filter to the files in one collection"
+          },
+          {
+            "name": "folder_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter to the files in one folder and in every folder under it",
+              "title": "Folder Id"
+            },
+            "description": "Filter to the files in one folder and in every folder under it"
+          },
+          {
+            "name": "unfiled",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter to files in no folder",
+              "title": "Unfiled"
+            },
+            "description": "Filter to files in no folder"
           },
           {
             "name": "page",
@@ -1245,7 +1282,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A tag's value is {\"field\": \"tag_values\", \"op\": \"eq\", \"value\": {\"tag_id\": <id>, \"value\": <value>}}, and a property's {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five of them at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"tag_id\": <id>, \"conditions\": [...]}}, or \"property_id\" for a property, matches a row whose id is that number tag's or property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1537,7 +1574,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A tag's value is {\"field\": \"tag_values\", \"op\": \"eq\", \"value\": {\"tag_id\": <id>, \"value\": <value>}}, and a property's {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five of them at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"tag_id\": <id>, \"conditions\": [...]}}, or \"property_id\" for a property, matches a row whose id is that number tag's or property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1860,7 +1897,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A tag's value is {\"field\": \"tag_values\", \"op\": \"eq\", \"value\": {\"tag_id\": <id>, \"value\": <value>}}, and a property's {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five of them at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"tag_id\": <id>, \"conditions\": [...]}}, or \"property_id\" for a property, matches a row whose id is that number tag's or property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2172,7 +2209,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A tag's value is {\"field\": \"tag_values\", \"op\": \"eq\", \"value\": {\"tag_id\": <id>, \"value\": <value>}}, and a property's {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five of them at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"tag_id\": <id>, \"conditions\": [...]}}, or \"property_id\" for a property, matches a row whose id is that number tag's or property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2502,7 +2539,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A tag's value is {\"field\": \"tag_values\", \"op\": \"eq\", \"value\": {\"tag_id\": <id>, \"value\": <value>}}, and a property's {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five of them at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"tag_id\": <id>, \"conditions\": [...]}}, or \"property_id\" for a property, matches a row whose id is that number tag's or property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2796,7 +2833,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A tag's value is {\"field\": \"tag_values\", \"op\": \"eq\", \"value\": {\"tag_id\": <id>, \"value\": <value>}}, and a property's {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five of them at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"tag_id\": <id>, \"conditions\": [...]}}, or \"property_id\" for a property, matches a row whose id is that number tag's or property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2892,6 +2929,42 @@
               "title": "Kind"
             },
             "description": "Filter by kind of file"
+          },
+          {
+            "name": "folder_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter to the files in one folder and in every folder under it",
+              "title": "Folder Id"
+            },
+            "description": "Filter to the files in one folder and in every folder under it"
+          },
+          {
+            "name": "unfiled",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter to files in no folder",
+              "title": "Unfiled"
+            },
+            "description": "Filter to files in no folder"
           },
           {
             "name": "page",
@@ -3301,7 +3374,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to.",
+            "description": "JSON list of filter conditions on the columns this list returns, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A column the list does not return, or an operator its type does not take, is refused. A tag's value is {\"field\": \"tag_values\", \"op\": \"eq\", \"value\": {\"tag_id\": <id>, \"value\": <value>}}, and a property's {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five of them at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"tag_id\": <id>, \"conditions\": [...]}}, or \"property_id\" for a property, matches a row whose id is that number tag's or property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3397,6 +3470,42 @@
               "title": "Kind"
             },
             "description": "Filter by kind of file"
+          },
+          {
+            "name": "folder_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter to the files in one folder and in every folder under it",
+              "title": "Folder Id"
+            },
+            "description": "Filter to the files in one folder and in every folder under it"
+          },
+          {
+            "name": "unfiled",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter to files in no folder",
+              "title": "Unfiled"
+            },
+            "description": "Filter to files in no folder"
           },
           {
             "name": "archived",
@@ -4180,7 +4289,7 @@
             "name": "conditions",
             "in": "query",
             "required": false,
-            "description": "JSON list of filter conditions, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. Any Task column is valid plus virtual fields: status_category, assignee_ids, tag_ids, initiative_ids. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A custom property or metadata is {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"property_id\": <id>, \"conditions\": [...]}} matches a row whose id is that number property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, tagged_with, references, related_to.",
+            "description": "JSON list of filter conditions, AND-ed together. Each object: {\"field\": \"<column>\", \"op\": \"<operator>\", \"value\": <val>}. Any Task column is valid plus virtual fields: status_category, assignee_ids, tag_ids, initiative_ids. An object with a \"conditions\" key is an AND/OR group: {\"logic\": \"or\", \"conditions\": [...]}. A tag's value is {\"field\": \"tag_values\", \"op\": \"eq\", \"value\": {\"tag_id\": <id>, \"value\": <value>}}, and a property's {\"field\": \"property_values\", \"op\": \"eq\", \"value\": {\"property_id\": <id>, \"value\": <value>}}, five of them at most. A date value may be {\"relative\": <days>}: whole days from now, negative for the past. {\"linked\": {\"kind\": <kind>, \"type\": <link type>, \"conditions\": [...]}} matches a row with a live link of that type, at either end, to an item of that kind matching those conditions, and \"direction\": \"outbound\" beside \"type\" only where the link runs from the row (it is part_of the item), \"inbound\" only where it runs to it; {\"named_in\": {\"kind\": <kind>, \"tag_id\": <id>, \"conditions\": [...]}}, or \"property_id\" for a property, matches a row whose id is that number tag's or property's value on an item of that kind matching them. Both take \"negate\"; their conditions name the other kind's fields and hold no linked or named_in. A kind is one of project, file, calendar, dashboard, post, wiki, contact, form, task, calendar_event, wiki_page, collection, form_response or an installed tool's; a link type one of attached, depends_on, starts_after_finish, starts_after_start, finishes_after_finish, finishes_after_start, part_of, references, related_to.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4807,7 +4916,7 @@
           "tasks"
         ],
         "summary": "Move task",
-        "description": "Move a task to another project, where it starts in the default status.\nPeople who can't open that project are taken off it, and property values stay\nbehind when it changes initiative. ``changes`` is applied once it is there.\nRequires write access to both projects.",
+        "description": "Move a task to another project, where it starts in the default status.\nPeople who can't open that project are taken off it, and property values stay\nbehind when it changes initiative. ``changes`` is applied once it is there.\nA task waiting on an approval stays where it is. Requires write access to\nboth projects.",
         "operationId": "move_task",
         "security": [
           {
@@ -4907,7 +5016,7 @@
           "tasks"
         ],
         "summary": "Duplicate task",
-        "description": "Copy the task beside itself, at the end of its project, as\n\"<title> (Copy)\", with its assignees, tags, links and properties; its\nchecklist starts unticked.",
+        "description": "Copy the task beside itself, at the end of its project, as\n\"<title> (Copy)\", with its assignees, tags, links, properties and who it\nasks to approve it; its checklist starts unticked, and nobody's answer\ncomes along.",
         "operationId": "duplicate_task",
         "security": [
           {
@@ -7017,6 +7126,340 @@
               "title": "Collection Id"
             },
             "description": "The collection's id."
+          }
+        ]
+      }
+    },
+    "/folders": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "List folders",
+        "description": "The initiative's folders the caller is shown, by name: those with a\nfile they can open in them or in a folder under them, and the empty ones.\nOne flat list, each naming the folder it is in.",
+        "operationId": "list_folders",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemList_FolderRead_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No credential, or one that isn't valid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credential doesn't allow this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request doesn't fit. `errors` lists each field.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. `Retry-After` says how many seconds to wait.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "files:read",
+        "parameters": [
+          {
+            "name": "initiative_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Initiative Id"
+            },
+            "description": "Only the ones in this initiative."
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Create folder",
+        "description": "Make an empty folder. Takes the initiative role's right to create\nfiles.",
+        "operationId": "create_folder",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No credential, or one that isn't valid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credential doesn't allow this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request doesn't fit. `errors` lists each field.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. `Retry-After` says how many seconds to wait.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "files:write"
+      }
+    },
+    "/folders/files": {
+      "put": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Move files to folder",
+        "description": "Put files in a folder of their initiative, or in none. A file is in one\nfolder at most, so it leaves the one it was in. One moved beside a file of\nthe same name is numbered: ``Notes (1)``.",
+        "operationId": "move_files_to_folder",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderFilesMove"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No credential, or one that isn't valid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credential doesn't allow this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request doesn't fit. `errors` lists each field.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. `Retry-After` says how many seconds to wait.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "files:write"
+      }
+    },
+    "/folders/{folder_id}": {
+      "patch": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Update folder",
+        "description": "Rename a folder, or move it with everything in it. A folder goes\nneither into itself nor into one under it.",
+        "operationId": "update_folder",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No credential, or one that isn't valid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credential doesn't allow this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such thing, or not one the caller can see.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request doesn't fit. `errors` lists each field.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. `Retry-After` says how many seconds to wait.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "files:write",
+        "parameters": [
+          {
+            "name": "folder_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Folder Id"
+            },
+            "description": "The folder's id."
           }
         ]
       }
@@ -9702,7 +10145,7 @@
           "forms"
         ],
         "summary": "Update form response",
-        "description": "Change your own answers, held to the version they answered: the\nanswers named, and the ones ``removed`` names taken away. ``submit``\nsends a draft, refused while a required question is empty. A submitted\nresponse changes only on a form that lets people edit after submitting,\nor once a writer sends it back. What it is about never changes.\n\n``tag_ids`` alone is the form's writers' to send, on anyone's response.",
+        "description": "Change your own answers, held to the version they answered: the\nanswers named, and the ones ``removed`` names taken away. ``submit``\nsends a draft, refused while a required question is empty. A submitted\nresponse changes only on a form that lets people edit after submitting,\nor once a writer sends it back. What it is about never changes.\n\n``tags`` alone is the form's writers' to send, on anyone's response.",
         "operationId": "update_form_response",
         "security": [
           {
@@ -12176,7 +12619,7 @@
           "tags"
         ],
         "summary": "List tags",
-        "description": "List all tags in the current community.",
+        "description": "The tags the caller sees: the community's and each initiative's, or\nwith ``initiative_id`` those that reach things there, the community's and\nits own. Each says how many things carry it, which the ledger every\nreader reads keeps (``tag_uses``).",
         "operationId": "list_tags",
         "security": [
           {
@@ -12235,14 +12678,34 @@
             }
           }
         },
-        "x-plugin-scope": "tags:read"
+        "x-plugin-scope": "tags:read",
+        "parameters": [
+          {
+            "name": "initiative_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the tags that reach things in this initiative",
+              "title": "Initiative Id"
+            },
+            "description": "Only the tags that reach things in this initiative"
+          }
+        ]
       },
       "post": {
         "tags": [
           "tags"
         ],
         "summary": "Create tag",
-        "description": "Create a new tag in the current community. Its name is the community's\nalone: one already taken is refused, whatever its case.",
+        "description": "Create a tag of the community, or of ``initiative_id``, which a member\nof it may. Its name is its place's alone: one already taken there is\nrefused, whatever its case.",
         "operationId": "create_tag",
         "security": [
           {
@@ -12390,6 +12853,116 @@
           }
         },
         "x-plugin-scope": "tags:write"
+      }
+    },
+    "/tags/values/{target}/{entity_id}": {
+      "put": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Set tags",
+        "description": "Give one thing of any kind exactly these tags, each with its value,\nand answer them. Takes what changing the thing takes; a person may not\nempty a tag its page requires.",
+        "operationId": "set_tags",
+        "security": [
+          {
+            "PluginToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagSetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemList_TagSummary_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No credential, or one that isn't valid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credential doesn't allow this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such thing, or not one the caller can see.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request doesn't fit. `errors` lists each field.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. `Retry-After` says how many seconds to wait.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-plugin-scope": "tags:write",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Target"
+            },
+            "description": "The kind of thing."
+          },
+          {
+            "name": "entity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Entity Id"
+            },
+            "description": "The entity's id."
+          }
+        ]
       }
     },
     "/projects/{project_id}/grants": {
@@ -14111,10 +14684,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Restrict to these entity types. Omit for the default scope (calendar, calendar_event, collection, contact, dashboard, file, form, post, project, tag, task, wiki, wiki_page); naming a type reaches it explicitly.",
+              "description": "Restrict to these entity types. Omit for the default scope (calendar, calendar_event, collection, contact, dashboard, file, folder, form, post, project, tag, task, wiki, wiki_page); naming a type reaches it explicitly.",
               "title": "Types"
             },
-            "description": "Restrict to these entity types. Omit for the default scope (calendar, calendar_event, collection, contact, dashboard, file, form, post, project, tag, task, wiki, wiki_page); naming a type reaches it explicitly."
+            "description": "Restrict to these entity types. Omit for the default scope (calendar, calendar_event, collection, contact, dashboard, file, folder, form, post, project, tag, task, wiki, wiki_page); naming a type reaches it explicitly."
           },
           {
             "name": "initiative_id",
@@ -14191,7 +14764,7 @@
           "property-definitions"
         ],
         "summary": "List property definitions",
-        "description": "List the custom properties of one initiative, or of every initiative the caller\ncan see.\n\nWith ``project_id`` or ``collection_id`` it lists that project's or collection's own\nmetadata instead, which takes being able to open it.",
+        "description": "List the properties of the tools and collections the caller can open,\nin one initiative with ``initiative_id``, or with ``owner`` and\n``owner_id`` that one's alone.",
         "operationId": "list_property_definitions",
         "security": [
           {
@@ -14260,7 +14833,6 @@
             "forms:read",
             "posts:read",
             "projects:read",
-            "properties:read",
             "wikis:read"
           ]
         },
@@ -14283,25 +14855,26 @@
             "description": "Only the ones in this initiative."
           },
           {
-            "name": "project_id",
+            "name": "owner",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "integer"
+                  "type": "string",
+                  "maxLength": 64
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "List this project's metadata instead of properties.",
-              "title": "Project Id"
+              "description": "With ``owner_id``, list this tool's or collection's properties alone: its kind (``project``, ``collection``).",
+              "title": "Owner"
             },
-            "description": "List this project's metadata instead of properties."
+            "description": "With ``owner_id``, list this tool's or collection's properties alone: its kind (``project``, ``collection``)."
           },
           {
-            "name": "collection_id",
+            "name": "owner_id",
             "in": "query",
             "required": false,
             "schema": {
@@ -14313,10 +14886,8 @@
                   "type": "null"
                 }
               ],
-              "description": "List this collection's metadata instead of properties.",
-              "title": "Collection Id"
-            },
-            "description": "List this collection's metadata instead of properties."
+              "title": "Owner Id"
+            }
           }
         ]
       },
@@ -14325,7 +14896,7 @@
           "property-definitions"
         ],
         "summary": "Create property definition",
-        "description": "Create a new property definition on an initiative, or with\n``project_id`` or ``collection_id`` that project's or collection's\nmetadata.\n\nA property requires the caller to be in the target initiative (or a community\nadmin); an installed plug-in also needs ``properties:write``. A project's\nmetadata requires the right to write the project's tasks (and\n``projects:write`` of a plug-in); a collection's the right to change the\ncollection (and ``files:write`` of a plug-in).",
+        "description": "Create a property of a tool, on the items inside it, or of a collection,\non its files (``owner`` and ``owner_id``).\n\nA tool's requires the right to write the tool (and its write scope of a plug-in);\na collection's the right to change the collection (and ``files:write`` of a\nplug-in).",
         "operationId": "create_property_definition",
         "security": [
           {
@@ -14397,9 +14968,10 @@
         "x-plugin-scope": {
           "per": "owner's_scope",
           "any_of": [
+            "calendars:write",
             "files:write",
             "projects:write",
-            "properties:write"
+            "wikis:write"
           ]
         }
       }
@@ -14410,7 +14982,7 @@
           "property-definitions"
         ],
         "summary": "List property definitions by owner",
-        "description": "The initiative's metadata, then the properties of each of its projects\nand each of its collections, under the owner's name.\n\nA project's or a collection's are listed only to whoever may edit them,\nas making, changing and removing one asks; a role that reaches every\nproject and collection (the community's admin, a live grant) is listed\nthem all. ``can_edit`` says whether the reader may rename, reorder and\ndelete a group's: a project's and a collection's always, as listed, and\nthe initiative's for its managers and the community's admin.",
+        "description": "The properties of each of the initiative's tools and each of its\ncollections, under the owner's name.\n\nThey are listed only to whoever may edit them, as making, changing and\nremoving one asks; a role that reaches every project and collection (the\ncommunity's admin, a live grant) is listed them all.",
         "operationId": "list_property_definitions_by_owner",
         "security": [
           {
@@ -14479,7 +15051,6 @@
             "forms:read",
             "posts:read",
             "projects:read",
-            "properties:read",
             "wikis:read"
           ]
         },
@@ -14503,7 +15074,7 @@
           "property-definitions"
         ],
         "summary": "Promote property definitions",
-        "description": "Merge properties of one type, from the initiative's projects and collections,\ninto one of its metadata named ``name``, and answer it.\n\nIt is the initiative's metadata of that name and type if there is one, or a new one.\nIts options gain theirs, their values move to it, every layout and saved filter that\nnames one of them names it instead, and they are deleted.\n\nIt takes what deleting each of them takes, and what adding to the initiative's\nmetadata does. An installed plug-in also needs ``properties:write``.",
+        "description": "Make properties of one type, from the initiative's projects and\ncollections, one of its tags named ``name``, and answer it.\n\nIt is the initiative's tag of that name and type if there is one, or a new one. Its\noptions gain theirs, their values move to it, every layout and saved filter that\nnames one of them names it instead, and they are deleted.\n\nIt takes what deleting each of them takes, and what adding a tag to the initiative\ndoes. An installed plug-in also needs ``tags:write``.",
         "operationId": "promote_property_definitions",
         "security": [
           {
@@ -14526,7 +15097,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PropertyDefinitionRead"
+                  "$ref": "#/components/schemas/TagRead"
                 }
               }
             }
@@ -14575,9 +15146,10 @@
         "x-plugin-scope": {
           "per": "owner's_scope",
           "any_of": [
+            "calendars:write",
             "files:write",
             "projects:write",
-            "properties:write"
+            "wikis:write"
           ]
         }
       }
@@ -14588,7 +15160,7 @@
           "property-definitions"
         ],
         "summary": "Update property definition",
-        "description": "Change a property definition. Its type can't change.\n\nTaking an option off a select or multi-select leaves the values that hold it:\n``orphaned_value_count`` says how many. A project's or a collection's metadata is\nchanged by whoever may define it.",
+        "description": "Change a property. Its type can't change.\n\nTaking an option off a select or multi-select leaves the values that hold it:\n``orphaned_value_count`` says how many. A property is changed by whoever may\ndefine it.",
         "operationId": "update_property_definition",
         "security": [
           {
@@ -14670,9 +15242,10 @@
         "x-plugin-scope": {
           "per": "owner's_scope",
           "any_of": [
+            "calendars:write",
             "files:write",
             "projects:write",
-            "properties:write"
+            "wikis:write"
           ]
         },
         "parameters": [
@@ -15825,6 +16398,15 @@
         "title": "ActorKind",
         "description": "Who did something to a row: what its ``created_by`` (made it) or\n``deleted_by`` (put it in the trash) names."
       },
+      "ApprovalAnswer": {
+        "type": "string",
+        "enum": [
+          "approved",
+          "changes_requested"
+        ],
+        "title": "ApprovalAnswer",
+        "description": "What somebody asked to approve a task answered."
+      },
       "ArchiveBulkRequest": {
         "properties": {
           "entity_ids": {
@@ -15890,6 +16472,18 @@
             "type": "integer",
             "title": "Initiative Id",
             "description": "The initiative it is in."
+          },
+          "folder_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id",
+            "description": "The folder of the initiative to put it in."
           },
           "file": {
             "anyOf": [
@@ -16001,14 +16595,6 @@
       },
       "CalendarCreate": {
         "properties": {
-          "properties": {
-            "items": {
-              "$ref": "#/components/schemas/PropertyValueInput"
-            },
-            "type": "array",
-            "title": "Properties",
-            "description": "The custom property values it starts with."
-          },
           "name": {
             "type": "string",
             "maxLength": 255,
@@ -16049,20 +16635,22 @@
             "title": "Initiative Id",
             "description": "The initiative the calendar belongs to, or ``null`` for one that belongs to the\nwhole community."
           },
-          "tag_ids": {
+          "tags": {
             "anyOf": [
               {
                 "items": {
-                  "type": "integer"
+                  "$ref": "#/components/schemas/TagValueInput"
                 },
-                "type": "array"
+                "type": "array",
+                "maxItems": 100,
+                "description": "Its tags, each with its value. On a change, they replace the ones it has."
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Tag Ids",
-            "description": "Its tags. On a change, they replace the ones it has."
+            "title": "Tags",
+            "description": "Its tags, each with its value."
           },
           "grants": {
             "items": {
@@ -16236,20 +16824,22 @@
             "title": "Attendee Ids",
             "description": "The people to ask."
           },
-          "tag_ids": {
+          "tags": {
             "anyOf": [
               {
                 "items": {
-                  "type": "integer"
+                  "$ref": "#/components/schemas/TagValueInput"
                 },
-                "type": "array"
+                "type": "array",
+                "maxItems": 100,
+                "description": "Its tags, each with its value. On a change, they replace the ones it has."
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Tag Ids",
-            "description": "Its tags. On a change, they replace the ones it has."
+            "title": "Tags",
+            "description": "Its tags, each with its value."
           }
         },
         "type": "object",
@@ -16437,7 +17027,7 @@
             },
             "type": "array",
             "title": "Tags",
-            "description": "Its tags."
+            "description": "Its tags, each with its value."
           },
           "can": {
             "$ref": "#/components/schemas/ContentCan",
@@ -16726,7 +17316,7 @@
             },
             "type": "array",
             "title": "Tags",
-            "description": "Its tags."
+            "description": "Its tags, each with its value."
           },
           "can": {
             "$ref": "#/components/schemas/ContentCan",
@@ -16954,20 +17544,21 @@
             "title": "Calendar Id",
             "description": "Move the event to another calendar. Requires write access to both."
           },
-          "tag_ids": {
+          "tags": {
             "anyOf": [
               {
                 "items": {
-                  "type": "integer"
+                  "$ref": "#/components/schemas/TagValueInput"
                 },
                 "type": "array",
-                "maxItems": 100
+                "maxItems": 100,
+                "description": "Its tags, each with its value. On a change, they replace the ones it has."
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Tag Ids",
+            "title": "Tags",
             "description": "Replaces every tag on the event; omitted leaves them as they are."
           },
           "scope": {
@@ -17134,7 +17725,7 @@
             },
             "type": "array",
             "title": "Tags",
-            "description": "Its tags."
+            "description": "Its tags, each with its value."
           },
           "properties": {
             "items": {
@@ -17298,7 +17889,7 @@
             },
             "type": "array",
             "title": "Tags",
-            "description": "Its tags."
+            "description": "Its tags, each with its value."
           },
           "properties": {
             "items": {
@@ -17648,14 +18239,6 @@
       },
       "CollectionCreate": {
         "properties": {
-          "properties": {
-            "items": {
-              "$ref": "#/components/schemas/PropertyValueInput"
-            },
-            "type": "array",
-            "title": "Properties",
-            "description": "The custom property values it starts with."
-          },
           "file_ids": {
             "items": {
               "type": "integer"
@@ -17693,20 +18276,22 @@
             "title": "Description",
             "description": "Its description."
           },
-          "tag_ids": {
+          "tags": {
             "anyOf": [
               {
                 "items": {
-                  "type": "integer"
+                  "$ref": "#/components/schemas/TagValueInput"
                 },
-                "type": "array"
+                "type": "array",
+                "maxItems": 100,
+                "description": "Its tags, each with its value. On a change, they replace the ones it has."
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Tag Ids",
-            "description": "Its tags. On a change, they replace the ones it has."
+            "title": "Tags",
+            "description": "Its tags, each with its value."
           },
           "shape": {
             "anyOf": [
@@ -17902,7 +18487,7 @@
             },
             "type": "array",
             "title": "Tags",
-            "description": "Its tags."
+            "description": "Its tags, each with its value."
           },
           "properties": {
             "items": {
@@ -17959,6 +18544,18 @@
               }
             ],
             "description": "The initiative it is in."
+          },
+          "folder_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id",
+            "description": "The folder it is in; ``null`` in none."
           },
           "owner": {
             "anyOf": [
@@ -18131,6 +18728,7 @@
           "featured_image_url",
           "is_template",
           "initiative",
+          "folder_id",
           "owner",
           "owner_plugin",
           "comment_count",
@@ -18411,7 +19009,7 @@
             },
             "type": "array",
             "title": "Tags",
-            "description": "Its tags."
+            "description": "Its tags, each with its value."
           },
           "properties": {
             "items": {
@@ -18607,21 +19205,6 @@
       },
       "CollectionUpdate": {
         "properties": {
-          "properties": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/PropertyValueInput"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Properties",
-            "description": "Its custom property values, replacing the ones it has."
-          },
           "name": {
             "anyOf": [
               {
@@ -18663,20 +19246,22 @@
             "title": "Cover File Id",
             "description": "The file that stands for it on a card, one of its own. ``null`` clears the\nchoice, and a card shows the file added most recently."
           },
-          "tag_ids": {
+          "tags": {
             "anyOf": [
               {
                 "items": {
-                  "type": "integer"
+                  "$ref": "#/components/schemas/TagValueInput"
                 },
-                "type": "array"
+                "type": "array",
+                "maxItems": 100,
+                "description": "Its tags, each with its value. On a change, they replace the ones it has."
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Tag Ids",
-            "description": "Its tags. On a change, they replace the ones it has."
+            "title": "Tags",
+            "description": "Its tags, each with its value."
           },
           "comments_enabled": {
             "anyOf": [
@@ -19080,14 +19665,6 @@
       },
       "ContactCreate": {
         "properties": {
-          "properties": {
-            "items": {
-              "$ref": "#/components/schemas/PropertyValueInput"
-            },
-            "type": "array",
-            "title": "Properties",
-            "description": "The custom property values it starts with."
-          },
           "name": {
             "type": "string",
             "maxLength": 255,
@@ -19149,20 +19726,22 @@
             "title": "Initiative Id",
             "description": "The initiative the contact belongs to, or ``null`` for one of the community's."
           },
-          "tag_ids": {
+          "tags": {
             "anyOf": [
               {
                 "items": {
-                  "type": "integer"
+                  "$ref": "#/components/schemas/TagValueInput"
                 },
-                "type": "array"
+                "type": "array",
+                "maxItems": 100,
+                "description": "Its tags, each with its value. On a change, they replace the ones it has."
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Tag Ids",
-            "description": "Its tags. On a change, they replace the ones it has."
+            "title": "Tags",
+            "description": "Its tags, each with its value."
           },
           "grants": {
             "items": {
@@ -19411,7 +19990,7 @@
             },
             "type": "array",
             "title": "Tags",
-            "description": "Its tags."
+            "description": "Its tags, each with its value."
           },
           "properties": {
             "items": {
@@ -19605,7 +20184,7 @@
             },
             "type": "array",
             "title": "Tags",
-            "description": "Its tags."
+            "description": "Its tags, each with its value."
           },
           "properties": {
             "items": {
@@ -20342,14 +20921,6 @@
       },
       "FileCreate": {
         "properties": {
-          "properties": {
-            "items": {
-              "$ref": "#/components/schemas/PropertyValueInput"
-            },
-            "type": "array",
-            "title": "Properties",
-            "description": "The custom property values it starts with."
-          },
           "name": {
             "type": "string",
             "title": "Name",
@@ -20404,6 +20975,18 @@
             "title": "File Type",
             "description": "The kind of file. An uploaded one is made with ``POST /files/upload``.",
             "default": "lexical"
+          },
+          "folder_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id",
+            "description": "The folder of the initiative to make it in; left out, none."
           },
           "grants": {
             "items": {
@@ -20576,7 +21159,7 @@
             },
             "type": "array",
             "title": "Tags",
-            "description": "Its tags."
+            "description": "Its tags, each with its value."
           },
           "properties": {
             "items": {
@@ -20633,6 +21216,18 @@
               }
             ],
             "description": "The initiative it is in."
+          },
+          "folder_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id",
+            "description": "The folder it is in; ``null`` in none."
           },
           "owner": {
             "anyOf": [
@@ -20841,6 +21436,7 @@
           "featured_image_url",
           "is_template",
           "initiative",
+          "folder_id",
           "owner",
           "owner_plugin",
           "comment_count",
@@ -20945,7 +21541,7 @@
             },
             "type": "array",
             "title": "Tags",
-            "description": "Its tags."
+            "description": "Its tags, each with its value."
           },
           "properties": {
             "items": {
@@ -21002,6 +21598,18 @@
               }
             ],
             "description": "The initiative it is in."
+          },
+          "folder_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id",
+            "description": "The folder it is in; ``null`` in none."
           },
           "owner": {
             "anyOf": [
@@ -21160,6 +21768,7 @@
           "featured_image_url",
           "is_template",
           "initiative",
+          "folder_id",
           "owner",
           "owner_plugin",
           "comment_count",
@@ -21583,7 +22192,7 @@
         "type": "object"
       },
       "FilterNamedIn": {
-        "description": "A row whose id is the value of a number property on an item that\nmatches its own conditions::\n\n    # tasks an \"Idea\" field (property 31) names on a task in initiative 7\n    FilterNamedIn(\n        named_in=NamingItems(\n            kind=\"task\",\n            property_id=31,\n            conditions=[\n                FilterCondition(field=\"initiative_ids\", op=FilterOp.in_, value=[7])\n            ],\n        )\n    )",
+        "description": "A row whose id is the value of a number tag or property on an item\nthat matches its own conditions::\n\n    # tasks an \"Idea\" tag (tag 31) names on a task in initiative 7\n    FilterNamedIn(\n        named_in=NamingItems(\n            kind=\"task\",\n            tag_id=31,\n            conditions=[\n                FilterCondition(field=\"initiative_ids\", op=FilterOp.in_, value=[7])\n            ],\n        )\n    )",
         "properties": {
           "named_in": {
             "$ref": "#/components/schemas/NamingItems",
@@ -21616,6 +22225,160 @@
         ],
         "title": "FilterOp",
         "description": "Comparison operators for filter conditions.\n\nNegation is handled by the ``negate`` flag on FilterCondition,\nnot by separate operators."
+      },
+      "FolderCreate": {
+        "properties": {
+          "initiative_id": {
+            "type": "integer",
+            "title": "Initiative Id",
+            "description": "The initiative it is in."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name",
+            "description": "Not one a folder beside it has, whatever its case."
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id",
+            "description": "The folder it goes in; left out, the top."
+          }
+        },
+        "type": "object",
+        "required": [
+          "initiative_id",
+          "name"
+        ],
+        "title": "FolderCreate",
+        "description": "A new folder in an initiative's Files."
+      },
+      "FolderFilesMove": {
+        "properties": {
+          "file_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "File Ids",
+            "description": "The files, all in one initiative."
+          },
+          "folder_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id",
+            "description": "The folder they go in; ``null`` takes them out of the one they are in."
+          }
+        },
+        "type": "object",
+        "required": [
+          "file_ids",
+          "folder_id"
+        ],
+        "title": "FolderFilesMove",
+        "description": "Files to put in a folder, or in none: every one of them, or none when\nany one may not be moved."
+      },
+      "FolderRead": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "Its id."
+          },
+          "initiative_id": {
+            "type": "integer",
+            "title": "Initiative Id",
+            "description": "The initiative it is in."
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id",
+            "description": "The folder it is in; ``null`` at the top."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Its name."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "When it was made."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At",
+            "description": "When it last changed."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "initiative_id",
+          "parent_id",
+          "name",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "FolderRead",
+        "description": "A folder. One is in at most one other, and a file in at most one."
+      },
+      "FolderUpdate": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "Its name."
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id",
+            "description": "The folder to move it into; ``null`` moves it to the top. One moved\nbeside a folder of the same name is numbered: ``Photos (1)``."
+          }
+        },
+        "type": "object",
+        "title": "FolderUpdate"
       },
       "FormAnswerSummary": {
         "properties": {
@@ -21657,14 +22420,6 @@
       },
       "FormCreate": {
         "properties": {
-          "properties": {
-            "items": {
-              "$ref": "#/components/schemas/PropertyValueInput"
-            },
-            "type": "array",
-            "title": "Properties",
-            "description": "The custom property values it starts with."
-          },
           "one_per_person": {
             "type": "boolean",
             "title": "One Per Person",
@@ -21709,20 +22464,22 @@
             "title": "Initiative Id",
             "description": "The initiative the form belongs to, or ``null`` for one of the community's."
           },
-          "tag_ids": {
+          "tags": {
             "anyOf": [
               {
                 "items": {
-                  "type": "integer"
+                  "$ref": "#/components/schemas/TagValueInput"
                 },
-                "type": "array"
+                "type": "array",
+                "maxItems": 100,
+                "description": "Its tags, each with its value. On a change, they replace the ones it has."
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Tag Ids",
-            "description": "Its tags. On a change, they replace the ones it has."
+            "title": "Tags",
+            "description": "Its tags, each with its value."
           },
           "grants": {
             "items": {
@@ -22126,7 +22883,7 @@
             },
             "type": "array",
             "title": "Tags",
-            "description": "Its tags."
+            "description": "Its tags, each with its value."
           },
           "properties": {
             "items": {
@@ -22491,7 +23248,7 @@
             },
             "type": "array",
             "title": "Tags",
-            "description": "Its tags."
+            "description": "Its tags, each with its value."
           }
         },
         "type": "object",
@@ -22542,20 +23299,21 @@
             ],
             "description": "On a new response to a form answered for each item: the item it is about, or the\ninitiative it asks to join. A form answered once per person takes none."
           },
-          "tag_ids": {
+          "tags": {
             "anyOf": [
               {
                 "items": {
-                  "type": "integer"
+                  "$ref": "#/components/schemas/TagValueInput"
                 },
                 "type": "array",
-                "maxItems": 100
+                "maxItems": 100,
+                "description": "Its tags, each with its value. On a change, they replace the ones it has."
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Tag Ids",
+            "title": "Tags",
             "description": "The response's tags, replacing those it has: set by whoever may write the form,\nalone or beside nothing else."
           }
         },
@@ -22794,7 +23552,7 @@
             },
             "type": "array",
             "title": "Tags",
-            "description": "Its tags."
+            "description": "Its tags, each with its value."
           },
           "properties": {
             "items": {
@@ -23753,6 +24511,23 @@
         ],
         "title": "ItemList[ColumnFillRead]"
       },
+      "ItemList_FolderRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FolderRead"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "What was asked for, in order."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ItemList[FolderRead]"
+      },
       "ItemList_InitiativeRead_": {
         "properties": {
           "items": {
@@ -23855,6 +24630,23 @@
         ],
         "title": "ItemList[TagRead]"
       },
+      "ItemList_TagSummary_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TagSummary"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "What was asked for, in order."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ItemList[TagSummary]"
+      },
       "ItemList_TaskStatusRead_": {
         "properties": {
           "items": {
@@ -23953,16 +24745,6 @@
         "title": "LinkedItems",
         "type": "object"
       },
-      "MetadataOwnerKind": {
-        "type": "string",
-        "enum": [
-          "initiative",
-          "project",
-          "collection"
-        ],
-        "title": "MetadataOwnerKind",
-        "description": "Who owns a definition people define: the initiative (its metadata), or\na project or a collection (its properties)."
-      },
       "MetadataType": {
         "type": "string",
         "enum": [
@@ -23988,17 +24770,38 @@
         "description": "What a metadata definition's values are.\n\nThe property types, which every owner may define, and beside them the\nkinds only a plug-in's definitions take: ``link`` and ``badge``, and\n``json`` for a key its manifest declares no field for."
       },
       "NamingItems": {
-        "description": "The items a ``named_in`` condition reads: those of ``kind`` that match\n``conditions``, whose number property ``property_id`` holds a row's id.",
+        "description": "The items a ``named_in`` condition reads: those of ``kind`` that match\n``conditions``, whose number tag ``tag_id`` or number property\n``property_id`` holds a row's id.",
         "properties": {
           "kind": {
             "description": "The kind of the items that name it.",
             "title": "Kind",
             "type": "string"
           },
+          "tag_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Their number tag that holds the id.",
+            "title": "Tag Id"
+          },
           "property_id": {
-            "description": "Their number property that holds the id.",
-            "title": "Property Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Or their number property that holds it.",
+            "title": "Property Id"
           },
           "conditions": {
             "default": [],
@@ -24018,8 +24821,7 @@
           }
         },
         "required": [
-          "kind",
-          "property_id"
+          "kind"
         ],
         "title": "NamingItems",
         "type": "object"
@@ -24702,14 +25504,14 @@
             "title": "Grants",
             "description": "Who the tool's row is shared with, as ``PUT …/grants`` takes it. An item is\nshared as its tool is, and takes none."
           },
-          "tag_ids": {
+          "tags": {
             "items": {
-              "type": "integer"
+              "$ref": "#/components/schemas/TagValueInput"
             },
             "type": "array",
             "maxItems": 100,
-            "title": "Tag Ids",
-            "description": "Its tags. On a change, they replace the ones it has."
+            "title": "Tags",
+            "description": "Its tags, each with its value. On a change, they replace the ones it has."
           }
         },
         "type": "object",
@@ -24925,7 +25727,7 @@
             },
             "type": "array",
             "title": "Tags",
-            "description": "Its tags."
+            "description": "Its tags, each with its value."
           },
           "properties": {
             "items": {
@@ -25069,20 +25871,21 @@
             "title": "Position",
             "description": "Where it goes: lower comes first."
           },
-          "tag_ids": {
+          "tags": {
             "anyOf": [
               {
                 "items": {
-                  "type": "integer"
+                  "$ref": "#/components/schemas/TagValueInput"
                 },
                 "type": "array",
-                "maxItems": 100
+                "maxItems": 100,
+                "description": "Its tags, each with its value. On a change, they replace the ones it has."
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Tag Ids",
+            "title": "Tags",
             "description": "Its tags, all of them: the ones sent replace the ones it has."
           }
         },
@@ -25365,14 +26168,6 @@
       },
       "PostCreate": {
         "properties": {
-          "properties": {
-            "items": {
-              "$ref": "#/components/schemas/PropertyValueInput"
-            },
-            "type": "array",
-            "title": "Properties",
-            "description": "The custom property values it starts with."
-          },
           "name": {
             "type": "string",
             "maxLength": 255,
@@ -25392,20 +26187,22 @@
             "description": "The notice's text, as the editor stores it (Lexical JSON). It may be empty. A Lexical editor state. A person is mentioned by a node whose `mentionUserId` is your reference for them, with `mentionName` and `text` empty: read who they are from the members search (`members:read`). Write a mention the same way. A stored file comes without its path: an image's `src` and a link's `url` are empty.",
             "x-mentions": "lexical"
           },
-          "tag_ids": {
+          "tags": {
             "anyOf": [
               {
                 "items": {
-                  "type": "integer"
+                  "$ref": "#/components/schemas/TagValueInput"
                 },
-                "type": "array"
+                "type": "array",
+                "maxItems": 100,
+                "description": "Its tags, each with its value. On a change, they replace the ones it has."
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Tag Ids",
-            "description": "Its tags. On a change, they replace the ones it has."
+            "title": "Tags",
+            "description": "Its tags, each with its value."
           },
           "grants": {
             "items": {
@@ -25603,7 +26400,7 @@
             },
             "type": "array",
             "title": "Tags",
-            "description": "Its tags."
+            "description": "Its tags, each with its value."
           },
           "properties": {
             "items": {
@@ -26036,14 +26833,6 @@
       },
       "ProjectCreate": {
         "properties": {
-          "properties": {
-            "items": {
-              "$ref": "#/components/schemas/PropertyValueInput"
-            },
-            "type": "array",
-            "title": "Properties",
-            "description": "The custom property values it starts with."
-          },
           "name": {
             "type": "string",
             "title": "Name",
@@ -26277,7 +27066,7 @@
             },
             "type": "array",
             "title": "Tags",
-            "description": "Its tags."
+            "description": "Its tags, each with its value."
           },
           "properties": {
             "items": {
@@ -26737,78 +27526,43 @@
             ],
             "description": "A counter's step, bounds and reset value; a counter left without them takes the\ndefaults, and every other type drops them."
           },
-          "initiative_id": {
+          "owner": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Owner",
+            "description": "Whose property it is: a tool's kind (``project``, ``calendar``, ``wiki``, a tool\nplug-in's), its values on the items inside the tool, or ``collection``, its values on\nthe collection's files, shown only with the collection."
+          },
+          "owner_id": {
             "type": "integer",
-            "title": "Initiative Id",
-            "description": "The initiative it is in."
-          },
-          "project_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Project Id",
-            "description": "Make it this project's metadata rather than one of the initiative's properties:\nits values on the project's tasks. The project is in ``initiative_id``."
-          },
-          "collection_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Collection Id",
-            "description": "Make it this collection's metadata: shown only with the collection, its values on\nthe collection's files. The collection is in ``initiative_id``."
+            "title": "Owner Id",
+            "description": "The tool's or the collection's id. The property is in its initiative."
           }
         },
         "type": "object",
         "required": [
           "name",
           "type",
-          "initiative_id"
+          "owner",
+          "owner_id"
         ],
         "title": "PropertyDefinitionCreate"
       },
       "PropertyDefinitionGroup": {
         "properties": {
           "owner": {
-            "$ref": "#/components/schemas/MetadataOwnerKind",
-            "description": "What the properties belong to: the initiative, a project or a collection."
+            "type": "string",
+            "title": "Owner",
+            "description": "What the properties belong to: a tool's kind, or ``collection``."
           },
           "owner_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "integer",
             "title": "Owner Id",
-            "description": "The project's or the collection's id; none for the initiative."
+            "description": "The tool's or the collection's id."
           },
           "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Name",
-            "description": "The project's or the collection's name; none for the initiative."
-          },
-          "can_edit": {
-            "type": "boolean",
-            "title": "Can Edit",
-            "description": "Whether the reader may rename, reorder and delete these."
+            "description": "The tool's or the collection's name."
           },
           "definitions": {
             "items": {
@@ -26824,7 +27578,6 @@
           "owner",
           "owner_id",
           "name",
-          "can_edit",
           "definitions"
         ],
         "title": "PropertyDefinitionGroup",
@@ -26838,7 +27591,7 @@
             },
             "type": "array",
             "title": "Groups",
-            "description": "The initiative's, then each project's and each collection's."
+            "description": "Each tool's, by kind, then each collection's."
           }
         },
         "type": "object",
@@ -26846,7 +27599,7 @@
           "groups"
         ],
         "title": "PropertyDefinitionGroups",
-        "description": "An initiative's metadata, then the properties of each project and each\ncollection in it the reader may edit, each under its owner."
+        "description": "The properties of each tool and each collection in an initiative the\nreader may edit, each under its owner."
       },
       "PropertyDefinitionPromote": {
         "properties": {
@@ -26880,7 +27633,7 @@
           "name"
         ],
         "title": "PropertyDefinitionPromote",
-        "description": "Properties of one type, from the initiative's projects and\ncollections, merged into one of its metadata, named ``name``."
+        "description": "Properties of one type, from the initiative's projects and\ncollections, made one of its tags, named ``name``."
       },
       "PropertyDefinitionRead": {
         "properties": {
@@ -26956,33 +27709,26 @@
             "description": "Its id."
           },
           "initiative_id": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Initiative Id",
-            "description": "The initiative it is in."
+            "description": "Its tool's or collection's initiative; ``null`` for a tool that is the\ncommunity's own."
           },
-          "project_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Project Id",
-            "description": "The project whose metadata it is, where it is one's."
+          "owner": {
+            "type": "string",
+            "title": "Owner",
+            "description": "Whose property it is: a tool's kind, or ``collection``."
           },
-          "collection_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Collection Id",
-            "description": "The collection whose metadata it is, where it is one's."
+          "owner_id": {
+            "type": "integer",
+            "title": "Owner Id",
+            "description": "The tool's or the collection's id."
           },
           "created_at": {
             "type": "string",
@@ -27008,8 +27754,8 @@
           "counter",
           "id",
           "initiative_id",
-          "project_id",
-          "collection_id",
+          "owner",
+          "owner_id",
           "created_at",
           "updated_at"
         ],
@@ -27226,19 +27972,19 @@
             "$ref": "#/components/schemas/MetadataType",
             "description": "What it holds."
           },
-          "project_id": {
+          "owner": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Project Id",
-            "description": "The project whose metadata it is, where it is one's."
+            "title": "Owner",
+            "description": "Whose property it is, where it is a tool's or a collection's: a tool's kind, or\n``collection``."
           },
-          "collection_id": {
+          "owner_id": {
             "anyOf": [
               {
                 "type": "integer"
@@ -27247,8 +27993,8 @@
                 "type": "null"
               }
             ],
-            "title": "Collection Id",
-            "description": "The collection whose metadata it is, where it is one's."
+            "title": "Owner Id",
+            "description": "The tool's or the collection's id."
           },
           "install_id": {
             "anyOf": [
@@ -27321,8 +28067,8 @@
           "property_id",
           "name",
           "type",
-          "project_id",
-          "collection_id",
+          "owner",
+          "owner_id",
           "install_id",
           "key",
           "options",
@@ -27888,12 +28634,11 @@
           "finishes_after_finish",
           "finishes_after_start",
           "part_of",
-          "tagged_with",
           "references",
           "related_to"
         ],
         "title": "RelationshipType",
-        "description": "What a link means.\n\n- ``attached``: the two are kept together.\n- ``depends_on``: the source can't go ahead until the target is finished.\n  The next four are kinds of it, for a task that waits on a task, an event\n  or a project. Asking for ``depends_on`` finds them too, and two things\n  have one of the five at most each way: making another changes it.\n- ``starts_after_finish``: the source can't start until the target finishes.\n- ``starts_after_start``: the source can't start until the target starts.\n- ``finishes_after_finish``: the source can't finish until the target\n  finishes.\n- ``finishes_after_start``: the source can't finish until the target starts.\n- ``part_of``: the source is a piece of the target.\n- ``tagged_with``: the source carries the target, a tag.\n- ``references``: the source's text names the target.\n- ``related_to``: the two belong together."
+        "description": "What a link means.\n\n- ``attached``: the two are kept together.\n- ``depends_on``: the source can't go ahead until the target is finished.\n  The next four are kinds of it, for a task that waits on a task, an event\n  or a project. Asking for ``depends_on`` finds them too, and two things\n  have one of the five at most each way: making another changes it.\n- ``starts_after_finish``: the source can't start until the target finishes.\n- ``starts_after_start``: the source can't start until the target starts.\n- ``finishes_after_finish``: the source can't finish until the target\n  finishes.\n- ``finishes_after_start``: the source can't finish until the target starts.\n- ``part_of``: the source is a piece of the target.\n- ``references``: the source's text names the target.\n- ``related_to``: the two belong together."
       },
       "RemovalReason": {
         "type": "string",
@@ -28099,14 +28844,14 @@
             "title": "Target Ids",
             "description": "Their ids."
           },
-          "add_tag_ids": {
+          "add_tags": {
             "items": {
-              "type": "integer"
+              "$ref": "#/components/schemas/TagValueInput"
             },
             "type": "array",
             "maxItems": 100,
-            "title": "Add Tag Ids",
-            "description": "The tags to put on."
+            "title": "Add Tags",
+            "description": "Its tags, each with its value. On a change, they replace the ones it has."
           },
           "remove_tag_ids": {
             "items": {
@@ -28116,6 +28861,24 @@
             "maxItems": 100,
             "title": "Remove Tag Ids",
             "description": "The tags to take off."
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/TagOptionsChange"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Options",
+            "description": "Multi-select tags to change an option of, on each thing."
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/TagStep"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Steps",
+            "description": "Counter tags to step, on each thing."
           }
         },
         "type": "object",
@@ -28154,6 +28917,72 @@
             "title": "Color",
             "default": "#6366F1",
             "description": "Its color: a hex color, or the name of a preset such as `red`."
+          },
+          "initiative_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiative Id",
+            "description": "The initiative whose tag it is; none for the community's."
+          },
+          "type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MetadataType"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What value it holds on each thing; none for a tag that holds none."
+          },
+          "position": {
+            "type": "number",
+            "title": "Position",
+            "default": 0,
+            "description": "Where it goes: lower comes first."
+          },
+          "options": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PropertyOption"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Options",
+            "description": "For a select or multi-select, its options."
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurrencyCode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency a money tag's amounts are in; required for one."
+          },
+          "counter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CounterSettings-Input"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A counter's step, bounds and reset value."
           }
         },
         "type": "object",
@@ -28161,6 +28990,39 @@
           "name"
         ],
         "title": "TagCreate"
+      },
+      "TagOptionsChange": {
+        "properties": {
+          "tag_id": {
+            "type": "integer",
+            "title": "Tag Id",
+            "description": "The tag."
+          },
+          "add": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Add",
+            "description": "The options to put on."
+          },
+          "remove": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Remove",
+            "description": "The options to take off."
+          }
+        },
+        "type": "object",
+        "required": [
+          "tag_id"
+        ],
+        "title": "TagOptionsChange",
+        "description": "Options put on and taken off one multi-select tag's value, against the\nvalue as it stands when the change is written, so two people changing\ndifferent options of it both stand."
       },
       "TagRead": {
         "properties": {
@@ -28188,6 +29050,75 @@
             "type": "string",
             "x-identity": "community"
           },
+          "initiative_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiative Id",
+            "description": "The initiative whose tag it is; none for the community's."
+          },
+          "type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MetadataType"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What value it holds on each thing; none for a tag that holds none."
+          },
+          "position": {
+            "type": "number",
+            "title": "Position",
+            "default": 0,
+            "description": "Where it goes: lower comes first."
+          },
+          "options": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PropertyOption"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Options"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurrencyCode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "counter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CounterSettings-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uses": {
+            "type": "integer",
+            "title": "Uses",
+            "description": "How many things carry it, whoever may see them; counted where tags are\nlisted.",
+            "default": 0
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -28207,10 +29138,54 @@
           "color",
           "id",
           "community_id",
+          "initiative_id",
+          "type",
+          "position",
+          "options",
+          "currency",
+          "counter",
+          "uses",
           "created_at",
           "updated_at"
         ],
         "title": "TagRead"
+      },
+      "TagSetRequest": {
+        "properties": {
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/TagValueInput"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Tags",
+            "description": "Its tags, each with its value. On a change, they replace the ones it has."
+          }
+        },
+        "type": "object",
+        "title": "TagSetRequest",
+        "description": "The tags a thing carries, and their values, replacing the ones it has."
+      },
+      "TagStep": {
+        "properties": {
+          "tag_id": {
+            "type": "integer",
+            "title": "Tag Id",
+            "description": "The counter."
+          },
+          "up": {
+            "type": "boolean",
+            "title": "Up",
+            "description": "Whether it goes up rather than down."
+          }
+        },
+        "type": "object",
+        "required": [
+          "tag_id",
+          "up"
+        ],
+        "title": "TagStep",
+        "description": "One step of a counter tag, up or down, from the value it holds when\nthe step is written, so two people stepping it at once both count."
       },
       "TagSummary": {
         "properties": {
@@ -28228,16 +29203,188 @@
             "type": "string",
             "title": "Color",
             "description": "Its color: a hex color, or the name of a preset such as `red`."
+          },
+          "initiative_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiative Id",
+            "description": "The initiative whose tag it is; none for the community's."
+          },
+          "type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MetadataType"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What value it holds; none for a tag that holds none."
+          },
+          "options": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PropertyOption"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Options",
+            "description": "For a select or multi-select, its options."
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurrencyCode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "counter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CounterSettings-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value": {
+            "title": "Value",
+            "description": "Its value on the thing, shaped by its type as a property's is; none for\na tag that holds none."
           }
         },
         "type": "object",
         "required": [
           "id",
           "name",
-          "color"
+          "color",
+          "initiative_id",
+          "type",
+          "options",
+          "currency",
+          "counter",
+          "value"
         ],
         "title": "TagSummary",
-        "description": "Lightweight tag representation for embedding in other schemas."
+        "description": "A tag on a thing, and its value there."
+      },
+      "TagValueInput": {
+        "properties": {
+          "tag_id": {
+            "type": "integer",
+            "title": "Tag Id",
+            "description": "The tag."
+          },
+          "value": {
+            "title": "Value",
+            "description": "Its value, shaped by the tag's type; left out for a tag that holds\nnone, and ``null`` for one left empty."
+          }
+        },
+        "type": "object",
+        "required": [
+          "tag_id"
+        ],
+        "title": "TagValueInput",
+        "description": "A tag to put on a thing, and its value there."
+      },
+      "TaskApprovalRead": {
+        "properties": {
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "x-identity": "person"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By",
+            "description": "The person who made it; ``null`` when a plug-in or Initiative did."
+          },
+          "created_by_kind": {
+            "$ref": "#/components/schemas/ActorKind",
+            "description": "Whether a member, a plug-in or Initiative made it."
+          },
+          "created_by_install": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Install",
+            "description": "The installed plug-in that made it; ``null`` when a person or Initiative did."
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "Its id."
+          },
+          "approver": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PluginPerson"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who is asked; ``null`` once they have left, until somebody asks another in\ntheir place."
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What they answered; ``null`` until they answer."
+          },
+          "answered_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered At",
+            "description": "When they answered."
+          }
+        },
+        "type": "object",
+        "required": [
+          "created_by",
+          "created_by_kind",
+          "created_by_install",
+          "id",
+          "approver",
+          "answer",
+          "answered_at"
+        ],
+        "title": "TaskApprovalRead",
+        "description": "Somebody asked to approve a task, and their answer. ``created_by`` is who\nasked."
       },
       "TaskCreate": {
         "properties": {
@@ -28359,6 +29506,16 @@
             "title": "Assignee Ids",
             "description": "The people to put on it."
           },
+          "approver_ids": {
+            "items": {
+              "type": "string",
+              "x-identity": "person"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Approver Ids",
+            "description": "The people to ask to approve it. It is not done until each has."
+          },
           "task_status_id": {
             "anyOf": [
               {
@@ -28383,14 +29540,14 @@
             "title": "Task Type Id",
             "description": "One of the project's task types; its default when not given."
           },
-          "tag_ids": {
+          "tags": {
             "items": {
-              "type": "integer"
+              "$ref": "#/components/schemas/TagValueInput"
             },
             "type": "array",
             "maxItems": 100,
-            "title": "Tag Ids",
-            "description": "Its tags. On a change, they replace the ones it has."
+            "title": "Tags",
+            "description": "Its tags, each with its value. On a change, they replace the ones it has."
           },
           "checklist": {
             "items": {
@@ -28419,6 +29576,38 @@
           "project_id"
         ],
         "title": "TaskCreate"
+      },
+      "TaskEdgeRead": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "Its id."
+          },
+          "source_id": {
+            "type": "integer",
+            "title": "Source Id",
+            "description": "The task that waits on, or is part of, the other."
+          },
+          "target_id": {
+            "type": "integer",
+            "title": "Target Id",
+            "description": "The task it waits on, or is part of."
+          },
+          "relationship_type": {
+            "$ref": "#/components/schemas/RelationshipType",
+            "description": "How the source is tied to the target."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "source_id",
+          "target_id",
+          "relationship_type"
+        ],
+        "title": "TaskEdgeRead",
+        "description": "One edge from or to a task of a project, as it is stored: the source\ndepends on, is part of, or is related to the target."
       },
       "TaskListRead": {
         "properties": {
@@ -28618,6 +29807,15 @@
             "description": "The people on it.",
             "default": []
           },
+          "approvals": {
+            "items": {
+              "$ref": "#/components/schemas/TaskApprovalRead"
+            },
+            "type": "array",
+            "title": "Approvals",
+            "description": "Who it asks to approve it, in the order they were asked.",
+            "default": []
+          },
           "recurrence_occurrence_count": {
             "type": "integer",
             "title": "Recurrence Occurrence Count",
@@ -28788,7 +29986,7 @@
             "type": "array",
             "title": "Tags",
             "default": [],
-            "description": "Its tags."
+            "description": "Its tags, each with its value."
           },
           "properties": {
             "items": {
@@ -28798,6 +29996,15 @@
             "title": "Properties",
             "default": [],
             "description": "Its custom property values."
+          },
+          "relations": {
+            "items": {
+              "$ref": "#/components/schemas/TaskEdgeRead"
+            },
+            "type": "array",
+            "title": "Relations",
+            "description": "Its dependencies and part-of links to other tasks, either way, oldest\nfirst, where the reader can open the other task too. A link between two\nlisted tasks is on both rows.",
+            "default": []
           }
         },
         "type": "object",
@@ -28826,6 +30033,7 @@
           "position",
           "archived_at",
           "assignees",
+          "approvals",
           "recurrence_occurrence_count",
           "recurrence_shift",
           "recurrence_anchor",
@@ -28843,7 +30051,8 @@
           "parent",
           "subtask_progress",
           "tags",
-          "properties"
+          "properties",
+          "relations"
         ],
         "title": "TaskListRead",
         "description": "Lightweight schema for task list endpoints - excludes heavy nested data"
@@ -29240,6 +30449,15 @@
             "description": "The people on it.",
             "default": []
           },
+          "approvals": {
+            "items": {
+              "$ref": "#/components/schemas/TaskApprovalRead"
+            },
+            "type": "array",
+            "title": "Approvals",
+            "description": "Who it asks to approve it, in the order they were asked.",
+            "default": []
+          },
           "recurrence_occurrence_count": {
             "type": "integer",
             "title": "Recurrence Occurrence Count",
@@ -29375,7 +30593,7 @@
             "type": "array",
             "title": "Tags",
             "default": [],
-            "description": "Its tags."
+            "description": "Its tags, each with its value."
           },
           "properties": {
             "items": {
@@ -29413,6 +30631,7 @@
           "archived_at",
           "creator",
           "assignees",
+          "approvals",
           "recurrence_occurrence_count",
           "recurrence_shift",
           "recurrence_anchor",
@@ -29911,6 +31130,39 @@
             "title": "Remove Assignee Ids",
             "description": "People to take off the task. Not with ``assignee_ids``."
           },
+          "add_approver_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "x-identity": "person"
+                },
+                "type": "array",
+                "maxItems": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Add Approver Ids",
+            "description": "People to ask to approve it, beside whoever it asks already."
+          },
+          "remove_approval_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array",
+                "maxItems": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remove Approval Ids",
+            "description": "Approvals to take off it, by their ``id``: each by whoever asked for it, or\nwhoever may change who the project is shared with."
+          },
           "start_date": {
             "anyOf": [
               {
@@ -29995,20 +31247,21 @@
             "description": "Whether ``properties`` changes only the values it names. Otherwise it replaces\nthem all.",
             "default": false
           },
-          "tag_ids": {
+          "tags": {
             "anyOf": [
               {
                 "items": {
-                  "type": "integer"
+                  "$ref": "#/components/schemas/TagValueInput"
                 },
                 "type": "array",
-                "maxItems": 100
+                "maxItems": 100,
+                "description": "Its tags, each with its value. On a change, they replace the ones it has."
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Tag Ids",
+            "title": "Tags",
             "description": "Its tags, replacing the ones it has."
           },
           "checklist": {
@@ -30691,14 +31944,6 @@
       },
       "WikiCreate": {
         "properties": {
-          "properties": {
-            "items": {
-              "$ref": "#/components/schemas/PropertyValueInput"
-            },
-            "type": "array",
-            "title": "Properties",
-            "description": "The custom property values it starts with."
-          },
           "name": {
             "type": "string",
             "maxLength": 255,
@@ -30726,20 +31971,22 @@
             "title": "Initiative Id",
             "description": "The initiative it is in."
           },
-          "tag_ids": {
+          "tags": {
             "anyOf": [
               {
                 "items": {
-                  "type": "integer"
+                  "$ref": "#/components/schemas/TagValueInput"
                 },
-                "type": "array"
+                "type": "array",
+                "maxItems": 100,
+                "description": "Its tags, each with its value. On a change, they replace the ones it has."
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Tag Ids",
-            "description": "Its tags. On a change, they replace the ones it has."
+            "title": "Tags",
+            "description": "Its tags, each with its value."
           },
           "grants": {
             "items": {
@@ -30860,20 +32107,22 @@
             "title": "Content",
             "description": "What it starts with, as the editor stores it (Lexical JSON)."
           },
-          "tag_ids": {
+          "tags": {
             "anyOf": [
               {
                 "items": {
-                  "type": "integer"
+                  "$ref": "#/components/schemas/TagValueInput"
                 },
-                "type": "array"
+                "type": "array",
+                "maxItems": 100,
+                "description": "Its tags, each with its value. On a change, they replace the ones it has."
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Tag Ids",
-            "description": "Its tags. On a change, they replace the ones it has."
+            "title": "Tags",
+            "description": "Its tags, each with its value."
           }
         },
         "type": "object",
@@ -31075,7 +32324,7 @@
             },
             "type": "array",
             "title": "Tags",
-            "description": "Its tags."
+            "description": "Its tags, each with its value."
           },
           "properties": {
             "items": {
@@ -31308,7 +32557,7 @@
             },
             "type": "array",
             "title": "Tags",
-            "description": "Its tags."
+            "description": "Its tags, each with its value."
           },
           "properties": {
             "items": {
@@ -31488,20 +32737,22 @@
             "description": "The content is a version put back from history, which holds its own suggestions:\nit replaces the document's suggestions too. Left out, a block the content leaves\nalone keeps the suggestions in it.",
             "default": false
           },
-          "tag_ids": {
+          "tags": {
             "anyOf": [
               {
                 "items": {
-                  "type": "integer"
+                  "$ref": "#/components/schemas/TagValueInput"
                 },
-                "type": "array"
+                "type": "array",
+                "maxItems": 100,
+                "description": "Its tags, each with its value. On a change, they replace the ones it has."
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Tag Ids",
-            "description": "Its tags. On a change, they replace the ones it has."
+            "title": "Tags",
+            "description": "Its tags, each with its value."
           }
         },
         "type": "object",
@@ -31591,7 +32842,7 @@
             },
             "type": "array",
             "title": "Tags",
-            "description": "Its tags."
+            "description": "Its tags, each with its value."
           },
           "properties": {
             "items": {
@@ -31706,6 +32957,17 @@
             "default": 0,
             "description": "How many comments it has."
           },
+          "theme": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Theme"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its pages' theme, or ``null`` when they are drawn in the community's\nbrand."
+          },
           "hidden_files": {
             "$ref": "#/components/schemas/HiddenFiles",
             "description": "The files in it the reader can't open."
@@ -31738,6 +33000,7 @@
           "accent_color",
           "template_page_id",
           "comment_count",
+          "theme",
           "hidden_files"
         ],
         "title": "WikiRead",
@@ -31835,7 +33098,7 @@
             },
             "type": "array",
             "title": "Tags",
-            "description": "Its tags."
+            "description": "Its tags, each with its value."
           },
           "properties": {
             "items": {
@@ -32107,6 +33370,17 @@
             ],
             "title": "Home Page Id",
             "description": "The page the wiki opens on, one of its own. ``null`` opens it on\nthe first one."
+          },
+          "theme": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThemeWrite"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The theme every page in it is drawn in; ``null`` puts them on the\ncommunity's brand."
           }
         },
         "type": "object",
