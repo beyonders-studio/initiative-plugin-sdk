@@ -103,12 +103,12 @@ listingUid: plugin.uid })`, which reads billing's key from
   `service.calls_plugins`) instead of naming each: a community that installs
   another plug-in is asked there whether this one may use it, which grants the
   scope.
-- `client.metadata`, the plug-in's metadata, always on the installation's
+- `client.properties`, the plug-in's properties, always on the installation's
   token: `get(itemKind, ids)` answers each item's values by id;
   `set(itemKind, id, values)` writes some of one item's values, a null
   removing its key, and answers them as they now stand; `find(key, value)`
   answers the items holding `value` under `key`, as `{ type, id }`.
-  `metadata.install.get()` and `metadata.install.set(values)` do the same for
+  `properties.install.get()` and `properties.install.set(values)` do the same for
   the install's own values.
 - The installation itself, on any installation token: `client.config()`,
   `client.connections()`, `client.connectionToken(ref)` for a usable vendor

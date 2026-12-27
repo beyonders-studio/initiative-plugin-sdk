@@ -218,16 +218,16 @@ def test_refuses_a_moderator_token_not_narrowed_to_an_initiative(initiative: Ini
 
 
 async def test_writes_and_reads_values_on_items(initiative: Initiative_) -> None:
-    initiative.routes["PUT /api/v1/plugin-platform/installation/metadata"] = lambda request: (
+    initiative.routes["PUT /api/v1/plugin-platform/installation/properties"] = lambda request: (
         httpx2.Response(200, json={"values": json.loads(request.content)["values"]})
     )
-    initiative.routes["GET /api/v1/plugin-platform/installation/metadata"] = lambda request: (
+    initiative.routes["GET /api/v1/plugin-platform/installation/properties"] = lambda request: (
         httpx2.Response(
             200, json={"items": [{"entity_type": "task", "entity_id": 7, "values": {"a": 1}}]}
         )
     )
     client = initiative.initiative().as_installation("gref_1")
-    assert await client.set_metadata("task", 7, {"a": 1}) == {"a": 1}
-    assert await client.metadata("task", [7, 8]) == {7: {"a": 1}}
+    assert await client.set_properties("task", 7, {"a": 1}) == {"a": 1}
+    assert await client.properties("task", [7, 8]) == {7: {"a": 1}}
     [_, read] = initiative.calls()
     assert read.url.params.get_list("entity_ids") == ["7", "8"]

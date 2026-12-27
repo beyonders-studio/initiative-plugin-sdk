@@ -383,8 +383,8 @@ function fitsChange(plugin: AnyPlugin, answer: unknown, name: "change" | "target
     else throw new Error(`${where} sets '${key}', a list field, to ${text(value)}, which is not a list of elements`);
   }
   for (const [key, value] of values) {
-    if (Buffer.byteLength(JSON.stringify(value), "utf-8") > CAPS.metadataValueBytes) {
-      throw new Error(`${where} gives '${key}' a value of more than ${CAPS.metadataValueBytes} bytes as JSON`);
+    if (Buffer.byteLength(JSON.stringify(value), "utf-8") > CAPS.propertyValueBytes) {
+      throw new Error(`${where} gives '${key}' a value of more than ${CAPS.propertyValueBytes} bytes as JSON`);
     }
   }
 }

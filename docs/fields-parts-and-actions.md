@@ -7,16 +7,16 @@ plug-in code runs in a reader's browser, and the community's managers place
 it; a plug-in never places itself. Any plug-in may declare them, container or
 declarative.
 
-**Metadata** is what the plug-in keeps on an item or on its own install: values
+**Properties** are what the plug-in keeps on an item or on its own install: values
 by key (a lowercase letter, then lowercase letters, digits, `_` and `.`), held
 by Initiative. A container writes them with its installation token
-(`client.metadata`, in [Call Initiative](call-initiative.md)); for a declarative plug-in, Initiative writes them
+(`client.properties`, in [Call Initiative](call-initiative.md)); for a declarative plug-in, Initiative writes them
 from the plug-in's expressions ([Declarative integrations](declarative-integrations.md)).
 Initiative enforces its sizes: a value of at most 8192 bytes as JSON,
 32 keys and 64 KiB on one item, and 256 keys and 1 MiB on the install. A
 string of at most 255 characters can be found by.
 
-**A field** says how one metadata key is shown. Initiative draws the value with
+**A field** says how one property key is shown. Initiative draws the value with
 its own component for `kind` and computes its plain text itself, so a field
 filters, sorts and exports with no call to the plug-in.
 
@@ -110,9 +110,9 @@ container's handler is told the item alone.
 with `menu: true`, or from an element of a list field that offers it. A
 container plug-in's action names one of its write endpoints: Initiative calls
 it as the installation, with `viewer` and `subject` set, and the handler does
-the work, usually writing metadata. A declarative plug-in's names an endpoint,
+the work, usually writing properties. A declarative plug-in's names an endpoint,
 a `write`, or both, and Initiative does the work itself. Either way Initiative
-then answers the reader with the item's metadata as it stands. With `confirm`,
+then answers the reader with the item's properties as they stand. With `confirm`,
 Initiative asks first. Who may run it is a permission (see "Who may use what").
 
 `params` names the endpoint's params Initiative asks the reader for before it
