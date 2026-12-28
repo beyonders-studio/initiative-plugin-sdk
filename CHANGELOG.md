@@ -12,12 +12,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `suffix` on a setting: text Initiative shows after its box, such as `.myshopify.com` after a store's name.
+- `create_relationships` (`POST /relationships/bulk`) links each of up to 500 things of one kind to each of up to 100 targets: every link or none, and one already there is left as it is.
+- `upload_file` takes `grants`, who the file is shared with, in JSON, as `PUT …/grants` takes them. Left out, the initiative's members may read it, as before.
+- A tool's own properties: a definition made with `own` holds one value on the tool itself, not on its items, and `list_property_definitions` lists them with `own`. Contacts, dashboards, forms and posts take property definitions under their write scopes, and a tool plug-in sets values on its tool's rows with its tool's write scope.
+- `folder_path` on a search suggestion: the folders it is in, the top one first.
+- `recurrence_limit` on a task type's starting values: the most times a day one that repeats by the hour may be done.
 
 ### Changed
 
 - **Breaking.** A tag holds a value and belongs to the community or one initiative, and an initiative's own fields are its tags. Every create and update takes `tags`, each `{ tag_id, value }`, in place of `tag_ids`; a read's tags carry each tag's type and value; `set_tags` (`PUT /tags/values/{target}/{entity_id}`) sets one thing's, in place of `set_tool_tags`.
 - **Breaking.** A property names its owner as `owner` and `owner_id`, in place of `project_id` and `collection_id`: a project's, a collection's, a calendar's, a wiki's or a tool plug-in's tool's.
 - **Breaking.** A plug-in's values are its properties, as Initiative names them: `client.metadata` is `client.properties` (in Python `properties`, `set_properties` and `find_properties`) on `/plugin-platform/installation/properties`, and the contract's caps are `propertyKey`, `propertyValueBytes` and the rest. A collection's are `file_properties`, its files' `collection_properties`, set on `/collections/{id}/files/{file_id}/properties`, and a change to them is reported under the facet `properties`.
+- `upload_file` numbers a name already in the folder ("IMG_0001 (1)") in place of refusing it with `FILE_NAME_ALREADY_EXISTS`.
+- `search_users` takes a tool plug-in's tool as `tool`, as well as a built-in one.
 
 ### Removed
 
