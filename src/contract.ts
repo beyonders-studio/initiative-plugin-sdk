@@ -63,8 +63,8 @@ export const DIRECTIONS: readonly Direction[] = ["emit", "read", "write"];
 export type ActorKind = "installation" | "member";
 export const ACTOR_KINDS: readonly ActorKind[] = ["installation", "member"];
 
-export type Scope = "projects:read" | "projects:write" | "files:read" | "files:write" | "calendars:read" | "calendars:write" | "dashboards:read" | "dashboards:write" | "posts:read" | "posts:write" | "wikis:read" | "wikis:write" | "contacts:read" | "contacts:write" | "forms:read" | "forms:write" | "comments:read" | "comments:write" | "relationships:read" | "relationships:write" | "tags:read" | "tags:write" | "properties:read" | "properties:write" | "sharing:read" | "sharing:write" | "members:read" | "initiatives:read" | "initiatives:moderate" | "community:admin";
-export const SCOPES: readonly Scope[] = ["projects:read", "projects:write", "files:read", "files:write", "calendars:read", "calendars:write", "dashboards:read", "dashboards:write", "posts:read", "posts:write", "wikis:read", "wikis:write", "contacts:read", "contacts:write", "forms:read", "forms:write", "comments:read", "comments:write", "relationships:read", "relationships:write", "tags:read", "tags:write", "properties:read", "properties:write", "sharing:read", "sharing:write", "members:read", "initiatives:read", "initiatives:moderate", "community:admin"];
+export type Scope = "projects:read" | "projects:write" | "files:read" | "files:write" | "calendars:read" | "calendars:write" | "dashboards:read" | "dashboards:write" | "posts:read" | "posts:write" | "wikis:read" | "wikis:write" | "contacts:read" | "contacts:write" | "forms:read" | "forms:write" | "comments:read" | "comments:write" | "relationships:read" | "relationships:write" | "tags:read" | "tags:write" | "sharing:read" | "sharing:write" | "members:read" | "initiatives:read" | "initiatives:moderate" | "community:admin";
+export const SCOPES: readonly Scope[] = ["projects:read", "projects:write", "files:read", "files:write", "calendars:read", "calendars:write", "dashboards:read", "dashboards:write", "posts:read", "posts:write", "wikis:read", "wikis:write", "contacts:read", "contacts:write", "forms:read", "forms:write", "comments:read", "comments:write", "relationships:read", "relationships:write", "tags:read", "tags:write", "sharing:read", "sharing:write", "members:read", "initiatives:read", "initiatives:moderate", "community:admin"];
 
 export type SurfaceScope = "community" | "initiative";
 export const SURFACE_SCOPES: readonly SurfaceScope[] = ["community", "initiative"];
@@ -170,13 +170,13 @@ export const CAPS = {
   partDepth: 4,
   facetsPerField: 4,
   valuesPerFacet: 12,
-  metadataKeyLength: 64,
-  metadataValueBytes: 8192,
-  metadataLookupLength: 255,
-  metadataKeysPerObject: 32,
-  metadataBytesPerObject: 65536,
-  installMetadataKeys: 256,
-  installMetadataBytes: 1048576,
+  propertyKeyLength: 64,
+  propertyValueBytes: 8192,
+  propertyLookupLength: 255,
+  propertyKeysPerObject: 32,
+  propertyBytesPerObject: 65536,
+  installPropertyKeys: 256,
+  installPropertyBytes: 1048576,
   writeTargets: 100,
   partsPlacedPerItem: 3,
   settings: 16,
@@ -264,7 +264,7 @@ export const CHARSETS = {
   version: "0123456789.-+abcdefghijklmnopqrstuvwxyz",
   artwork: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/._-",
   queryName: "-.0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ[]_abcdefghijklmnopqrstuvwxyz~",
-  metadataKey: "._0123456789abcdefghijklmnopqrstuvwxyz",
+  propertyKey: "._0123456789abcdefghijklmnopqrstuvwxyz",
   uniqueSettingValue: "0123456789abcdefghijklmnopqrstuvwxyz",
   toolKey: "_0123456789abcdefghijklmnopqrstuvwxyz",
   slug: "0123456789abcdefghijklmnopqrstuvwxyz",
@@ -1306,10 +1306,10 @@ export interface Page {
  * A key the plug-in keeps a value under, on an item or on its own install: a
  * lowercase letter, then lowercase letters, digits, '_' and '.'.
  */
-export type MetadataKey = string;
+export type PropertyKey = string;
 
 /**
- * How one of the plug-in's metadata keys is shown on Initiative's items. The
+ * How one of the plug-in's property keys is shown on Initiative's items. The
  * value is kept in Initiative: a container plug-in writes it with its
  * installation token, and for a declarative plug-in Initiative writes it from
  * the plug-in's expressions. Initiative draws it with its own component for
@@ -1324,10 +1324,10 @@ export type MetadataKey = string;
  */
 export interface Field {
   /**
-   * The metadata key whose value this shows. Unique among this manifest's
+   * The property key whose value this shows. Unique among this manifest's
    * fields.
    */
-  key: MetadataKey;
+  key: PropertyKey;
   /**
    * The field's label.
    */
@@ -1500,7 +1500,7 @@ export interface FieldNode {
      * One of this manifest's fields, by its key, offered on every item kind the
      * part is.
      */
-    field: MetadataKey;
+    field: PropertyKey;
   };
 }
 
@@ -1514,7 +1514,7 @@ export interface ValueNode {
      * One of this manifest's fields, by its key, offered on every item kind the
      * part is.
      */
-    field: MetadataKey;
+    field: PropertyKey;
   };
 }
 
@@ -1593,13 +1593,13 @@ export interface Part {
  * plug-in, Initiative only connects: it calls the write endpoint as the
  * installation, with those parameters, the reader as 'viewer' and the item as
  * 'subject' in the call's token, and the endpoint does the work, usually
- * writing the plug-in's metadata. For a declarative plug-in, Initiative does
+ * writing the plug-in's properties. For a declarative plug-in, Initiative does
  * the work: it makes the endpoint's call, when the action names one, with those
  * parameters, on the credential its 'actors' say, its expressions reading the
  * item as 'item' and the element it was run from, if any, as 'element'; then it
  * makes the change 'write' answers, when the action has one, to the plug-in's
  * values on the item, as the install. Either way Initiative then answers the
- * reader with the item's metadata as it stands.
+ * reader with the item's properties as they stand.
  */
 export interface Action {
   /**
@@ -2298,20 +2298,20 @@ export interface Permission {
 /**
  * A change to the plug-in's values on one item or on its install, as a
  * declarative plug-in's 'write' answers it. 'set' writes values by key, as a
- * container's client.metadata.set does; 'upsert' and 'remove' change a list
+ * container's client.properties.set does; 'upsert' and 'remove' change a list
  * field's elements by their 'ref'. A change gives at least one of the three,
  * and changes each key with only one. Initiative makes it as the install, and
  * holds what is kept to the caps a field's description gives.
  */
 export interface Change {
   /**
-   * Values by metadata key, each any JSON value of at most 8192 bytes; a null
+   * Values by property key, each any JSON value of at most 8192 bytes; a null
    * removes its key. A list field's value is its whole list of elements, each
    * held to that cap.
    */
   set?: Record<string, unknown>;
   /**
-   * Elements by metadata key ('listElement'): each is added to that key's list,
+   * Elements by property key ('listElement'): each is added to that key's list,
    * or merged into the element there with its 'ref': the properties it gives
    * replace that element's, the ones it leaves out stay, and its 'state' merges
    * the same way by facet. So a write that knows one fact about an element
@@ -2319,7 +2319,7 @@ export interface Change {
    */
   upsert?: Record<string, ListElement[]>;
   /**
-   * Refs by metadata key: the element with each is taken from that key's list.
+   * Refs by property key: the element with each is taken from that key's list.
    * A ref the list does not hold changes nothing.
    */
   remove?: Record<string, ElementRef[]>;
@@ -2333,17 +2333,17 @@ export interface Change {
 export interface TargetedChange {
   target: ChangeTarget;
   /**
-   * As a change's: values by metadata key, a null removing its key.
+   * As a change's: values by property key, a null removing its key.
    */
   set?: Record<string, unknown>;
   /**
-   * As a change's: elements by metadata key, each added to its list or merged
+   * As a change's: elements by property key, each added to its list or merged
    * into the one with its 'ref', property by property and its 'state' facet by
    * facet.
    */
   upsert?: Record<string, ListElement[]>;
   /**
-   * As a change's: refs by metadata key, each element with one taken from its
+   * As a change's: refs by property key, each element with one taken from its
    * list.
    */
   remove?: Record<string, ElementRef[]>;
@@ -2352,7 +2352,7 @@ export interface TargetedChange {
 /**
  * Where a change is made: {kind, id}, one item; {install: true}, the install
  * itself; or {holding: {key, value}}, every item on which this install holds
- * 'value' under 'key', as a container's client.metadata.find finds them.
+ * 'value' under 'key', as a container's client.properties.find finds them.
  * Initiative keeps each element of a list as a value of its own, so 'holding'
  * reaches an element by its 'ref'. A target the install cannot read is skipped.
  */
@@ -2363,7 +2363,7 @@ export type ChangeTarget = {
   install: true;
 } | {
   holding: {
-    key: MetadataKey;
+    key: PropertyKey;
     /**
      * A value is found by its text: a string as it is, a number or a boolean as
      * JSON writes it; a list element by its 'ref'.

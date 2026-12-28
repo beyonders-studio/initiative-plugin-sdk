@@ -50,7 +50,7 @@ export default definePlugin({
 - **Everything else is the contract's own shape**, from
   [`manifest.contract.json`](https://github.com/beyonders-studio/initiative-plugin-sdk/blob/main/manifest.contract.json): `vendor`, `connections`
   (keyed by id), `webhooks`, `email`, `pages` (keyed by id),
-  `dashboards`, `fields` (keyed by metadata key), `parts` and `actions` (keyed
+  `dashboards`, `fields` (keyed by property key), `parts` and `actions` (keyed
   by id), `settings` (keyed by setting key) and `help`. The types are
   generated from the contract, so every term the contract declares has a type
   here.

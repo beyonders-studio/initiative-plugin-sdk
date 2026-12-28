@@ -291,8 +291,8 @@ describe("runWebhook", () => {
       'write/0 answered {"target":{"kind":"task"},"set":{}}, which is not a targeted change: /target must have required property \'id\''
     );
     await expect(writing('[{"target": {"install": true}, "set": {"Issue": 1}}]')).rejects.toThrow("/set property name must be valid");
-    await expect(writing(`[{"target": {"install": true}, "set": {"big": $pad("", ${CAPS.metadataValueBytes}, "x")}}]`)).rejects.toThrow(
-      `write/0 gives 'big' a value of more than ${CAPS.metadataValueBytes} bytes as JSON`
+    await expect(writing(`[{"target": {"install": true}, "set": {"big": $pad("", ${CAPS.propertyValueBytes}, "x")}}]`)).rejects.toThrow(
+      `write/0 gives 'big' a value of more than ${CAPS.propertyValueBytes} bytes as JSON`
     );
     await expect(writing(`[1..${CAPS.writeTargets + 1}].{"target": {"install": true}, "set": {}}`)).rejects.toThrow(
       `write answered ${CAPS.writeTargets + 1} changes, more than ${CAPS.writeTargets}`
@@ -308,8 +308,8 @@ describe("runWebhook", () => {
     await expect(changing('"upsert": {"issues.linked": [{"ref": "12", "value": 3, "max": 0}]}')).rejects.toThrow(
       "/upsert/issues.linked/0/max must be > 0"
     );
-    await expect(changing(`"remove": {"issues.linked": [$pad("", ${CAPS.metadataLookupLength + 1}, "x")]}`)).rejects.toThrow(
-      `/remove/issues.linked/0 must NOT have more than ${CAPS.metadataLookupLength} characters`
+    await expect(changing(`"remove": {"issues.linked": [$pad("", ${CAPS.propertyLookupLength + 1}, "x")]}`)).rejects.toThrow(
+      `/remove/issues.linked/0 must NOT have more than ${CAPS.propertyLookupLength} characters`
     );
     await expect(changing('"set": {"issues.linked": null}', '"remove": {"issues.linked": ["12"]}')).rejects.toThrow(
       "write/0 changes 'issues.linked' twice"
@@ -323,8 +323,8 @@ describe("runWebhook", () => {
     await expect(changing('"set": {"issues.linked": {"ref": "12"}}')).rejects.toThrow(
       `write/0 sets 'issues.linked', a list field, to {"ref":"12"}, which is not a list of elements`
     );
-    await expect(changing(`"upsert": {"issues.linked": [{"ref": "12", "text": $pad("", ${CAPS.metadataValueBytes}, "x")}]}`)).rejects.toThrow(
-      `write/0 gives 'issues.linked' a value of more than ${CAPS.metadataValueBytes} bytes as JSON`
+    await expect(changing(`"upsert": {"issues.linked": [{"ref": "12", "text": $pad("", ${CAPS.propertyValueBytes}, "x")}]}`)).rejects.toThrow(
+      `write/0 gives 'issues.linked' a value of more than ${CAPS.propertyValueBytes} bytes as JSON`
     );
   });
 });

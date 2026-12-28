@@ -10,8 +10,7 @@
 | `wikis:read`, `wikis:write` | Wikis and their pages. |
 | `comments:read`, `comments:write` | Comments on what the plug-in can read. |
 | `relationships:read`, `relationships:write` | Links between items the plug-in can reach. |
-| `tags:read`, `tags:write` | Reading, creating and applying tags. |
-| `properties:read`, `properties:write` | Reading an initiative's custom property definitions and their options, and creating, changing and removing them. Setting a value on an item takes that item's own scope instead: a task's with `projects:write`. |
+| `tags:read`, `tags:write` | Reading, creating and applying tags, the community's and each initiative's, with the value a tag holds on a thing. Tagging a thing also takes that thing's own scope: a task's `projects:write`. |
 | `sharing:read`, `sharing:write` | Seeing who has access to something, and changing it where the plug-in's own access allows it. |
 | `members:read` | The roster, as references, display names and avatars. |
 | `initiatives:read` | The initiatives the plug-in is placed in. |
@@ -19,6 +18,9 @@
 | `community:admin` | Acting with a community admin's standing across the community, within the plug-in's other scopes. Only on a token that asks for it (`level=community_admin`) and is not narrowed to an initiative. |
 | `plugins:<public id>` | Calling that plug-in's public endpoints through Initiative, and reading the values it shows on items the plug-in can read. One per plug-in. |
 | `<kind>:read`, `<kind>:write` | A tool plug-in's tool, by its tool's kind (`counter_group.tsjvtcm0s7gv2x:read`): its rows and its items, as a built-in tool's scopes reach its own. One pair per tool plug-in, reaching a tool only in a community that installed it. |
+
+A tool's properties, a project's on its tasks or a calendar's on its events,
+are read and changed with that tool's own scopes.
 
 A container plug-in's `scopes` go in its manifest's `service` block. A
 declarative plug-in asks for read scopes alone, at the manifest's top level: it

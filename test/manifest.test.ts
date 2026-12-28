@@ -1942,7 +1942,7 @@ describe("fields, parts and actions", () => {
     expect(problems(wide)).toContain(`/parts/0/tree: holds ${CAPS.partNodes + 1} nodes, more than ${CAPS.partNodes}`);
   });
 
-  it("refuses children on a leaf, a prop a component does not take, and a key that is not a metadata key", () => {
+  it("refuses children on a leaf, a prop a component does not take, and a key that is not a property key", () => {
     for (const tree of [
       { type: "field", props: { field: "demo.link" }, children: [] },
       { type: "text", props: { text: { en: "x" }, colour: "red" } },

@@ -710,13 +710,13 @@ class Client:
         )
         return body if isinstance(body, dict) else {}
 
-    async def metadata(self, item_kind: str, ids: Iterable[int]) -> dict[int, dict[str, Any]]:
+    async def properties(self, item_kind: str, ids: Iterable[int]) -> dict[int, dict[str, Any]]:
         """The plug-in's values on items, by id. An item holding none is left out."""
         wanted = list(ids)
         if not wanted:
             return {}
         body = await self._installation_call(
-            "GET", f"/metadata{_query({'entity_type': item_kind, 'entity_ids': wanted})}"
+            "GET", f"/properties{_query({'entity_type': item_kind, 'entity_ids': wanted})}"
         )
         items = body.get("items")
         found: dict[int, dict[str, Any]] = {}
@@ -727,23 +727,23 @@ class Client:
                 found[entity_id] = values if isinstance(values, dict) else {}
         return found
 
-    async def set_metadata(
+    async def set_properties(
         self, item_kind: str, item_id: int, values: Mapping[str, Any]
     ) -> dict[str, Any]:
         """Write some of one item's values; ``None`` removes a key. Answers the
         item's values as they now stand."""
         body = await self._installation_call(
             "PUT",
-            "/metadata",
+            "/properties",
             {"entity_type": item_kind, "entity_id": item_id, "values": dict(values)},
         )
         values_now = body.get("values")
         return values_now if isinstance(values_now, dict) else {}
 
-    async def find_metadata(self, key: str, value: str) -> list[tuple[str, int]]:
+    async def find_properties(self, key: str, value: str) -> list[tuple[str, int]]:
         """The items holding ``value`` under ``key``, as ``(kind, id)``."""
         body = await self._installation_call(
-            "GET", f"/metadata/lookup{_query({'key': key, 'value': value})}"
+            "GET", f"/properties/lookup{_query({'key': key, 'value': value})}"
         )
         items = body.get("items")
         found: list[tuple[str, int]] = []

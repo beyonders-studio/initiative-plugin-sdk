@@ -772,7 +772,7 @@ export interface PluginDefinition<E, W> {
   signIn?: { page: string; returnPath: string };
   /** A service plug-in's arrange its widgets; a tool plug-in's draw queries over its tables. */
   dashboards?: Array<DashboardDeclaration<E, W> | ToolDashboardDeclaration>;
-  /** How the plug-in's metadata is shown on items, keyed by metadata key. */
+  /** How the plug-in's properties are shown on items, keyed by property key. */
   fields?: Record<string, Omit<Field, "key">>;
   /** Pieces of items' pages and views, keyed by part id. A `tree` may be written as JSX (`initiative-plugin-sdk/parts`). */
   parts?: Record<string, Omit<Part, "id">>;

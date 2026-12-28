@@ -164,8 +164,8 @@ it("lists a repository's open issues", async () => {
   `projects:read`.
 - **Values** are written from a `write` expression: Initiative makes the
   changes it answers, as the install. A **change** sets values by key,
-  `{"set": {"<key>": <value>}}`, the shape of `client.metadata.set`: a null
-  removes its key, and every value is held to the metadata caps. A list
+  `{"set": {"<key>": <value>}}`, the shape of `client.properties.set`: a null
+  removes its key, and every value is held to the property caps. A list
   field's value is its whole list of elements; its elements change by their
   `ref` with `{"upsert": {"<key>": [<element>]}}`, which adds each element or
   merges it into the one with its `ref` (the properties it gives replace that
