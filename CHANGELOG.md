@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [13.0.0] - 2026-12-28
+
 ### Added
 
 - `suffix` on a setting: text Initiative shows after its box, such as `.myshopify.com` after a store's name.
