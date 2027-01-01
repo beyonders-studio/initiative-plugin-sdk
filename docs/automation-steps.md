@@ -68,14 +68,15 @@ otherwise.
 | `from_above` | conditions, actions | Results of earlier steps, by key, that fill it when it is blank. The first one found is used. Its `with` sends other params beside it. |
 | `paired_with` | conditions, actions | Another field. Both are lists, filled in as rows of one value beside the other. |
 
+A step's endpoint, and every read its menus come from, is `public`.
 `at_least_one`, on the step, names optional fields of which one must be given.
 
 ## Two terms on a param
 
 - `clearable: true` lets a caller send null, to empty what the param sets. The
   handler is handed the null. Initiative refuses null for any other param.
-- `options_from.with` sends the source fixed values, so one read serves several
-  menus: `{ endpoint: "list-fields", key: "keys", with: { kind: "issue" } }`.
+- `options_from.with` sends the source fixed values, each to a text or a select
+  param, so one read serves several menus: `{ endpoint: "list-fields", key: "keys", with: { kind: "issue" } }`.
 
 ## Results and languages
 

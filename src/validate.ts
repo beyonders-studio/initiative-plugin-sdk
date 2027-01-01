@@ -53,6 +53,7 @@ import {
   TOOL_SORT_FIELDS,
   type Connection,
   type Endpoint,
+  type EndpointParam,
   type FieldDisplay,
   type Feature,
   type ItemKind,
@@ -534,6 +535,10 @@ function stepProblems(body: Manifest): ValidationProblem[] {
       if (source) {
         problems.push(...sourceProblems(source, field.key, new Set(fields.keys()), "a field of this step", byId, `${where}/options_from`));
       }
+      const menu = byId.get((source ?? param?.options_from)?.endpoint ?? "");
+      if (menu?.direction === "read" && menu.public !== true) {
+        push(`${where}/key`, `its menu comes from '${menu.id}', which is not public`);
+      }
       // A parameter's own source waits for its siblings: one the form never asks for leaves the menu empty.
       for (const answer of Object.values(param?.options_from?.needs ?? {})) {
         if (!fields.has(answer)) push(`${where}/key`, `its values depend on '${answer}', which is not a field of this step`);
@@ -551,8 +556,9 @@ function stepProblems(body: Manifest): ValidationProblem[] {
           const beside = params.get(key);
           if (key === field.key || !beside) {
             push(`${where}/from_above/${a}/with/${key}`, `'${key}' is not another parameter of '${step.endpoint}'`);
-          } else if (beside.options && !beside.options.includes(sent)) {
-            push(`${where}/from_above/${a}/with/${key}`, `'${sent}' is not one of '${key}'s options`);
+          } else {
+            const message = fixedProblem(beside, sent);
+            if (message) push(`${where}/from_above/${a}/with/${key}`, message);
           }
         }
       });
@@ -683,6 +689,14 @@ function featureProblems(body: Manifest): ValidationProblem[] {
   return problems;
 }
 
+/** Why a fixed value can't be sent as `param`, or undefined when it can: it is text, and one of a select's options. */
+function fixedProblem(param: EndpointParam, value: string): string | undefined {
+  if (param.list || (param.type !== "string" && param.type !== "select")) {
+    return `'${param.key}' does not take a fixed value, which is one text`;
+  }
+  return param.options && !param.options.includes(value) ? `'${value}' is not one of '${param.key}'s options` : undefined;
+}
+
 /**
  * A parameter or a step's field that names where its values come from, checked
  * against the endpoint it names. Nothing downstream refuses a bad one: a
@@ -752,8 +766,9 @@ function sourceProblems(
     const param = (named.params ?? []).find((one) => one.key === sends);
     if (!param) {
       problems.push({ where: at, message: `'${source.endpoint}' takes no parameter '${sends}'` });
-    } else if (param.options && !param.options.includes(value)) {
-      problems.push({ where: at, message: `'${value}' is not one of '${sends}'s options` });
+    } else {
+      const message = fixedProblem(param, value);
+      if (message) problems.push({ where: at, message });
     }
     if (source.needs && sends in source.needs) {
       problems.push({ where: at, message: `'needs' sends '${sends}' too` });

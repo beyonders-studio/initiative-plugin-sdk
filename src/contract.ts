@@ -688,8 +688,8 @@ export interface OptionsSource {
   /**
    * Optional. Values that endpoint is always sent, by ITS parameter names,
    * beside what 'needs' sends: one read listing a kind of thing serves each
-   * parameter that wants one kind of it. Each must be a parameter it takes, and
-   * not one 'needs' also sends.
+   * parameter that wants one kind of it. Each must be a single 'string' or
+   * 'select' parameter it takes, and not one 'needs' also sends.
    */
   with?: Record<string, string>;
 }
@@ -1695,10 +1695,10 @@ export interface Automations {
 /**
  * One endpoint as an automation step. Its direction says which kind: an 'emit'
  * is a trigger, a 'read' a condition, a 'write' an action, and a read or a
- * write must be 'public'. What the step hands on is everything the endpoint
- * returns except 'unavailable', so each of those needs a label. Every word of
- * it, its endpoint's included, is written in English, German, Spanish and
- * French.
+ * write must be 'public', as must every read its fields' values come from. What
+ * the step hands on is everything the endpoint returns except 'unavailable', so
+ * each of those needs a label. Every word of it, its endpoint's included, is
+ * written in English, German, Spanish and French.
  */
 export interface AutomationStep {
   /**
@@ -1809,7 +1809,8 @@ export interface StepSource {
   output: Identifier;
   /**
    * Values sent for other fields of this step when this source is the one used:
-   * a run's id comes with the record kind 'run'.
+   * a run's id comes with the record kind 'run'. Each is a single 'string' or
+   * 'select' parameter.
    */
   with?: Record<string, string>;
 }

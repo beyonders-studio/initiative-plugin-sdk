@@ -750,6 +750,7 @@ describe("automations", () => {
       {
         id: "plugin.acme.tracker.fields",
         direction: "read",
+        public: true,
         params: [{ key: "kind", type: "select", label: { en: "Kind" }, options: ["issue", "board"] }],
         returns: [{ key: "keys", type: "string", list: true }],
       },
@@ -833,6 +834,8 @@ describe("automations", () => {
     ["a pair with a single value", (edit) => (edit.fields[3].paired_with = "note"), "both fields of a pair are lists"],
     ["one of which must be given that always is", (edit) => edit.at_least_one.push("number"), "'number' is required"],
     ["a source sent a value it doesn't take", (_e, _t, body) => (body.endpoints[1].params[4].options_from.with.kind = "nope"), "not one of 'kind's options"],
+    ["a fixed value for a number", (edit) => (edit.fields[1].from_above = [{ output: "x", with: { number: "3" } }]), "does not take a fixed value"],
+    ["a menu automations can't ask for", (_e, _t, body) => delete body.endpoints[0].public, "its menu comes from 'plugin.acme.tracker.fields', which is not public"],
     ["a trigger's source that is no read", (_e, trigger) => (trigger.fields[0].options_from = { endpoint: "plugin.acme.tracker.edit-issue", key: "number" }), "is a write endpoint"],
     ["a required parameter that may be cleared", (_e, _t, body) => (body.endpoints[1].params[0].clearable = true), "never cleared"],
   ])("refuses %s", (_what, change, message) => {

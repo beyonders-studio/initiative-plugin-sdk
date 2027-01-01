@@ -940,7 +940,7 @@
         },
         "with": {
           "type": "object",
-          "description": "Optional. Values that endpoint is always sent, by ITS parameter names, beside what 'needs' sends: one read listing a kind of thing serves each parameter that wants one kind of it. Each must be a parameter it takes, and not one 'needs' also sends.",
+          "description": "Optional. Values that endpoint is always sent, by ITS parameter names, beside what 'needs' sends: one read listing a kind of thing serves each parameter that wants one kind of it. Each must be a single 'string' or 'select' parameter it takes, and not one 'needs' also sends.",
           "propertyNames": {
             "ref": "identifier"
           },
@@ -2237,7 +2237,7 @@
     },
     "automationStep": {
       "type": "object",
-      "description": "One endpoint as an automation step. Its direction says which kind: an 'emit' is a trigger, a 'read' a condition, a 'write' an action, and a read or a write must be 'public'. What the step hands on is everything the endpoint returns except 'unavailable', so each of those needs a label. Every word of it, its endpoint's included, is written in English, German, Spanish and French.",
+      "description": "One endpoint as an automation step. Its direction says which kind: an 'emit' is a trigger, a 'read' a condition, a 'write' an action, and a read or a write must be 'public', as must every read its fields' values come from. What the step hands on is everything the endpoint returns except 'unavailable', so each of those needs a label. Every word of it, its endpoint's included, is written in English, German, Spanish and French.",
       "required": [
         "endpoint",
         "label"
@@ -2380,7 +2380,7 @@
         },
         "with": {
           "type": "object",
-          "description": "Values sent for other fields of this step when this source is the one used: a run's id comes with the record kind 'run'.",
+          "description": "Values sent for other fields of this step when this source is the one used: a run's id comes with the record kind 'run'. Each is a single 'string' or 'select' parameter.",
           "propertyNames": {
             "ref": "identifier"
           },
