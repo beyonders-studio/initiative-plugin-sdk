@@ -1,5 +1,5 @@
 /**
- * `initiative-plugin build`: the files a plug-in's definition produces.
+ * `initiative-plugin-sdk build`: the files a plug-in's definition produces.
  *
  * - `manifest.json`: the manifest, with each widget's module bundled into its
  *   `module_source`, after `validateManifest` has passed it. That parses
@@ -59,7 +59,7 @@ export async function bundler(command: string): Promise<Esbuild | null> {
   try {
     return await import("esbuild");
   } catch {
-    process.stderr.write(`initiative-plugin ${command} bundles with esbuild: npm install --save-dev esbuild\n`);
+    process.stderr.write(`initiative-plugin-sdk ${command} bundles with esbuild: npm install --save-dev esbuild\n`);
     return null;
   }
 }
@@ -219,7 +219,7 @@ export async function build(options: BuildOptions): Promise<number> {
     if (options.check) {
       const current = existsSync(path) ? readFileSync(path) : null;
       if (!current || !current.equals(Buffer.from(content))) {
-        process.stderr.write(`${name} is out of date: run initiative-plugin build\n`);
+        process.stderr.write(`${name} is out of date: run initiative-plugin-sdk build\n`);
         stale = true;
       }
     } else {
@@ -233,7 +233,7 @@ export async function build(options: BuildOptions): Promise<number> {
 
 /** The plug-in's definition, compiled from its TypeScript and imported. */
 async function loadPlugin(esbuild: Esbuild, root: string, entry: string): Promise<AnyPlugin> {
-  const outfile = join(root, "node_modules", ".cache", "initiative-plugin", `plugin-${process.pid}-${Date.now()}.mjs`);
+  const outfile = join(root, "node_modules", ".cache", "initiative-plugin-sdk", `plugin-${process.pid}-${Date.now()}.mjs`);
   await esbuild.build({
     entryPoints: [resolve(root, entry)],
     outfile,

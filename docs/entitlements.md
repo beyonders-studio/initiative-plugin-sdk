@@ -18,7 +18,7 @@ holds until a higher version replaces it. The `entitlement` hook's body, and wha
 
 Billing's public key reaches your plug-in from the deployment, never from
 Initiative: it is the runtime fact `entitlement_issuer_key`, an SPKI PEM in
-`INITIATIVE_ENTITLEMENT_ISSUER_KEY_PEM`. `initiative-plugin build` adds that
+`INITIATIVE_ENTITLEMENT_ISSUER_KEY_PEM`. `initiative-plugin-sdk build` adds that
 fact to the runtime of every plug-in with an `entitlement` hook, so you need
 not declare it, and refuses it under any other variable name.
 

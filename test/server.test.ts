@@ -717,7 +717,7 @@ describe("starting", () => {
   it("refuses a built manifest the definition no longer matches", () => {
     const stale = manifestOf(trackerPlugin().plugin, MODULES);
     stale.endpoints = stale.endpoints!.slice(1);
-    expect(() => start({ manifest: stale })).toThrow(/run initiative-plugin build/);
+    expect(() => start({ manifest: stale })).toThrow(/run initiative-plugin-sdk build/);
   });
 
   it("refuses a declarative plug-in, which Initiative answers from its manifest", () => {

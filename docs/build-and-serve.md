@@ -3,8 +3,8 @@
 ## Build
 
 ```sh
-npx initiative-plugin build              # writes manifest.json
-npx initiative-plugin build --check      # CI: fails if manifest.json is stale
+npx initiative-plugin-sdk build              # writes manifest.json
+npx initiative-plugin-sdk build --check      # CI: fails if manifest.json is stale
 ```
 
 `build` reads `src/plugin.ts` (`--plugin <file>` for another), bundles the widgets,
@@ -86,7 +86,7 @@ two can be compared. `jwkThumbprint` from `initiative-plugin-sdk/client` compute
 it for a JWKS entry. To bring your own key:
 
 ```sh
-npx initiative-plugin keygen --out ./secrets
+npx initiative-plugin-sdk keygen --out ./secrets
 ```
 
 `private-key.pem` (mode 0600) stays with the plug-in; `jwks.json` is its public

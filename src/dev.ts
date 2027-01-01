@@ -1,5 +1,5 @@
 /**
- * `initiative-plugin dev --initiative <url> --api-key <key>`: a declarative or
+ * `initiative-plugin-sdk dev --initiative <url> --api-key <key>`: a declarative or
  * tool plug-in on your own deployment, uploaded again each time its source
  * changes.
  *

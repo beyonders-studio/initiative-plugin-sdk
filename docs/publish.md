@@ -112,7 +112,7 @@ declares `"none"`. While a version is `"beta"`, the deployment's owner picks
 which communities may use it.
 
 ```sh
-npx initiative-plugin build --registry ../registry/sources
+npx initiative-plugin-sdk build --registry ../registry/sources
 ```
 
 writes the plug-in's registry source under `<publisher>/<uid>/`: `listing.json`,
@@ -138,8 +138,8 @@ its `manifest`, and its `listing` as declared above. The manifest is checked as
 a definition's is, and the listing states the version it lists:
 
 ```sh
-npx initiative-plugin build --manifest plugin.json --registry ../registry/sources
-npx initiative-plugin pack --manifest plugin.json
+npx initiative-plugin-sdk build --manifest plugin.json --registry ../registry/sources
+npx initiative-plugin-sdk pack --manifest plugin.json
 ```
 
 A self-hosted deployment can also publish a plug-in that is in no registry, from

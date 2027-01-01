@@ -13,11 +13,11 @@ npm install initiative-plugin-sdk
 npm install --save-dev esbuild
 ```
 
-Node 20 or later. `initiative-plugin build` bundles widgets with
+Node 20 or later. `initiative-plugin-sdk build` bundles widgets with
 [esbuild](https://esbuild.github.io/), which you install beside the SDK.
 
 ```sh
-npx initiative-plugin build   # write its manifest
+npx initiative-plugin-sdk build   # write its manifest
 ```
 
 ## The guide

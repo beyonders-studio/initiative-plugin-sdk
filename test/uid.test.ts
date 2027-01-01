@@ -1,4 +1,4 @@
-/** `initiative-plugin uid`: a uid the contract takes, new each time. */
+/** `initiative-plugin-sdk uid`: a uid the contract takes, new each time. */
 
 import { expect, it } from "vitest";
 

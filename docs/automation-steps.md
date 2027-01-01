@@ -83,4 +83,4 @@ A step's endpoint, and every read its menus come from, is `public`.
 A step hands on everything its endpoint returns except `unavailable`. Every
 word of a step is written in English, German, Spanish and French, at most 120
 characters each: its label and description, its fields and their options, and
-the label of each result. `initiative-plugin build` refuses a step missing any.
+the label of each result. `initiative-plugin-sdk build` refuses a step missing any.
