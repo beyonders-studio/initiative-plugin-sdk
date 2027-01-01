@@ -80,7 +80,7 @@ export function loadPrivateKey(pem: string, kid?: string): PluginSigningKey {
   const key = createPrivateKey(pem);
   if (key.asymmetricKeyType !== "ed25519") {
     throw new TypeError(
-      `a plug-in key is Ed25519, not ${key.asymmetricKeyType ?? "unknown"}: make one with \`initiative-plugin keygen\``
+      `a plug-in key is Ed25519, not ${key.asymmetricKeyType ?? "unknown"}: make one with \`initiative-plugin-sdk keygen\``
     );
   }
   return { key, kid: kid || thumbprint(key) };

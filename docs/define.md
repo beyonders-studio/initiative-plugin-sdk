@@ -20,7 +20,7 @@ export const openTickets = defineEndpoint({
 
 export default definePlugin({
   publicId: "acme.tracker",
-  uid: "K7M2QX8N4TVB9C", // npx initiative-plugin uid, once
+  uid: "K7M2QX8N4TVB9C", // npx initiative-plugin-sdk uid, once
   name: "Acme Tracker",
   scopes: ["projects:read", "comments:write"],
   endpoints: { "open-tickets": openTickets },

@@ -4,7 +4,7 @@
  * {@link definePlugin} takes everything a plug-in declares and does: its endpoints
  * with their handlers, its hooks and schedules, its widgets and pages, and
  * its listing. The same object routes Initiative's calls (`createPlugin`) and
- * becomes the manifest (`initiative-plugin build`), so nothing is stated twice.
+ * becomes the manifest (`initiative-plugin-sdk build`), so nothing is stated twice.
  *
  * {@link defineEndpoint} types one endpoint from its own declaration: its
  * `params` type the handler's arguments and its `returns` type what the
@@ -615,7 +615,7 @@ export interface ToolDashboardDeclaration extends Omit<BundledDashboard, "widget
 }
 
 /**
- * The plug-in's registry listing. `initiative-plugin build --registry <dir>` writes it
+ * The plug-in's registry listing. `initiative-plugin-sdk build --registry <dir>` writes it
  * while `version` is the package's own version.
  */
 export interface ListingDeclaration {
@@ -728,7 +728,7 @@ export interface RuntimeDeclaration {
 export interface PluginDefinition<E, W> {
   /** `<publisher>.<slug>`. */
   publicId: string;
-  /** The catalog id: 14 characters of Crockford base32, minted once (`initiative-plugin uid`). */
+  /** The catalog id: 14 characters of Crockford base32, minted once (`initiative-plugin-sdk uid`). */
   uid: string;
   name: string;
   /** How old somebody must be to use it, by ISO 3166-1 alpha-2 country, with `default` for the rest: `{ default: 16, US: 13 }`. */

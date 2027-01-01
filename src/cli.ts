@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 /**
- * `initiative-plugin`: build, pack and upload a plug-in, and keys and manifest
+ * `initiative-plugin-sdk`: build, pack and upload a plug-in, and keys and manifest
  * checks.
  *
- *   initiative-plugin build [--plugin <file> | --manifest <file>] [--registry <dir>] [--check]
- *   initiative-plugin pack [--plugin <file> | --manifest <file>] [--out <file>]
- *   initiative-plugin dev --initiative <url> [--api-key <key>] [--plugin <file>]
- *   initiative-plugin keygen [--kid <id>] [--out <dir>]
- *   initiative-plugin validate <file.json>   a manifest, or a served manifest document
- *   initiative-plugin schema                 print the schema a manifest is checked against
- *   initiative-plugin uid                    mint a catalog uid
+ *   initiative-plugin-sdk build [--plugin <file> | --manifest <file>] [--registry <dir>] [--check]
+ *   initiative-plugin-sdk pack [--plugin <file> | --manifest <file>] [--out <file>]
+ *   initiative-plugin-sdk dev --initiative <url> [--api-key <key>] [--plugin <file>]
+ *   initiative-plugin-sdk keygen [--kid <id>] [--out <dir>]
+ *   initiative-plugin-sdk validate <file.json>   a manifest, or a served manifest document
+ *   initiative-plugin-sdk schema                 print the schema a manifest is checked against
+ *   initiative-plugin-sdk uid                    mint a catalog uid
  *
  * `build` reads the plug-in's definition (default `src/plugin.ts`) and writes
  * `manifest.json`, and with `--registry` the plug-in's registry source; see
@@ -35,13 +35,13 @@ function usage(): never {
   process.stderr.write(
     [
       "usage:",
-      "  initiative-plugin build [--plugin <file> | --manifest <file>] [--registry <dir>] [--check]",
-      "  initiative-plugin pack [--plugin <file> | --manifest <file>] [--out <file>]",
-      "  initiative-plugin dev --initiative <url> [--api-key <key>] [--plugin <file>]",
-      "  initiative-plugin keygen [--kid <id>] [--out <dir>]",
-      "  initiative-plugin validate <file.json>",
-      "  initiative-plugin schema",
-      "  initiative-plugin uid",
+      "  initiative-plugin-sdk build [--plugin <file> | --manifest <file>] [--registry <dir>] [--check]",
+      "  initiative-plugin-sdk pack [--plugin <file> | --manifest <file>] [--out <file>]",
+      "  initiative-plugin-sdk dev --initiative <url> [--api-key <key>] [--plugin <file>]",
+      "  initiative-plugin-sdk keygen [--kid <id>] [--out <dir>]",
+      "  initiative-plugin-sdk validate <file.json>",
+      "  initiative-plugin-sdk schema",
+      "  initiative-plugin-sdk uid",
       "",
     ].join("\n")
   );

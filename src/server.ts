@@ -614,19 +614,19 @@ function pemText(raw: string): string {
 }
 
 /**
- * The manifest the plug-in serves: what `initiative-plugin build` wrote, held to the
+ * The manifest the plug-in serves: what `initiative-plugin-sdk build` wrote, held to the
  * definition so a stale build is refused at start.
  */
 function builtManifest(plugin: AnyPlugin, given: Manifest | undefined): Manifest {
   const path = "manifest.json";
   const built: Manifest | undefined = given ?? (existsSync(path) ? JSON.parse(readFileSync(path, "utf-8")) : undefined);
   if (!built) {
-    if (Object.keys(plugin.widgets ?? {}).length) throw new Error("no manifest.json: run initiative-plugin build");
+    if (Object.keys(plugin.widgets ?? {}).length) throw new Error("no manifest.json: run initiative-plugin-sdk build");
     return manifestOf(plugin);
   }
   const modules = Object.fromEntries((built.widgets ?? []).map((widget) => [widget.id, widget.module_source]));
   if (JSON.stringify(manifestOf(plugin, modules)) !== JSON.stringify(built)) {
-    throw new Error("manifest.json does not match the plug-in's definition: run initiative-plugin build");
+    throw new Error("manifest.json does not match the plug-in's definition: run initiative-plugin-sdk build");
   }
   return built;
 }

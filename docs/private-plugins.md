@@ -5,7 +5,7 @@ deployment's shelf beside the registry's. To begin one, [start from a plug-in we
 publish](index.md#start-from-a-plug-in-we-publish).
 
 ```sh
-npx initiative-plugin pack                 # writes <publicId>-<version>.json
+npx initiative-plugin-sdk pack                 # writes <publicId>-<version>.json
 ```
 
 `pack` builds the plug-in as `build` does, checks it the same way, and writes its
@@ -20,7 +20,7 @@ owner's session or personal API key. A container plug-in packs too, and is live
 once its service is registered on the deployment.
 
 ```sh
-npx initiative-plugin dev --initiative https://initiative.example.com --api-key ppk_…
+npx initiative-plugin-sdk dev --initiative https://initiative.example.com --api-key ppk_…
 ```
 
 `dev` packs a declarative or tool plug-in and uploads it, with its picture, to your

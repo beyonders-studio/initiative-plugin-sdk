@@ -3,8 +3,8 @@
 ## Validating by hand
 
 ```sh
-npx initiative-plugin validate manifest.json   # a manifest, or a served manifest document
-npx initiative-plugin schema                   # the JSON Schema it checks against
+npx initiative-plugin-sdk validate manifest.json   # a manifest, or a served manifest document
+npx initiative-plugin-sdk schema                   # the JSON Schema it checks against
 ```
 
 `validateManifest` runs the bundled JSON Schema, then the checks a schema

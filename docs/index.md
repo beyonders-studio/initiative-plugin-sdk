@@ -18,10 +18,10 @@ holds its tokens, and builds its manifest.
 | `initiative-plugin-sdk/jsx-runtime` | JSX for a part's tree, with no React |
 | `initiative-plugin-sdk/testing` | A declarative plug-in's requests, maps and writes, run against recorded vendor answers |
 | `initiative-plugin-sdk/plugin-api.json` | The plug-in API contract: the OpenAPI document of every route a plug-in may call |
-| bin `initiative-plugin` | `build`, `pack`, `dev`, `validate`, `keygen`, `uid`, `schema` |
+| bin `initiative-plugin-sdk` | `build`, `pack`, `dev`, `validate`, `keygen`, `uid`, `schema` |
 
 Node 20 or later. Two runtime dependencies, `ajv` and `jsonata`; everything
-cryptographic uses `node:crypto`. `initiative-plugin build` bundles widgets with
+cryptographic uses `node:crypto`. `initiative-plugin-sdk build` bundles widgets with
 [esbuild](https://esbuild.github.io/), which you install beside the SDK:
 
 ```sh

@@ -1,5 +1,5 @@
 /**
- * `initiative-plugin pack`: the plug-in as one listing file, the file a self-hosted
+ * `initiative-plugin-sdk pack`: the plug-in as one listing file, the file a self-hosted
  * deployment publishes as its own plug-in.
  *
  * The listing file is the shape a deployment's listing upload
@@ -93,7 +93,7 @@ export async function pack(options: PackOptions): Promise<number> {
     [
       `wrote ${relative(process.cwd(), path)}: ${plugin.publicId} ${version}, uid ${plugin.uid}`,
       packed.avatar
-        ? `upload it with its picture, ${picture}, or run initiative-plugin dev --initiative <url> to do both`
+        ? `upload it with its picture, ${picture}, or run initiative-plugin-sdk dev --initiative <url> to do both`
         : `${picture} is not PNG, JPEG, GIF or WebP, so the listing shows the deployment's default mark`,
       "",
     ].join("\n")

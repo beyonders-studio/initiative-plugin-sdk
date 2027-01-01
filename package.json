@@ -62,7 +62,7 @@
     "./manifest.contract.json": "./manifest.contract.json"
   },
   "bin": {
-    "initiative-plugin": "./dist/cli.js"
+    "initiative-plugin-sdk": "./dist/cli.js"
   },
   "files": [
     "dist",

@@ -1,4 +1,4 @@
-/** `initiative-plugin uid`: a catalog uid for a new plug-in. */
+/** `initiative-plugin-sdk uid`: a catalog uid for a new plug-in. */
 
 import { randomInt } from "node:crypto";
 

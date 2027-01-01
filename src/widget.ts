@@ -13,7 +13,7 @@
  * }
  * ```
  *
- * `initiative-plugin build` bundles it into one script with no imports, which
+ * `initiative-plugin-sdk build` bundles it into one script with no imports, which
  * Initiative runs in a sandbox with no host bindings: no network, no DOM, no
  * timers. What it returns is data describing a picture, which Initiative
  * draws and bounds.

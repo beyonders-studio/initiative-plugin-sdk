@@ -2,7 +2,7 @@
 /**
  * Vendor the registry's listing schema as `schemas/registry-listing.json`.
  *
- * `initiative-plugin build --registry` holds the `listing.json` it writes to
+ * `initiative-plugin-sdk build --registry` holds the `listing.json` it writes to
  * this schema before it writes anything, so a listing the registry would
  * refuse at review or at pin time is refused at the build instead. The schema
  * is the registry's, in beyonders-studio/initiative-developer at

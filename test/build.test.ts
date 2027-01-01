@@ -1,5 +1,5 @@
 /**
- * `initiative-plugin build`: the manifest with each widget bundled into it, and
+ * `initiative-plugin-sdk build`: the manifest with each widget bundled into it, and
  * the registry source while the listing names the package's version, or a
  * check that the committed files are what the definition produces. `pack`,
  * the listing file a deployment publishes as its own plug-in, and `dev`, which

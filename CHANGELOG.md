@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `with` on `options_from`: fixed values sent to the read that fills a menu.
 - `plugin_automations` on the Python client: what the community's plug-ins bring to automations, read again only when it has changed.
 
+### Changed
+
+- **Breaking.** The command is `initiative-plugin-sdk`, the package's own name, in place of `initiative-plugin`.
+
 ### Removed
 
 - `initiative-plugin init` and `examples/minimal`, the sample it copied, which asked for an SDK version that was never published. The guide starts from Counters instead, a plug-in we publish.
