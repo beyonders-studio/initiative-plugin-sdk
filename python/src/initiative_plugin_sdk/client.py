@@ -620,6 +620,29 @@ class Client:
             raise InitiativeApiError(200, None, "call: the plug-in answered without a result")
         return body
 
+    async def plugin_automations(
+        self, etag: str | None = None
+    ) -> tuple[list[dict[str, Any]], str | None] | None:
+        """What the community's plug-ins bring to automations, and the answer's
+        ``ETag``: one item for each plug-in this token may call
+        (``plugins:<public_id>``) that is switched on where the token works,
+        ``{public_id, name, logo, version, automations, endpoints}``. Given the
+        last answer's ``etag``, ``None`` when nothing has changed since."""
+        response = await self.initiative_client.send(
+            self.grant,
+            "GET",
+            "/plugin-platform/automations",
+            headers={"If-None-Match": etag} if etag else None,
+        )
+        if response.status_code == 304:
+            return None
+        body = _json(response)
+        if response.is_error:
+            raise InitiativeApiError.of(response.status_code, body)
+        if not isinstance(body, dict) or not isinstance(body.get("items"), list):
+            raise InitiativeApiError(response.status_code, None, "automations: expected a list")
+        return body["items"], response.headers.get("etag")
+
     # -- the installation's own -------------------------------------------
 
     async def config(self) -> dict[str, Any]:

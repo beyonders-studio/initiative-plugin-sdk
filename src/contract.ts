@@ -9,8 +9,8 @@
  * cannot describe a manifest the schema refuses, nor miss a term it allows.
  */
 
-export type Feature = "actions" | "dashboards" | "endpoints" | "fields" | "pages" | "parts" | "tool" | "widgets";
-export const FEATURES: readonly Feature[] = ["actions", "dashboards", "endpoints", "fields", "pages", "parts", "tool", "widgets"];
+export type Feature = "actions" | "automations" | "dashboards" | "endpoints" | "fields" | "pages" | "parts" | "tool" | "widgets";
+export const FEATURES: readonly Feature[] = ["actions", "automations", "dashboards", "endpoints", "fields", "pages", "parts", "tool", "widgets"];
 
 export type Protocol = 1;
 export const PROTOCOLS: readonly Protocol[] = [1];
@@ -132,6 +132,9 @@ export const CONNECTION_STATES: readonly ConnectionState[] = ["ok", "removed", "
 export type PlatformCode = "invalid" | "mapping-failed" | "not-authorized" | "not-found" | "range-too-large";
 export const PLATFORM_CODES: readonly PlatformCode[] = ["invalid", "mapping-failed", "not-authorized", "not-found", "range-too-large"];
 
+export type StepLanguage = "en" | "de" | "es" | "fr";
+export const STEP_LANGUAGES: readonly StepLanguage[] = ["en", "de", "es", "fr"];
+
 /** Every cap the platform enforces, by the name the contract gives it. */
 export const CAPS = {
   connections: 20,
@@ -224,6 +227,7 @@ export const CAPS = {
   widgetOptions: 12,
   valuesPerOption: 24,
   identityKeyParts: 4,
+  stepSources: 4,
   pluginScopes: 24,
   schedules: 8,
   scheduleMinMinutes: 5,
@@ -288,7 +292,8 @@ export const FIELDS = {
   vendorCheckRule: ["status", "holds", "fields", "message", "shows"],
   githubAppManifestSetup: ["kind", "app", "values"],
   githubAppManifest: ["name", "url", "public", "default_permissions", "default_events"],
-  endpointParam: ["key", "type", "required", "label", "options", "options_from", "list"],
+  optionsSource: ["endpoint", "key", "label_key", "needs", "with"],
+  endpointParam: ["key", "type", "required", "label", "options", "options_from", "list", "clearable"],
   endpointReturn: ["key", "type", "label", "list", "of"],
   connection: ["id", "scope", "label", "fields", "flow", "after_connect", "token", "access_hint", "health", "setup", "summary", "lend", "borrow"],
   connectionBorrow: ["plugin", "connection"],
@@ -313,6 +318,11 @@ export const FIELDS = {
   buttonNode: ["type", "props"],
   part: ["id", "name", "on", "tree", "description", "permission", "requires"],
   action: ["id", "name", "endpoint", "params", "write", "on", "confirm", "menu", "permission", "requires"],
+  automations: ["steps"],
+  automationStep: ["endpoint", "label", "description", "fields", "at_least_one"],
+  automationField: ["key", "label", "hint", "required", "options", "options_from", "list", "min", "max", "multiline", "paired_with", "from_above"],
+  automationOption: ["value", "label"],
+  stepSource: ["output", "with"],
   tool: ["key", "name", "instance_name", "icon", "fields", "checks", "layouts", "items", "actions"],
   toolField: ["key", "name", "kind", "currency", "options", "default", "required", "counter"],
   toolCounter: ["min", "max", "step", "initial"],
@@ -366,7 +376,7 @@ export const FIELDS = {
   healthState: ["status", "when", "state"],
   webhookEvent: ["when", "emit", "map", "write"],
   webhookStatus: ["when", "connection", "state"],
-  manifest: ["plugin_kind", "service", "tool", "features", "default_name", "minimum_age", "min_plugin_api", "availability", "hosts", "auth", "scopes", "vendor", "connections", "webhooks", "email", "schedules", "endpoints", "community_summary", "widgets", "pages", "sign_in", "dashboards", "fields", "parts", "actions", "settings", "permissions", "help"],
+  manifest: ["plugin_kind", "service", "tool", "features", "default_name", "minimum_age", "min_plugin_api", "availability", "hosts", "auth", "scopes", "vendor", "connections", "webhooks", "email", "schedules", "endpoints", "community_summary", "widgets", "pages", "sign_in", "dashboards", "fields", "parts", "actions", "automations", "settings", "permissions", "help"],
 } as const;
 
 export type Identifier = string;
@@ -633,6 +643,57 @@ export interface GithubAppManifest {
   default_events?: Identifier[];
 }
 
+/**
+ * Where this parameter's values come from when only the plug-in can know them.
+ * Names a read endpoint in THIS manifest and which of its returns holds the
+ * values; a consumer building a form asks the deployment to resolve it rather
+ * than showing a text box. For everything a manifest cannot list because the
+ * answer differs per install and changes after it — a repository, a channel, a
+ * board, a project. `options` is the other case: a set that is the same on
+ * every deployment forever. Declaring values, not a control: what to draw is
+ * still the consumer's. Resolution is server-side, inherits the source
+ * endpoint's `requires` and `cache_ttl_seconds`, and a source that cannot be
+ * resolved leaves the parameter enterable rather than unusable.
+ */
+export interface OptionsSource {
+  /**
+   * A read endpoint this same manifest declares. Not another plug-in's: reading
+   * across plug-ins has no consent story, and an id from elsewhere is refused
+   * on publish.
+   */
+  endpoint: NamespacedId;
+  /**
+   * Which of that endpoint's returns holds the values. Must be one it declares,
+   * and a list: a menu comes from a column of values, not from one.
+   */
+  key: Identifier;
+  /**
+   * Optional. A second return, parallel to `key`, holding what a person reads —
+   * a board's title beside its opaque id. Absent means the value is its own
+   * label.
+   */
+  label_key?: Identifier;
+  /**
+   * Optional. What to send that endpoint, written as one of ITS parameter names
+   * to one of THIS endpoint's. A repository's labels, a board's fields, a
+   * field's values — past the first source in a form, most of them answer
+   * differently depending on what has been chosen already, and a source that
+   * could not be told a sibling's answer could only ever offer the whole
+   * account's worth. Every named sibling must be a parameter this endpoint
+   * declares, and none of them this one. Until all of them have a value the
+   * source is not called and the parameter stays enterable, exactly as for a
+   * source that will not resolve.
+   */
+  needs?: Record<string, Identifier>;
+  /**
+   * Optional. Values that endpoint is always sent, by ITS parameter names,
+   * beside what 'needs' sends: one read listing a kind of thing serves each
+   * parameter that wants one kind of it. Each must be a parameter it takes, and
+   * not one 'needs' also sends.
+   */
+  with?: Record<string, string>;
+}
+
 export interface EndpointParam {
   key: Identifier;
   /**
@@ -650,49 +711,7 @@ export interface EndpointParam {
    * shows a menu writes its own words for them.
    */
   options?: string[];
-  /**
-   * Where this parameter's values come from when only the plug-in can know
-   * them. Names a read endpoint in THIS manifest and which of its returns holds
-   * the values; a consumer building a form asks the deployment to resolve it
-   * rather than showing a text box. For everything a manifest cannot list
-   * because the answer differs per install and changes after it — a repository,
-   * a channel, a board, a project. `options` is the other case: a set that is
-   * the same on every deployment forever. Declaring values, not a control: what
-   * to draw is still the consumer's. Resolution is server-side, inherits the
-   * source endpoint's `requires` and `cache_ttl_seconds`, and a source that
-   * cannot be resolved leaves the parameter enterable rather than unusable.
-   */
-  options_from?: {
-    /**
-     * A read endpoint this same manifest declares. Not another plug-in's:
-     * reading across plug-ins has no consent story, and an id from elsewhere is
-     * refused on publish.
-     */
-    endpoint: NamespacedId;
-    /**
-     * Which of that endpoint's returns holds the values. Must be one it
-     * declares, and a list: a menu comes from a column of values, not from one.
-     */
-    key: Identifier;
-    /**
-     * Optional. A second return, parallel to `key`, holding what a person reads
-     * — a board's title beside its opaque id. Absent means the value is its own
-     * label.
-     */
-    label_key?: Identifier;
-    /**
-     * Optional. What to send that endpoint, written as one of ITS parameter
-     * names to one of THIS endpoint's. A repository's labels, a board's fields,
-     * a field's values — past the first source in a form, most of them answer
-     * differently depending on what has been chosen already, and a source that
-     * could not be told a sibling's answer could only ever offer the whole
-     * account's worth. Every named sibling must be a parameter this endpoint
-     * declares, and none of them this one. Until all of them have a value the
-     * source is not called and the parameter stays enterable, exactly as for a
-     * source that will not resolve.
-     */
-    needs?: Record<string, Identifier>;
-  };
+  options_from?: OptionsSource;
   /**
    * Several values rather than one. Cardinality is a fact about the value, so
    * it is yours; what to draw for it is the consumer's. Without it, a plug-in
@@ -700,6 +719,12 @@ export interface EndpointParam {
    * which nothing downstream can validate or complete.
    */
   list?: boolean;
+  /**
+   * An optional parameter a caller may send as null, to empty what it sets. The
+   * endpoint is handed the null; left out, it changes nothing. Null is refused
+   * for every other parameter.
+   */
+  clearable?: boolean;
 }
 
 export interface EndpointReturn {
@@ -1653,6 +1678,140 @@ export interface Action {
    */
   permission?: Identifier;
   requires?: Requires;
+}
+
+/**
+ * What this plug-in brings to automations.
+ */
+export interface Automations {
+  /**
+   * The endpoints that are automation steps, each at most once. An endpoint not
+   * listed here is never one, so a read that only fills a menu stays out of
+   * sight. Once published a step stays: an automation somebody built holds it.
+   */
+  steps: AutomationStep[];
+}
+
+/**
+ * One endpoint as an automation step. Its direction says which kind: an 'emit'
+ * is a trigger, a 'read' a condition, a 'write' an action, and a read or a
+ * write must be 'public'. What the step hands on is everything the endpoint
+ * returns except 'unavailable', so each of those needs a label. Every word of
+ * it, its endpoint's included, is written in English, German, Spanish and
+ * French.
+ */
+export interface AutomationStep {
+  /**
+   * An endpoint this manifest declares.
+   */
+  endpoint: NamespacedId;
+  /**
+   * What the step does, as a person picks it from the menu: 'Edit a GitHub
+   * issue'.
+   */
+  label: LocalizedText;
+  /**
+   * A second line, where the label needs one.
+   */
+  description?: LocalizedText;
+  /**
+   * The endpoint's parameters a person fills in, in the order of the form,
+   * every required one among them. On a trigger, the returns a person may
+   * narrow it by: it fires when each one given matches.
+   */
+  fields?: AutomationField[];
+  /**
+   * Optional fields of which one must be given: an edit that edits nothing is
+   * unfinished.
+   */
+  at_least_one?: Identifier[];
+}
+
+/**
+ * One setting of a step. It has its parameter's type, label, options and
+ * source, or on a trigger its return's type and label, unless a term here says
+ * otherwise. One that is not required is left off until a person turns it on,
+ * and left off it is not sent.
+ */
+export interface AutomationField {
+  /**
+   * A parameter of the step's endpoint, or on a trigger one of its returns.
+   */
+  key: Identifier;
+  /**
+   * Its words in the form, where the endpoint's own do not fit a form or are
+   * missing.
+   */
+  label?: LocalizedText;
+  /**
+   * What leaving it blank means: 'Any repository'.
+   */
+  hint?: LocalizedText;
+  /**
+   * A person must fill it in. Always so for a parameter the endpoint requires,
+   * unless 'from_above' fills it.
+   */
+  required?: boolean;
+  /**
+   * Its choices, in words. Required for a 'select' parameter, whose values
+   * these are among.
+   */
+  options?: AutomationOption[];
+  /**
+   * Where its values come from, as on a parameter, its 'needs' naming other
+   * fields of this step. For a trigger's fields, whose returns name no source.
+   */
+  options_from?: OptionsSource;
+  /**
+   * A trigger's: several values may be given, and any one of them matches. A
+   * parameter's own 'list' says it for the rest.
+   */
+  list?: boolean;
+  /**
+   * An 'int' field's least value.
+   */
+  min?: number;
+  /**
+   * An 'int' field's greatest value.
+   */
+  max?: number;
+  /**
+   * A 'string' field that holds paragraphs.
+   */
+  multiline?: boolean;
+  /**
+   * Another field of this step, both of them lists: the two are filled in as
+   * rows, this one's value beside the one it names. A metafield and its value.
+   */
+  paired_with?: Identifier;
+  /**
+   * An action's or a condition's: what fills it when a person leaves it blank,
+   * the first a step above it hands on.
+   */
+  from_above?: StepSource[];
+}
+
+export interface AutomationOption {
+  /**
+   * What is sent, or on a trigger compared.
+   */
+  value: string;
+  /**
+   * The choice's words.
+   */
+  label: LocalizedText;
+}
+
+/**
+ * A result of an earlier step, by its key, that a blank field is filled from.
+ */
+export interface StepSource {
+  output: Identifier;
+  /**
+   * Values sent for other fields of this step when this source is the one used:
+   * a run's id comes with the record kind 'run'.
+   */
+  with?: Record<string, string>;
 }
 
 /**
@@ -2974,11 +3133,12 @@ export interface WebhookStatus {
  * keys and ids of fields, parts, actions and settings, the unique values of a
  * field's options, what a part's nodes, a field's element actions and an
  * action's endpoint and params name, the placeholders in a part's text, a
- * part's size and depth, what a tool's checks and required fields hold, the
- * fields a tool's layouts name, the looks they draw them in, the item tables
- * they preview, the fields they tint and sort by, the kinds of a table's lists,
- * the slugs of their presets, and their size and depth are enforced by the
- * platform on publish and are not expressible here.
+ * part's size and depth, what an automation step's fields and their sources
+ * name and the languages its words are in, what a tool's checks and required
+ * fields hold, the fields a tool's layouts name, the looks they draw them in,
+ * the item tables they preview, the fields they tint and sort by, the kinds of
+ * a table's lists, the slugs of their presets, and their size and depth are
+ * enforced by the platform on publish and are not expressible here.
  */
 export interface Manifest {
   /**
@@ -3156,6 +3316,7 @@ export interface Manifest {
    * its values, which Initiative makes.
    */
   actions?: Action[];
+  automations?: Automations;
   /**
    * Values the community's admins set on the install, which the plug-in's
    * expressions and its parts' text read. At most 16.

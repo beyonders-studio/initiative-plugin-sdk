@@ -224,6 +224,37 @@ describe("signing in at the plug-in's own address", () => {
   });
 });
 
+describe("automation steps", () => {
+  it("are keyed by endpoint, and every key they name is made an id", () => {
+    const stepping = manifestOf(
+      {
+        ...plugin,
+        automations: {
+          steps: {
+            "ticket-opened": {
+              label: { en: "A ticket is opened" },
+              fields: [{ key: "title", options_from: { endpoint: "projects", key: "ids" } }],
+            },
+            "close-ticket": { label: { en: "Close a ticket" } },
+          },
+        },
+      },
+      { "open-count": "globalThis.render = function () {};" }
+    );
+    expect(stepping.features).toContain("automations");
+    expect(stepping.automations).toEqual({
+      steps: [
+        {
+          endpoint: "plugin.acme.tracker.ticket-opened",
+          label: { en: "A ticket is opened" },
+          fields: [{ key: "title", options_from: { endpoint: "plugin.acme.tracker.projects", key: "ids" } }],
+        },
+        { endpoint: "plugin.acme.tracker.close-ticket", label: { en: "Close a ticket" } },
+      ],
+    });
+  });
+});
+
 describe("a connection's setup and summary", () => {
   it("keep the setup as written and make the read's key an id", () => {
     const connected = manifestOf(

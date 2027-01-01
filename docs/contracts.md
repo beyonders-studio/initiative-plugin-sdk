@@ -13,7 +13,8 @@ something the manifest declares, connection, vendor setup and schedule rules,
 what a part's nodes, a list field's element actions and an action's `params`
 name, the placeholders in a part's text, a part's size and depth, and every
 term the contract does not declare (a deployment discards those without saying
-so), and a tool plug-in's terms. The deployment also enforces byte-size caps.
+so), what an automation step names and the languages it is written in, and a
+tool plug-in's terms. The deployment also enforces byte-size caps.
 
 ## The contract
 

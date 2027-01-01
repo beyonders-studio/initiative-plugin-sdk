@@ -14,9 +14,10 @@
  * part's nodes, a field's element actions and an action's endpoint and
  * `params` name, the permissions `permissions` declares and every page, field,
  * part, action and endpoint names, the placeholders in a part's text, and a
- * part's size and depth, and a tool plug-in's terms: the blocks it may carry,
- * its keys, what its items sit under, the kinds its fields' terms and
- * defaults fit, which of its fields are required, what its open conditions,
+ * part's size and depth, what an automation step's fields and their sources
+ * name and the languages its words are in, and a tool plug-in's terms: the
+ * blocks it may carry, its keys, what its items sit under, the kinds its
+ * fields' terms and defaults fit, which of its fields are required, what its open conditions,
  * checks and actions name, and what its layouts name: the looks they draw
  * fields in, the colours they tint by, the items they preview, the fields
  * their presets sort by, the kinds of their lists and their size and depth.
@@ -46,6 +47,7 @@ import {
   FEATURES,
   FIELDS,
   PLATFORM_CODES,
+  STEP_LANGUAGES,
   TOOL_COLUMNS,
   TOOL_LAYOUT_FIELDS,
   TOOL_SORT_FIELDS,
@@ -56,7 +58,9 @@ import {
   type ItemKind,
   type LayoutCardPart,
   type LayoutDetailPart,
+  type LocalizedText,
   type Manifest,
+  type OptionsSource,
   type PartNode,
   type Requires,
   type ToolCheck,
@@ -283,6 +287,7 @@ export function validateManifest(manifest: unknown, options: { publicId?: string
     ...scheduleProblems(body),
     ...partProblems(body),
     ...automationProblems(body),
+    ...stepProblems(body),
     ...summaryProblems(body),
     ...measureProblems(body),
     ...toolProblems(body),
@@ -425,6 +430,145 @@ function automationProblems(body: Manifest): ValidationProblem[] {
   return problems;
 }
 
+/** The return an endpoint says it has no answer in, which no step hands on. */
+const UNAVAILABLE = "unavailable";
+
+/**
+ * The automation steps: what each names, whether its fields fit their
+ * endpoint, and its words in every language a step is written in.
+ */
+function stepProblems(body: Manifest): ValidationProblem[] {
+  const problems: ValidationProblem[] = [];
+  const push = (where: string, message: string) => problems.push({ where, message });
+  const byId = new Map((body.endpoints ?? []).map((endpoint) => [endpoint.id, endpoint]));
+  const seen = new Set<string>();
+
+  const words = (text: LocalizedText | undefined, where: string, what: string) => {
+    const missing = STEP_LANGUAGES.filter((language) => !text?.[language]?.trim());
+    if (missing.length) push(where, `${what} has no words in ${missing.join(", ")}`);
+    for (const language of STEP_LANGUAGES) {
+      if ((text?.[language]?.length ?? 0) > CAPS.textLength) {
+        push(where, `${what} is over ${CAPS.textLength} characters in ${language}, and would be cut`);
+      }
+    }
+  };
+
+  (body.automations?.steps ?? []).forEach((step, index) => {
+    const at = `/automations/steps/${index}`;
+    const endpoint = byId.get(step.endpoint);
+    if (!endpoint) {
+      push(`${at}/endpoint`, `names '${step.endpoint}', which this manifest does not declare`);
+      return;
+    }
+    if (seen.has(step.endpoint)) push(`${at}/endpoint`, `'${step.endpoint}' is a step twice`);
+    seen.add(step.endpoint);
+    const trigger = endpoint.direction === "emit";
+    if (!trigger && endpoint.public !== true) {
+      push(`${at}/endpoint`, `'${step.endpoint}' is not public, so an automation could not call it`);
+    }
+
+    words(step.label, `${at}/label`, "the step");
+    if (step.description) words(step.description, `${at}/description`, "the description");
+    for (const value of endpoint.returns ?? []) {
+      if (value.key !== UNAVAILABLE) words(value.label, `${at}/endpoint`, `the result '${value.key}'`);
+    }
+
+    const fields = new Map((step.fields ?? []).map((field) => [field.key, field]));
+    if (fields.size !== (step.fields ?? []).length) push(`${at}/fields`, "two fields have one key");
+    const params = new Map((endpoint.params ?? []).map((param) => [param.key, param]));
+    const returns = new Map((endpoint.returns ?? []).map((value) => [value.key, value]));
+    const isList = (key: string) => params.get(key)?.list === true;
+    for (const param of params.values()) {
+      if (param.required && !fields.has(param.key)) {
+        push(`${at}/fields`, `the endpoint requires '${param.key}', which is not a field`);
+      }
+    }
+
+    (step.fields ?? []).forEach((field, position) => {
+      const where = `${at}/fields/${position}`;
+      const param = params.get(field.key);
+      const value = trigger ? returns.get(field.key) : param;
+      if (!value) {
+        push(`${where}/key`, `'${field.key}' is not ${trigger ? "a return" : "a parameter"} of '${step.endpoint}'`);
+        return;
+      }
+      words(field.label ?? value.label, `${where}/label`, `the field '${field.key}'`);
+      if (field.hint) words(field.hint, `${where}/hint`, `the hint of '${field.key}'`);
+
+      // What only one kind of step has, or only one type of value.
+      for (const [term, allowed, rule] of [
+        ["options_from", trigger, "a trigger's fields"],
+        ["list", trigger, "a trigger's fields"],
+        ["from_above", !trigger, "a condition's or an action's fields"],
+        ["paired_with", !trigger, "a condition's or an action's fields"],
+        ["min", value.type === "int", "an 'int'"],
+        ["max", value.type === "int", "an 'int'"],
+        ["multiline", value.type === "string", "a 'string'"],
+      ] as const) {
+        if (field[term] !== undefined && !allowed) push(`${where}/${term}`, `only for ${rule}`);
+      }
+      if (field.min !== undefined && field.max !== undefined && field.min > field.max) {
+        push(`${where}/min`, "is greater than 'max'");
+      }
+      if (field.required === false && param?.required && !field.from_above) {
+        push(`${where}/required`, `the endpoint requires '${field.key}'`);
+      }
+
+      const values = new Set<string>();
+      (field.options ?? []).forEach((option, o) => {
+        if (values.has(option.value)) push(`${where}/options/${o}/value`, `'${option.value}' is an option twice`);
+        values.add(option.value);
+        if (param?.options && !param.options.includes(option.value)) {
+          push(`${where}/options/${o}/value`, `'${option.value}' is not one of the parameter's options`);
+        }
+        words(option.label, `${where}/options/${o}/label`, `the option '${option.value}'`);
+      });
+      if (param?.type === "select" && !field.options) {
+        push(`${where}/options`, `'${field.key}' is a select, and its options have no words`);
+      }
+      if (field.options && (field.options_from || param?.options_from)) {
+        push(`${where}/options`, "a field's values come from 'options' or from 'options_from', not both");
+      }
+
+      const source = field.options_from;
+      if (source) {
+        problems.push(...sourceProblems(source, field.key, new Set(fields.keys()), "a field of this step", byId, `${where}/options_from`));
+      }
+      // A parameter's own source waits for its siblings: one the form never asks for leaves the menu empty.
+      for (const answer of Object.values(param?.options_from?.needs ?? {})) {
+        if (!fields.has(answer)) push(`${where}/key`, `its values depend on '${answer}', which is not a field of this step`);
+      }
+
+      if (field.paired_with !== undefined) {
+        if (field.paired_with === field.key || !fields.has(field.paired_with)) {
+          push(`${where}/paired_with`, `'${field.paired_with}' is not another field of this step`);
+        } else if (!isList(field.key) || !isList(field.paired_with)) {
+          push(`${where}/paired_with`, "both fields of a pair are lists");
+        }
+      }
+      (field.from_above ?? []).forEach((above, a) => {
+        for (const [key, sent] of Object.entries(above.with ?? {})) {
+          const beside = params.get(key);
+          if (key === field.key || !beside) {
+            push(`${where}/from_above/${a}/with/${key}`, `'${key}' is not another parameter of '${step.endpoint}'`);
+          } else if (beside.options && !beside.options.includes(sent)) {
+            push(`${where}/from_above/${a}/with/${key}`, `'${sent}' is not one of '${key}'s options`);
+          }
+        }
+      });
+    });
+
+    (step.at_least_one ?? []).forEach((key, position) => {
+      const field = fields.get(key);
+      if (!field) push(`${at}/at_least_one/${position}`, `'${key}' is not a field of this step`);
+      else if (field.required || params.get(key)?.required) {
+        push(`${at}/at_least_one/${position}`, `'${key}' is required, so it is always given`);
+      }
+    });
+  });
+  return problems;
+}
+
 type SchemaNode = {
   $ref?: string;
   items?: SchemaNode;
@@ -539,6 +683,85 @@ function featureProblems(body: Manifest): ValidationProblem[] {
   return problems;
 }
 
+/**
+ * A parameter or a step's field that names where its values come from, checked
+ * against the endpoint it names. Nothing downstream refuses a bad one: a
+ * consumer asks the deployment to resolve it, the deployment finds no such
+ * return, and the form quietly offers nothing, which looks exactly like a
+ * vendor being slow. This is where an author finds out instead.
+ */
+function sourceProblems(
+  source: OptionsSource,
+  own: string,
+  siblings: ReadonlySet<string>,
+  sibling: string,
+  byId: ReadonlyMap<string, Endpoint>,
+  where: string
+): ValidationProblem[] {
+  const named = byId.get(source.endpoint);
+  if (!named) {
+    return [{ where, message: `names '${source.endpoint}', which this manifest does not declare` }];
+  }
+  if (named.direction !== "read") {
+    // Filling in a form must not be able to change anything.
+    return [{ where, message: `names '${source.endpoint}', which is a ${named.direction} endpoint` }];
+  }
+
+  const problems: ValidationProblem[] = [];
+  for (const [field, key] of [
+    ["key", source.key],
+    ["label_key", source.label_key],
+  ] as const) {
+    if (key === undefined) continue;
+    const value = (named.returns ?? []).find((one) => one.key === key);
+    if (!value) {
+      problems.push({
+        where: `${where}/${field}`,
+        message: `'${key}' is not returned by '${source.endpoint}'`,
+      });
+    } else if (value.list !== true) {
+      // A menu comes from a list. `returns` is how an endpoint says which
+      // of its values hold several, and a consumer reading a scalar where
+      // it expected a column has nowhere to put it.
+      problems.push({
+        where: `${where}/${field}`,
+        message: `'${key}' is a single value — options come from a list`,
+      });
+    }
+  }
+
+  // What the source is told, checked at both ends: the name it is sent
+  // under has to be a parameter that endpoint takes, and the answer sent
+  // under it has to be one collected beside this one. Either half wrong and
+  // the source is called with a parameter it ignores or never called at
+  // all, both of which reach a person as an empty menu.
+  for (const [sends, answer] of Object.entries(source.needs ?? {})) {
+    const at = `${where}/needs/${sends}`;
+    if (!(named.params ?? []).some((one) => one.key === sends)) {
+      problems.push({ where: at, message: `'${source.endpoint}' takes no parameter '${sends}'` });
+    }
+    if (answer === own) {
+      // It would have to be answered before it could offer an answer.
+      problems.push({ where: at, message: `'${answer}' is this parameter — it cannot be told its own answer` });
+    } else if (!siblings.has(answer)) {
+      problems.push({ where: at, message: `'${answer}' is not ${sibling}` });
+    }
+  }
+  for (const [sends, value] of Object.entries(source.with ?? {})) {
+    const at = `${where}/with/${sends}`;
+    const param = (named.params ?? []).find((one) => one.key === sends);
+    if (!param) {
+      problems.push({ where: at, message: `'${source.endpoint}' takes no parameter '${sends}'` });
+    } else if (param.options && !param.options.includes(value)) {
+      problems.push({ where: at, message: `'${value}' is not one of '${sends}'s options` });
+    }
+    if (source.needs && sends in source.needs) {
+      problems.push({ where: at, message: `'needs' sends '${sends}' too` });
+    }
+  }
+  return problems;
+}
+
 /** Ids that must name something the manifest itself declares. */
 function referenceProblems(body: Manifest, publicId: string | undefined): ValidationProblem[] {
   const problems: ValidationProblem[] = [];
@@ -615,84 +838,30 @@ function referenceProblems(body: Manifest, publicId: string | undefined): Valida
       }
       returned.add(value.key);
     });
+
+    (endpoint.params ?? []).forEach((param, position) => {
+      if (param.clearable && param.required) {
+        problems.push({
+          where: `${where}/params/${position}/clearable`,
+          message: `'${param.key}' is required, so it is never cleared`,
+        });
+      }
+    });
   });
 
-  // A parameter that names where its values come from, checked against the
-  // endpoint it names. Nothing downstream refuses a bad one: a consumer asks
-  // the deployment to resolve it, the deployment finds no such return, and the
-  // form quietly offers nothing — which looks exactly like a vendor being slow.
-  // This is where an author finds out instead.
   (body.endpoints ?? []).forEach((endpoint, index) => {
     (endpoint.params ?? []).forEach((param, position) => {
-      const source = param.options_from;
-      if (!source) return;
-      const where = `/endpoints/${index}/params/${position}/options_from`;
-
-      const named = byId.get(source.endpoint);
-      if (!named) {
-        problems.push({
-          where,
-          message: `names '${source.endpoint}', which this manifest does not declare`,
-        });
-        return;
-      }
-      if (named.direction !== "read") {
-        // Filling in a form must not be able to change anything.
-        problems.push({
-          where,
-          message: `names '${source.endpoint}', which is a ${named.direction} endpoint`,
-        });
-        return;
-      }
-
-      for (const [field, key] of [
-        ["key", source.key],
-        ["label_key", source.label_key],
-      ] as const) {
-        if (key === undefined) continue;
-        const value = (named.returns ?? []).find((one) => one.key === key);
-        if (!value) {
-          problems.push({
-            where: `${where}/${field}`,
-            message: `'${key}' is not returned by '${source.endpoint}'`,
-          });
-        } else if (value.list !== true) {
-          // A menu comes from a list. `returns` is how an endpoint says which
-          // of its values hold several, and a consumer reading a scalar where
-          // it expected a column has nowhere to put it.
-          problems.push({
-            where: `${where}/${field}`,
-            message: `'${key}' is a single value — options come from a list`,
-          });
-        }
-      }
-
-      // What the source is told, checked at both ends: the name it is sent
-      // under has to be a parameter that endpoint takes, and the answer sent
-      // under it has to be one this endpoint collects. Either half wrong and
-      // the source is called with a parameter it ignores or never called at
-      // all, both of which reach a person as an empty menu.
-      for (const [sends, answer] of Object.entries(source.needs ?? {})) {
-        const at = `${where}/needs/${sends}`;
-        if (!(named.params ?? []).some((one) => one.key === sends)) {
-          problems.push({
-            where: at,
-            message: `'${source.endpoint}' takes no parameter '${sends}'`,
-          });
-        }
-        if (answer === param.key) {
-          // It would have to be answered before it could offer an answer.
-          problems.push({
-            where: at,
-            message: `'${answer}' is this parameter — it cannot be told its own answer`,
-          });
-        } else if (!(endpoint.params ?? []).some((one) => one.key === answer)) {
-          problems.push({
-            where: at,
-            message: `'${answer}' is not a parameter of this endpoint`,
-          });
-        }
-      }
+      if (!param.options_from) return;
+      problems.push(
+        ...sourceProblems(
+          param.options_from,
+          param.key,
+          new Set((endpoint.params ?? []).map((one) => one.key)),
+          "a parameter of this endpoint",
+          byId,
+          `/endpoints/${index}/params/${position}/options_from`
+        )
+      );
     });
   });
 

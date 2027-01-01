@@ -231,3 +231,18 @@ async def test_writes_and_reads_values_on_items(initiative: Initiative_) -> None
     assert await client.properties("task", [7, 8]) == {7: {"a": 1}}
     [_, read] = initiative.calls()
     assert read.url.params.get_list("entity_ids") == ["7", "8"]
+
+
+async def test_reads_what_plugins_bring_to_automations_once_per_change(
+    initiative: Initiative_,
+) -> None:
+    initiative.routes["GET /api/v1/plugin-platform/automations"] = lambda request: (
+        httpx2.Response(304)
+        if request.headers.get("if-none-match") == '"v1"'
+        else httpx2.Response(
+            200, json={"items": [{"public_id": "acme.github"}]}, headers={"ETag": '"v1"'}
+        )
+    )
+    client = initiative.initiative().as_installation("gref_1")
+    assert await client.plugin_automations() == ([{"public_id": "acme.github"}], '"v1"')
+    assert await client.plugin_automations('"v1"') is None
