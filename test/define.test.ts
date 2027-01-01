@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import { manifestOf } from "../src/define.js";
 import { definePlugin, defineEndpoint, validateManifest } from "../src/manifest.js";
+import type { WidgetData } from "../src/widget.js";
 import { issuesPlugin, trackerPlugin } from "./support/plugin.js";
 
 const { plugin } = trackerPlugin();
@@ -345,6 +346,21 @@ describe("the definition's types", () => {
       // @ts-expect-error a return the endpoint does not declare
       handler: async () => ({ result: { count: 1 } }),
     });
+  });
+
+  it("type a widget's data from its endpoint's returns", () => {
+    const read = defineEndpoint({
+      direction: "read",
+      returns: { names: { type: "string", list: true }, total: "int" },
+      handler: async () => ({ result: {} }),
+    });
+    const data: WidgetData<typeof read> = { source: "plugin", rows: [{ names: "a" }], values: { total: 2 } };
+    const total: number | null | undefined = data.values.total;
+    void total;
+    // @ts-expect-error a list is a column of the rows
+    void data.values.names;
+    // @ts-expect-error a return the endpoint does not declare
+    void data.values.count;
   });
 
   it("keep an endpoint to a handler or a request and a map", () => {

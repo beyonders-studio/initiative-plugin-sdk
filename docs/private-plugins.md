@@ -1,13 +1,8 @@
 # A private plug-in
 
 A deployment's owner can publish a plug-in of their own, which then sits on that
-deployment's shelf beside the registry's. Start one from the example, a
-declarative plug-in with one read and one widget:
-
-```sh
-npx initiative-plugin-sdk init my-plugin      # copies examples/minimal, with a uid of its own
-cd my-plugin && npm install && npm test
-```
+deployment's shelf beside the registry's. To begin one, [start from a plug-in we
+publish](index.md#start-from-a-plug-in-we-publish).
 
 ```sh
 npx initiative-plugin pack                 # writes <publicId>-<version>.json
@@ -34,7 +29,7 @@ deployment, then again a moment after each change in the directory holding
 each upload and the deployment's answer:
 
 ```text
-uploaded example.gitlab-issues 1.0.0-dev.3f9a2c1b (uid ZNV2THEZGPHXXG): 201 {"uid":"ZNV2THEZGPHXXG","public_id":"example.gitlab-issues","version":"1.0.0-dev.3f9a2c1b"}
+uploaded acme.tracker 1.0.0-dev.3f9a2c1b (uid K7M2QX8N4TVB9C): 201 {"uid":"K7M2QX8N4TVB9C","public_id":"acme.tracker","version":"1.0.0-dev.3f9a2c1b"}
 watching src for changes
 ```
 
