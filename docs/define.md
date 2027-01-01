@@ -46,12 +46,13 @@ export default definePlugin({
 - **Endpoints are named by their key.** The manifest id is
   `plugin.<publicId>.<key>`, and everywhere the definition refers to an endpoint
   (a widget, a sample, a parameter's `options_from`, a bundled dashboard, a
-  connection's `summary`, an action) it uses the key.
+  connection's `summary`, an action, an [automation step](automation-steps.md))
+  it uses the key.
 - **Everything else is the contract's own shape**, from
   [`manifest.contract.json`](https://github.com/beyonders-studio/initiative-plugin-sdk/blob/main/manifest.contract.json): `vendor`, `connections`
   (keyed by id), `webhooks`, `email`, `pages` (keyed by id),
   `dashboards`, `fields` (keyed by property key), `parts` and `actions` (keyed
-  by id), `settings` (keyed by setting key) and `help`. The types are
+  by id), `automations`, `settings` (keyed by setting key) and `help`. The types are
   generated from the contract, so every term the contract declares has a type
   here.
 - **Features follow from what is filled in.** A plug-in with widgets declares

@@ -724,19 +724,122 @@ describe("what an automation consumer will read", () => {
     // never "how should it look": a name, a type, whether it is needed, how many
     // of them, and the two that say where the permitted ones come from —
     // `options` for a set that is the same on every deployment, `options_from`
-    // for one only the plug-in can know.
+    // for one only the plug-in can know. And `clearable`, whether null is a
+    // value it takes.
     const param = (manifestSchema().$defs as Record<string, any>).endpointParam;
     expect(Object.keys(param.properties).sort()).toEqual(
-      ["key", "label", "list", "options", "options_from", "required", "type"].sort()
+      ["clearable", "key", "label", "list", "options", "options_from", "required", "type"].sort()
     );
 
     // And the shape of the new one is a data reference and nothing else: which
     // endpoint, which return, which return holds a label, and what that
     // endpoint has to be told to answer. No widget, no placeholder, no
     // ordering.
-    expect(Object.keys(param.properties.options_from.properties).sort()).toEqual(
-      ["endpoint", "key", "label_key", "needs"].sort()
-    );
+    const source = (manifestSchema().$defs as Record<string, any>).optionsSource;
+    expect(Object.keys(source.properties).sort()).toEqual(["endpoint", "key", "label_key", "needs", "with"].sort());
+  });
+});
+
+describe("automations", () => {
+  const said = (en: string) => ({ en, de: en, es: en, fr: en });
+  /** An edit step over a write, and a trigger over an event, as one plug-in declares them. */
+  const plugin = () => ({
+    ...base(),
+    features: ["automations", "endpoints"],
+    endpoints: [
+      {
+        id: "plugin.acme.tracker.fields",
+        direction: "read",
+        public: true,
+        params: [{ key: "kind", type: "select", label: { en: "Kind" }, options: ["issue", "board"] }],
+        returns: [{ key: "keys", type: "string", list: true }],
+      },
+      {
+        id: "plugin.acme.tracker.edit-issue",
+        direction: "write",
+        public: true,
+        params: [
+          { key: "number", type: "int", required: true, label: said("Issue") },
+          { key: "kind", type: "string", label: said("Kind") },
+          { key: "note", type: "string", label: said("Note"), clearable: true },
+          { key: "state", type: "select", label: said("State"), options: ["open", "closed"] },
+          {
+            key: "field_keys",
+            type: "string",
+            label: said("Fields"),
+            list: true,
+            options_from: { endpoint: "plugin.acme.tracker.fields", key: "keys", with: { kind: "issue" } },
+          },
+          { key: "field_values", type: "string", label: said("Values"), list: true },
+        ],
+        returns: [
+          { key: "number", type: "int", label: said("Issue") },
+          { key: "unavailable", type: "string" },
+        ],
+      },
+      {
+        id: "plugin.acme.tracker.issue-opened",
+        direction: "emit",
+        returns: [{ key: "author", type: "string", label: said("Author") }],
+      },
+    ],
+    automations: {
+      steps: [
+        {
+          endpoint: "plugin.acme.tracker.issue-opened",
+          label: said("An issue is opened"),
+          fields: [{ key: "author", label: said("Only these authors"), list: true }],
+        },
+        {
+          endpoint: "plugin.acme.tracker.edit-issue",
+          label: said("Edit an issue"),
+          at_least_one: ["note", "state", "field_keys"],
+          fields: [
+            { key: "number", min: 1, from_above: [{ output: "number", with: { kind: "issue" } }] },
+            { key: "note", multiline: true },
+            { key: "state", options: [{ value: "open", label: said("Open") }, { value: "closed", label: said("Closed") }] },
+            { key: "field_keys", paired_with: "field_values" },
+            { key: "field_values" },
+          ],
+        },
+      ],
+    },
+  });
+  /** What is wrong once `change` has been made to it. */
+  const broken = (change: (edit: any, trigger: any, body: any) => void) => {
+    const body = plugin() as any;
+    change(body.automations.steps[1], body.automations.steps[0], body);
+    return messages(validateManifest(body));
+  };
+
+  it("accepts a trigger and an edit step", () => {
+    expect(validateManifest(plugin())).toEqual([]);
+  });
+
+  it.each<[string, (edit: any, trigger: any, body: any) => void, string]>([
+    ["a label missing a language", (edit) => delete edit.label.de, "the step has no words in de"],
+    ["a parameter's own label missing one", (_e, _t, body) => delete body.endpoints[1].params[2].label.fr, "the field 'note' has no words in fr"],
+    ["a result with no label", (_e, _t, body) => delete body.endpoints[1].returns[0].label, "the result 'number' has no words"],
+    ["words that would be cut", (edit) => (edit.label = said("x".repeat(121))), "over 120 characters"],
+    ["an endpoint that isn't there", (edit) => (edit.endpoint = "plugin.acme.tracker.nope"), "does not declare"],
+    ["an endpoint twice", (edit, trigger) => Object.assign(edit, trigger), "is a step twice"],
+    ["an endpoint automations can't call", (_e, _t, body) => delete body.endpoints[1].public, "is not public"],
+    ["a field the endpoint doesn't take", (edit) => edit.fields.push({ key: "nope" }), "'nope' is not a parameter"],
+    ["a trigger field the event doesn't carry", (_e, trigger) => (trigger.fields[0].key = "nope"), "'nope' is not a return"],
+    ["a required parameter nobody is asked for", (edit) => edit.fields.shift(), "requires 'number'"],
+    ["a select with no words", (edit) => delete edit.fields[2].options, "options have no words"],
+    ["an option the parameter doesn't take", (edit) => (edit.fields[2].options[0].value = "nope"), "not one of the parameter's options"],
+    ["a limit on text", (edit) => (edit.fields[1].max = 3), "only for an 'int'"],
+    ["a trigger filled from above", (_e, trigger) => (trigger.fields[0].from_above = [{ output: "x" }]), "only for a condition's"],
+    ["a pair with a single value", (edit) => (edit.fields[3].paired_with = "note"), "both fields of a pair are lists"],
+    ["one of which must be given that always is", (edit) => edit.at_least_one.push("number"), "'number' is required"],
+    ["a source sent a value it doesn't take", (_e, _t, body) => (body.endpoints[1].params[4].options_from.with.kind = "nope"), "not one of 'kind's options"],
+    ["a fixed value for a number", (edit) => (edit.fields[1].from_above = [{ output: "x", with: { number: "3" } }]), "does not take a fixed value"],
+    ["a menu automations can't ask for", (_e, _t, body) => delete body.endpoints[0].public, "its menu comes from 'plugin.acme.tracker.fields', which is not public"],
+    ["a trigger's source that is no read", (_e, trigger) => (trigger.fields[0].options_from = { endpoint: "plugin.acme.tracker.edit-issue", key: "number" }), "is a write endpoint"],
+    ["a required parameter that may be cleared", (_e, _t, body) => (body.endpoints[1].params[0].clearable = true), "never cleared"],
+  ])("refuses %s", (_what, change, message) => {
+    expect(broken(change)).toContain(message);
   });
 });
 

@@ -50,6 +50,7 @@ The rest is there when you need it:
 | [The vendor's own setup](vendor-setup.md) | The values an operator gives once for a vendor's client, and checking them |
 | [Pages](pages.md) | Screens of its own, framed by Initiative or full-window with Sign in with Initiative |
 | [Fields, parts and actions](fields-parts-and-actions.md) | What it adds to tasks, calendar events and posts |
+| [Automation steps](automation-steps.md) | What it adds to automations: triggers, conditions and actions |
 | [Settings and access](settings-and-access.md) | Settings an admin may change, who may use what, and minimum age |
 | [Declarative integrations](declarative-integrations.md) | A plug-in that calls a vendor's API and reshapes the answer, with no container |
 | [Declaring a tool](tool-plugins.md) | A tool of its own, beside projects, files and calendars |

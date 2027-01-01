@@ -22,13 +22,16 @@
  * Endpoints are named by their key. The manifest id is `plugin.<publicId>.<key>`,
  * and everywhere a definition refers to an endpoint (a widget, a sample, a
  * parameter's `options_from`, a bundled dashboard, `communitySummary`, a
- * connection's `summary`, an action, a schedule) it uses the key.
+ * connection's `summary`, an action, an automation step, a schedule) it uses
+ * the key.
  */
 
 import type { CommunityStatus } from "./tokens.js";
 import type {
   Action,
   ActorKind,
+  AutomationField,
+  AutomationStep,
   Availability,
   PluginScope,
   ToolScope,
@@ -45,6 +48,7 @@ import type {
   ItemKind,
   LocalizedText,
   Manifest,
+  OptionsSource,
   Part,
   Permission,
   RequestStep,
@@ -104,8 +108,10 @@ export type Result<R> = { [K in keyof R]?: ReturnValue<R[K]> | null };
  */
 export type ParamValue = string | number | boolean;
 
-/** The parameters a call carries, by their declared names. */
-export type Params<P> = { [K in keyof P]?: P[K] extends { list: true } ? ParamValue[] : ParamValue };
+/** The parameters a call carries, by their declared names. A `clearable` one may be null, to empty what it sets. */
+export type Params<P> = {
+  [K in keyof P]?: (P[K] extends { list: true } ? ParamValue[] : ParamValue) | (P[K] extends { clearable: true } ? null : never);
+};
 
 /** Whose behalf a call is on: the community, or one of its members by this installation's reference for them. */
 export type Actor = { kind: "installation" } | { kind: "member"; member: string };
@@ -573,6 +579,15 @@ export type ActionDeclaration<E> = Omit<Action, "id" | "endpoint" | "params" | "
     | { endpoint?: never; params?: never; write: Expression }
   );
 
+/** An endpoint as an automation step, keyed by the endpoint's own key. A field's `options_from` names a read endpoint by key. */
+export interface StepDeclaration<E> extends Omit<AutomationStep, "endpoint" | "fields"> {
+  fields?: Array<
+    Omit<AutomationField, "options_from"> & {
+      options_from?: Omit<OptionsSource, "endpoint"> & { endpoint: ReadName<E> };
+    }
+  >;
+}
+
 export interface DashboardDeclaration<E, W> extends Omit<BundledDashboard, "widgets"> {
   widgets: Array<
     Omit<BundledDashboardWidget, "type" | "binding" | "options"> & {
@@ -778,6 +793,8 @@ export interface PluginDefinition<E, W> {
   parts?: Record<string, Omit<Part, "id">>;
   /** What a reader may run on an item, keyed by action id. */
   actions?: Record<string, ActionDeclaration<E>>;
+  /** What it brings to automations: the endpoints that are steps, by endpoint key, in the order of the menu. */
+  automations?: { steps: { [K in keyof E & string]?: StepDeclaration<E> } };
   /** Values the community's admins set on the install, keyed by setting key. */
   settings?: Record<string, Omit<Setting, "key">>;
   /**
@@ -866,6 +883,13 @@ export function manifestOf(plugin: AnyPlugin, modules: Record<string, string> = 
       ...action,
       ...(action.endpoint === undefined ? {} : { endpoint: id(action.endpoint) }),
     })),
+    automations: plugin.automations && {
+      steps: Object.entries(plugin.automations.steps as Record<string, StepDeclaration<any>>).map(([key, step]) => ({
+        endpoint: id(key),
+        ...step,
+        ...(step.fields ? { fields: step.fields.map((field) => withSource(field, id)) } : {}),
+      })),
+    },
     settings: listOf(plugin.settings, (key, setting) => ({ key, ...setting })),
     permissions: plugin.permissions?.length ? plugin.permissions.map((permission) => ({ ...permission })) : undefined,
     help: plugin.help,
@@ -906,6 +930,13 @@ function listOf<T, U>(record: Record<string, T> | undefined, build: (key: string
   return entries.length ? entries.map(([key, value]) => build(key, value)) : undefined;
 }
 
+/** A parameter or a step's field, the endpoint its `options_from` names made an id. */
+function withSource<T extends { options_from?: OptionsSource }>(item: T, id: (name: string) => string): T {
+  return item.options_from
+    ? { ...item, options_from: { ...item.options_from, endpoint: id(item.options_from.endpoint) } }
+    : item;
+}
+
 /** The declaration in the author's own order, with its keys made ids. */
 function endpointOf(endpointIdValue: string, endpoint: EndpointDeclaration, id: (name: string) => string): Endpoint {
   const out: Record<string, unknown> = { id: endpointIdValue };
@@ -914,8 +945,7 @@ function endpointOf(endpointIdValue: string, endpoint: EndpointDeclaration, id: 
     if (key === "params") {
       out.params = Object.entries(value as Record<string, ParamSpec>).map(([name, param]) => ({
         key: name,
-        ...param,
-        ...(param.options_from ? { options_from: { ...param.options_from, endpoint: id(param.options_from.endpoint) } } : {}),
+        ...withSource(param, id),
       }));
     } else if (key === "returns") {
       out.returns = Object.entries(value as Record<string, ReturnSpec>).map(([name, spec]) =>

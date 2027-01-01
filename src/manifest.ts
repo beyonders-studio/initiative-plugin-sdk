@@ -57,6 +57,7 @@ export {
   type SetupOption,
   type SetupQuestion,
   type SetupStep,
+  type StepDeclaration,
   type WebhookCall,
   type WidgetDeclaration,
 } from "./define.js";
