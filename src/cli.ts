@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 /**
- * `initiative-plugin`: start, build, pack and upload a plug-in, and keys and
- * manifest checks.
+ * `initiative-plugin`: build, pack and upload a plug-in, and keys and manifest
+ * checks.
  *
- *   initiative-plugin init [dir] [--example minimal]
  *   initiative-plugin build [--plugin <file> | --manifest <file>] [--registry <dir>] [--check]
  *   initiative-plugin pack [--plugin <file> | --manifest <file>] [--out <file>]
  *   initiative-plugin dev --initiative <url> [--api-key <key>] [--plugin <file>]
@@ -18,9 +17,8 @@
  * its definition. `pack` writes the plug-in's listing file, which a self-hosted
  * deployment publishes as its own plug-in (`pack.ts`), and `dev` uploads it to one
  * and again on each change (`dev.ts`); its key may be given as
- * `INITIATIVE_API_KEY` instead. `init` copies an example (`init.ts`).
- * `keygen` writes an Ed25519 `private-key.pem` (mode 0600) and `jwks.json`
- * into `--out` and refuses to overwrite either.
+ * `INITIATIVE_API_KEY` instead. `keygen` writes an Ed25519 `private-key.pem`
+ * (mode 0600) and `jwks.json` into `--out` and refuses to overwrite either.
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -28,16 +26,15 @@ import { join } from "node:path";
 
 import { build } from "./build.js";
 import { dev } from "./dev.js";
-import { init, mintUid } from "./init.js";
 import { generatePluginKeys } from "./keys.js";
 import { pack } from "./pack.js";
+import { mintUid } from "./uid.js";
 import { manifestSchema, validateDocument, validateManifest } from "./validate.js";
 
 function usage(): never {
   process.stderr.write(
     [
       "usage:",
-      "  initiative-plugin init [dir] [--example minimal]",
       "  initiative-plugin build [--plugin <file> | --manifest <file>] [--registry <dir>] [--check]",
       "  initiative-plugin pack [--plugin <file> | --manifest <file>] [--out <file>]",
       "  initiative-plugin dev --initiative <url> [--api-key <key>] [--plugin <file>]",
@@ -116,11 +113,6 @@ function validate(path: string | undefined): number {
 async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
   switch (command) {
-    case "init": {
-      const dir = rest[0]?.startsWith("--") === false ? rest.shift()! : ".";
-      const options = flags(rest, ["example"]) as Record<string, string>;
-      return init({ dir, example: options.example ?? "minimal" });
-    }
     case "build": {
       const options = flags(rest, ["plugin", "manifest", "registry"], ["check"]);
       return build({

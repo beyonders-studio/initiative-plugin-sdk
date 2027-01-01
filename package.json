@@ -67,7 +67,6 @@
   "files": [
     "dist",
     "schemas",
-    "examples",
     "manifest.contract.json",
     "README.md",
     "LICENSE"

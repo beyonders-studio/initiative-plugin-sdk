@@ -19,5 +19,5 @@
     "jsxImportSource": "initiative-plugin-sdk",
     "paths": { "initiative-plugin-sdk/*": ["./src/*.ts"] }
   },
-  "include": ["src", "test", "examples/*/src", "examples/*/test"]
+  "include": ["src", "test"]
 }

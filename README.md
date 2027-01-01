@@ -17,8 +17,7 @@ Node 20 or later. `initiative-plugin build` bundles widgets with
 [esbuild](https://esbuild.github.io/), which you install beside the SDK.
 
 ```sh
-npx initiative-plugin init my-plugin   # start from the minimal example
-npx initiative-plugin build            # write its manifest
+npx initiative-plugin build   # write its manifest
 ```
 
 ## The guide
@@ -28,8 +27,8 @@ The guide is on Initiative's developer site, at
 beside the REST API, webhooks and MCP. Its pages are written in [`docs/`](docs/index.md),
 and the site shows them as they stand in the SDK release Initiative serves.
 
-[`examples/minimal`](examples/minimal) is a whole plug-in to start from. The
-Python package has its own [README](python/README.md).
+To begin, [start from a plug-in we publish](docs/index.md#start-from-a-plug-in-we-publish).
+The Python package has its own [README](python/README.md).
 
 ## Licence
 

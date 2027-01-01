@@ -18,7 +18,7 @@ holds its tokens, and builds its manifest.
 | `initiative-plugin-sdk/jsx-runtime` | JSX for a part's tree, with no React |
 | `initiative-plugin-sdk/testing` | A declarative plug-in's requests, maps and writes, run against recorded vendor answers |
 | `initiative-plugin-sdk/plugin-api.json` | The plug-in API contract: the OpenAPI document of every route a plug-in may call |
-| bin `initiative-plugin` | `init`, `build`, `pack`, `dev`, `validate`, `keygen`, `uid`, `schema` |
+| bin `initiative-plugin` | `build`, `pack`, `dev`, `validate`, `keygen`, `uid`, `schema` |
 
 Node 20 or later. Two runtime dependencies, `ajv` and `jsonata`; everything
 cryptographic uses `node:crypto`. `initiative-plugin build` bundles widgets with
@@ -28,6 +28,26 @@ cryptographic uses `node:crypto`. `initiative-plugin build` bundles widgets with
 npm install initiative-plugin-sdk
 npm install --save-dev esbuild
 ```
+
+## Start from a plug-in we publish
+
+Ours are in [initiative-developer](https://github.com/beyonders-studio/initiative-developer/tree/main/plugins).
+Counters is the smallest, and works on its own once copied out:
+
+```sh
+git clone --depth 1 https://github.com/beyonders-studio/initiative-developer
+cp -R initiative-developer/plugins/counters my-plugin
+cd my-plugin && npm install && npm test
+```
+
+In `src/plugin.ts`, give the copy its own `uid` (`npx initiative-plugin-sdk uid`),
+`publicId`, `name` and `listing`, and take out its `dashboards`, whose queries
+read Counters' tables.
+
+| Plug-in | Kind |
+|---|---|
+| [Counters](https://github.com/beyonders-studio/initiative-developer/tree/main/plugins/counters) | [A tool](tool-plugins.md), declared in one file |
+| [GitHub](https://github.com/beyonders-studio/initiative-developer/tree/main/plugins/github), [Shopify](https://github.com/beyonders-studio/initiative-developer/tree/main/plugins/shopify) | [Declarative](declarative-integrations.md): reads, writes, webhooks, widgets and what they add to tasks. Their tests need the repository around them |
 
 ## The guide
 
