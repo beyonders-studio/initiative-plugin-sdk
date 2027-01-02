@@ -22,6 +22,14 @@ any path under the page's as `Authorization: Bearer …`: the SDK verifies it
 handler `viewer`, `admin`, `initiative`, `permissions` and a `client` acting
 as the installation, narrowed to that initiative.
 
+Send every page with the header that lets Initiative alone frame it: at the
+deployment's own address, and in its phone and desktop apps, whose origins are
+the same everywhere. In Python, `web.framing.frame_ancestors` writes it.
+
+```text
+Content-Security-Policy: frame-ancestors https://initiative.example.com https://studio.beyonders.initiative capacitor://studio.beyonders.initiative capacitor://localhost
+```
+
 ## Sign in with Initiative
 
 A plug-in with pages may also be opened at its own address, full-window.

@@ -26,7 +26,7 @@ Python 3.12 or later. The core needs only `cryptography` and `httpx2`.
 | `initiative_plugin_sdk.sign_in` | Sign in with Initiative, the client half | |
 | `initiative_plugin_sdk.api` | A typed method for every route of the plug-in API (`client.api`) | `api` |
 | `initiative_plugin_sdk.server` | The routes Initiative calls, as Starlette routes | `server` |
-| `initiative_plugin_sdk.web` | Sessions, CSRF and sealing for the plug-in's own pages | `server` |
+| `initiative_plugin_sdk.web` | Sessions, CSRF, framing and sealing for the plug-in's own pages | `server` |
 | `initiative_plugin_sdk.web.renewals` | Sign-in renewal chains, each renewal spent once | `sql` |
 | `initiative_plugin_sdk.web.oauth` | The authorization server an MCP client signs in through | `server` |
 | `initiative_plugin_sdk.web.mcp` | The plug-in's MCP server: its own FastAPI routes as tools | `mcp` |
@@ -150,8 +150,10 @@ before sees each open session once more as signed out: a framed page
 exchanges a fresh handoff. `clear_cookie(response, framed=...)` clears it with
 the attributes it was set with.
 
-`web.csrf.SameOriginOnly` refuses an unsafe request carrying the plug-in's
-cookie from another site.
+`web.csrf.SameOriginOnly` refuses an unsafe request, or a WebSocket, carrying
+the plug-in's cookie from another site. `web.framing.frame_ancestors` is the
+`Content-Security-Policy` directive to send with every page, so that Initiative
+alone frames it.
 
 `web.renewals.RenewalChains` keeps Sign in with Initiative going with renewals
 each spent once: one presented again ends the whole chain. A chain lives in
@@ -166,7 +168,8 @@ client. A refused renewal raises `SignInEnded`, whose `ended_now`
 says whether that presentation ended the sign-in or found it already ended. A
 renewal another presentation is still renewing raises `RenewalUnavailable`
 from `renew` itself, as Initiative not answering does: the client keeps it and
-presents it again.
+presents it again. One whose claim was cut short is claimed again after a
+minute.
 
 ## An MCP server
 

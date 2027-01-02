@@ -16,7 +16,9 @@ and each renewal answers where they may act as it stands then.
   a copy, and whoever holds it must not keep the sign-in going (``reused``).
   One claimed by a renewal still in flight is left alone and answered as
   unavailable (:class:`RenewalUnavailable`), to be presented again: once the
-  renewal in flight has been replaced, presenting it again ends the chain.
+  renewal in flight has been replaced, presenting it again ends the chain. A
+  claim with nothing after it in a minute was cut short, and the renewal may be
+  claimed again.
 * **Initiative not answering is nobody's fault.** The claim is given back,
   to be tried again.
 * **Initiative answers for the same sign-in.** An ID token naming another
@@ -100,6 +102,8 @@ class Claimed:
     #: Initiative's refresh token, as the plug-in sealed it.
     initiative_refresh: str
     started_at: datetime
+    #: When it was claimed, which tells this claim from a later one.
+    claimed_at: datetime
 
 
 @dataclass(frozen=True)
@@ -145,13 +149,20 @@ class RenewalChains:
         t = table
         self._claim = text(f"""
             UPDATE {t} SET revoked_at = now(), revoked_reason = 'renewed'
-            WHERE token_hash = :hash AND revoked_at IS NULL AND expires_at > :now
+            WHERE token_hash = :hash AND expires_at > :now
+              AND (
+                revoked_at IS NULL
+                OR (
+                  revoked_reason = 'renewed' AND revoked_at < now() - interval '1 minute'
+                  AND NOT EXISTS (SELECT 1 FROM {t} c WHERE c.parent_id = {t}.id)
+                )
+              )
             RETURNING id, {tenant} AS tenant_id, sign_in, client, client_key,
-                      initiative_refresh, started_at
+                      initiative_refresh, started_at, revoked_at AS claimed_at
         """)
         self._release = text(f"""
             UPDATE {t} SET revoked_at = NULL, revoked_reason = NULL
-            WHERE id = :id AND revoked_reason = 'renewed'
+            WHERE id = :id AND revoked_at = :claimed_at AND revoked_reason = 'renewed'
               AND NOT EXISTS (SELECT 1 FROM {t} c WHERE c.parent_id = :id)
         """)
         self._end_chain = text(f"""
@@ -181,7 +192,12 @@ class RenewalChains:
             f"SELECT id, revoked_at, revoked_reason FROM {t} WHERE token_hash = :hash"
         )
         self._has_child = text(f"SELECT 1 FROM {t} WHERE parent_id = :id LIMIT 1")
-        self._lock = text(f"SELECT revoked_reason FROM {t} WHERE id = :id FOR UPDATE")
+        self._lock = text(f"""
+            SELECT revoked_reason FROM {t}
+            WHERE id = :id AND revoked_at = :claimed_at
+              AND NOT EXISTS (SELECT 1 FROM {t} c WHERE c.parent_id = :id)
+            FOR UPDATE
+        """)
         self._insert = text(f"""
             INSERT INTO {t} (id, {tenant}, parent_id, token_hash, initiative_refresh, sign_in,
                              client, client_key, user_agent, started_at, created_at, expires_at)
@@ -192,7 +208,8 @@ class RenewalChains:
             SELECT id FROM {t}
             WHERE client = :client AND client_key = :client_key AND revoked_at IS NULL
         """)
-        self._sweep = text(f"DELETE FROM {t} WHERE revoked_at < :cutoff OR expires_at < :cutoff")
+        # The earlier of the two, as the table's ``_over`` index holds it.
+        self._sweep = text(f"DELETE FROM {t} WHERE least(revoked_at, expires_at) < :cutoff")
 
     def create_table(self) -> list[str]:
         """The statements creating the table, for the plug-in's migration. Its
@@ -221,6 +238,7 @@ class RenewalChains:
             """,
             f"CREATE INDEX {t}_parent ON {t} (parent_id)",
             f"CREATE INDEX {t}_client ON {t} (client, client_key) WHERE revoked_at IS NULL",
+            f"CREATE INDEX {t}_over ON {t} (least(revoked_at, expires_at))",
         ]
 
     def _now(self) -> datetime:
@@ -344,14 +362,18 @@ class RenewalChains:
             # Initiative not answering, or anything else that is not the
             # person's doing: the renewal stands, to be tried again.
             async with session() as db:
-                await db.execute(self._release, {"id": claimed.id})
+                await db.execute(
+                    self._release, {"id": claimed.id, "claimed_at": claimed.claimed_at}
+                )
                 await db.commit()
             raise
 
         next_secret = secrets.token_urlsafe(32)
         now = self._now()
         async with session() as db:
-            reason = (await db.execute(self._lock, {"id": claimed.id})).scalar_one_or_none()
+            reason = (
+                await db.execute(self._lock, {"id": claimed.id, "claimed_at": claimed.claimed_at})
+            ).scalar_one_or_none()
             if reason != "renewed":
                 await db.rollback()
                 raise SignInEnded(reason or "ended")
