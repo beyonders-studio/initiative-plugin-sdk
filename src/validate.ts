@@ -1017,6 +1017,9 @@ function connectionProblems(body: Manifest, publicId: string | undefined): Valid
           });
         }
       }
+      if (flow.revoke_url && [flow.client_id, flow.client_secret].some((value) => value?.startsWith("{connections."))) {
+        problems.push({ where: `${where}/flow/revoke_url`, message: "a flow whose client is the community's own has no revoke_url" });
+      }
       if ((flow.revoke === "rfc7009" || flow.revoke === "github_grant") && !flow.revoke_url) {
         problems.push({
           where: `${where}/flow/revoke_url`,
@@ -1039,8 +1042,10 @@ function connectionProblems(body: Manifest, publicId: string | undefined): Valid
 
     // Each value and whether it may name a setting: the addresses the person
     // and the code are sent to may; the revocation, sent once the install may
-    // be gone, and the client's own values may not.
-    const templated: Array<[string, string | undefined, boolean?]> = [];
+    // be gone, and the client's own values may not. Those addresses and the
+    // client's values may also name a field the community typed into another
+    // connection, its own server's.
+    const templated: Array<[string, string | undefined, boolean?, boolean?]> = [];
     if (flow) {
       for (const key of [
         "authorize_url",
@@ -1050,7 +1055,7 @@ function connectionProblems(body: Manifest, publicId: string | undefined): Valid
         "install_url",
         "revoke_url",
       ] as const) {
-        templated.push([`${where}/flow/${key}`, flow[key], SETTING_ADDRESSES.has(key)]);
+        templated.push([`${where}/flow/${key}`, flow[key], SETTING_ADDRESSES.has(key), key !== "revoke_url"]);
       }
       for (const [name, value] of Object.entries(flow.authorize_params ?? {})) {
         templated.push([`${where}/flow/authorize_params/${name}`, value, true]);
@@ -1073,7 +1078,7 @@ function connectionProblems(body: Manifest, publicId: string | undefined): Valid
         strings(connection.token.exchange_body, `${where}/token/exchange_body`);
       }
     }
-    for (const [at, value, namesSettings] of templated) {
+    for (const [at, value, namesSettings, namesConnections] of templated) {
       if (at.endsWith("_url") && value && !fillsADeclaredHost(value, hosts)) {
         problems.push({ where: at, message: "the address fills a value into its host other than a '*.' host it calls" });
       }
@@ -1091,6 +1096,15 @@ function connectionProblems(body: Manifest, publicId: string | undefined): Valid
           } else if (!settingKeys.has(name.slice("settings.".length))) {
             problems.push({ where: at, message: `'{${name}}' is not one of the plug-in's settings` });
           }
+        } else if (name.startsWith("connections.")) {
+          if (!namesConnections || (at.endsWith("_url") && value!.lastIndexOf(`{${name}}`) !== 0)) {
+            problems.push({
+              where: at,
+              message: `'{${name}}': only the start of a flow's authorization, token and install addresses, and its client's id and secret, name another connection's field`,
+            });
+          } else if (!typedField(body, name)) {
+            problems.push({ where: at, message: `'{${name}}' is not a field of a static connection with no flow` });
+          }
         } else if (!fieldKeys.has(name)) {
           problems.push({ where: at, message: `'{${name}}' is not a field of this connection` });
         }
@@ -1101,15 +1115,28 @@ function connectionProblems(body: Manifest, publicId: string | undefined): Valid
   return problems;
 }
 
+/** The field `connections.<id>.<field>` names, when the community types it: one of a static connection with no flow. */
+function typedField(body: Manifest, name: string) {
+  const [, id, key] = name.split(".");
+  const connection = body.connections?.find((one) => one.id === id && one.scope === "static" && !one.flow && !one.borrow);
+  return connection?.fields.find((field) => field.key === key && !field.managed);
+}
+
 /** The flow addresses that may name one of the plug-in's settings. */
 const SETTING_ADDRESSES: ReadonlySet<string> = new Set(["authorize_url", "token_url", "install_url"]);
 
 /**
  * Whether an address's host is the plug-in's own, or one value and then the
  * rest of one of its `*.` hosts: `{settings.shop}.myshopify.com` for
- * `*.myshopify.com`. Initiative holds what fills it to one label.
+ * `*.myshopify.com`. Initiative holds what fills it to one label. An address
+ * may also begin with the community's own, when `hosts` names it:
+ * `{connections.server.address}/token`.
  */
 function fillsADeclaredHost(address: string, hosts: readonly string[]): boolean {
+  if (address.startsWith("{connections.")) {
+    const end = address.indexOf("}") + 1;
+    return hosts.includes(address.slice(0, end)) && address[end] === "/";
+  }
   const host = address.replace(/^https:\/\//, "").split(/[/?#]/, 1)[0];
   if (!host.includes("{")) return true;
   const close = host.indexOf("}");
@@ -2185,7 +2212,12 @@ function declarativeProblems(body: Manifest): ValidationProblem[] {
   };
 
   (body.hosts ?? []).forEach((host, index) => {
-    if (!wellFormedHost(host)) push(`/hosts/${index}`, `'${host}' is not a host name`);
+    if (host.startsWith("{")) {
+      const field = typedField(body, host.slice(1, -1));
+      if (field?.type !== "url" || !field.required) {
+        push(`/hosts/${index}`, `'${host}' is not a required 'url' field of a static connection with no flow`);
+      }
+    } else if (!wellFormedHost(host)) push(`/hosts/${index}`, `'${host}' is not a host name`);
   });
 
   const emits = new Set(

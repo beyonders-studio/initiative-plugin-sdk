@@ -471,3 +471,27 @@ describe("evaluate", () => {
     await expect(evaluate("[1, 2].($ * 2)", {})).rejects.toThrow(`timeout after ${CAPS.expressionTimeMs} milliseconds`);
   });
 });
+
+describe("a host that is the community's own", () => {
+  const own = issuesPlugin();
+  own.hosts = ["{connections.server.address}"];
+  own.connections!.workspace.flow!.after_connect = {
+    request: { method: "GET", url: 'connections.server.address & "/user"' },
+    map: '{"values": {"owner": response.body.login}, "account_label": response.body.login}',
+  };
+  const connect = (address?: string) =>
+    runAfterConnect(own, "workspace", {
+      now,
+      ...(address ? { connections: { server: { address } } } : {}),
+      responses: address ? [{ body: { login: "ada" } }] : [],
+    });
+
+  it("is the address the community typed, read by every expression", async () => {
+    const run = await connect("https://files.acme.example/cloud");
+    expect(run).toMatchObject({ requests: [{ url: "https://files.acme.example/cloud/user" }], result: { account_label: "ada" } });
+  });
+
+  it("is no host at all until it is typed", async () => {
+    expect(await connect()).toMatchObject({ unavailable: "mapping-failed", requests: [] });
+  });
+});

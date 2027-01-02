@@ -111,6 +111,44 @@ it("lists a repository's open issues", async () => {
   `/plugins/connect/<public_id>/<connection>?settings.<key>=<value>` on an
   Initiative server fills it in: the person chooses a community they run,
   adds the plug-in there if it isn't yet, sees each value and connects.
+- **A server the community runs.** For a product people host themselves, the
+  address, client id and client secret are the community's. Declare a `static`
+  connection with no flow for an admin to fill in, and name its fields:
+
+  ```ts
+  hosts: ["{connections.server.address}"],
+  connections: {
+    server: {
+      scope: "static",
+      label: { en: "Your server" },
+      fields: [
+        { key: "address", type: "url", required: true, label: { en: "Address" } },
+        { key: "client_id", type: "string", required: true, label: { en: "Client ID" } },
+        { key: "client_secret", type: "secret", required: true, label: { en: "Client secret" } },
+      ],
+    },
+    account: {
+      scope: "interactive",
+      label: { en: "Your account" },
+      fields: [],
+      flow: {
+        type: "oauth2",
+        authorize_url: "{connections.server.address}/oauth/authorize",
+        token_url: "{connections.server.address}/oauth/token",
+        client_id: "{connections.server.client_id}",
+        client_secret: "{connections.server.client_secret}",
+      },
+    },
+  },
+  ```
+
+  A `{connections.<id>.<field>}` in `hosts` is a required `url` field, and
+  requests reach that address's host alone. Initiative keeps the address as
+  https on port 443, with the path it is served under and no trailing slash.
+  Every expression reads the connection's non-secret fields:
+  `connections.server.address & "/api/files"`. When the address or the client
+  id changes, every account connected through them is disconnected. Such a
+  flow has no `revoke_url`.
 - **A connection per actor.** A read's or write's request or step may name
   one connection for each of the endpoint's `actors` in place of one for
   every call, so a call made as the member carries the member's own

@@ -880,9 +880,11 @@ export interface ConnectionFlow {
    * '{vendor.<key>}', one of this connection's own fields as '{<key>}', and one
    * of the plug-in's settings as '{settings.<key>}'. The host is the plug-in's
    * own, except that it may begin with one value that fills a '*.' host it
-   * calls, as in 'https://{settings.shop}.myshopify.com/admin/oauth/authorize'.
-   * While it names a setting that holds nothing yet, Connect opens
-   * 'install_url' instead, where the vendor's own install fills it in.
+   * calls, as in 'https://{settings.shop}.myshopify.com/admin/oauth/authorize',
+   * or the address may begin with one 'hosts' names, as in
+   * '{connections.server.address}/oauth/authorize'. While it names a setting
+   * that holds nothing yet, Connect opens 'install_url' instead, where the
+   * vendor's own install fills it in.
    */
   authorize_url: string;
   /**
@@ -890,19 +892,24 @@ export interface ConnectionFlow {
    * '{vendor.<key>}', one of this connection's own fields as '{<key>}', and one
    * of the plug-in's settings as '{settings.<key>}'. The host is the plug-in's
    * own, except that it may begin with one value that fills a '*.' host it
-   * calls, as in 'https://{settings.shop}.myshopify.com/admin/oauth/authorize'.
+   * calls, as in 'https://{settings.shop}.myshopify.com/admin/oauth/authorize',
+   * or the address may begin with one 'hosts' names, as in
+   * '{connections.server.address}/oauth/authorize'.
    */
   token_url: string;
   /**
    * The vendor client's id, normally '{vendor.client_id}'. May name a vendor
-   * value as '{vendor.<key>}' and one of this connection's own fields as
-   * '{<key>}'.
+   * value as '{vendor.<key>}', one of this connection's own fields as
+   * '{<key>}', and a field of a static connection with no flow as
+   * '{connections.<id>.<field>}', for a client each community makes at its own
+   * server.
    */
   client_id: string;
   /**
    * The name of the value holding the vendor client's secret: one vendor value,
-   * '{vendor.client_secret}', or one of this connection's own fields,
-   * '{<key>}'. Absent for a public client.
+   * '{vendor.client_secret}', one of this connection's own fields, '{<key>}',
+   * or a field of a static connection with no flow,
+   * '{connections.<id>.<field>}'. Absent for a public client.
    */
   client_secret?: string;
   /**
@@ -930,7 +937,9 @@ export interface ConnectionFlow {
    * of this connection's own fields as '{<key>}', and one of the plug-in's
    * settings as '{settings.<key>}'. The host is the plug-in's own, except that
    * it may begin with one value that fills a '*.' host it calls, as in
-   * 'https://{settings.shop}.myshopify.com/admin/oauth/authorize'.
+   * 'https://{settings.shop}.myshopify.com/admin/oauth/authorize', or the
+   * address may begin with one 'hosts' names, as in
+   * '{connections.server.address}/oauth/authorize'.
    */
   install_url?: string;
   /**
@@ -2788,7 +2797,10 @@ export type Expression = string;
  * A host a declarative plug-in calls, in lowercase: exact ('api.github.com'),
  * or with one leading '*.' that stands for exactly one label
  * ('*.myshopify.com'). No scheme, port or path: every call is https on port
- * 443, and goes only to a public address.
+ * 443, and goes only to a public address. For a product each community hosts
+ * itself, '{connections.<id>.<field>}' instead: the host of the address the
+ * community gave in that field, a required 'url' field of a static connection
+ * with no flow.
  */
 export type Host = string;
 
