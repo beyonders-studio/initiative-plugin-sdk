@@ -8,6 +8,8 @@
 | `dashboards:read`, `dashboards:write` | Dashboards. |
 | `posts:read`, `posts:write` | Posts, including pinning. |
 | `wikis:read`, `wikis:write` | Wikis and their pages. |
+| `contacts:read`, `contacts:write` | Contacts. |
+| `forms:read`, `forms:write` | Forms, their versions and their responses. |
 | `comments:read`, `comments:write` | Comments on what the plug-in can read. |
 | `relationships:read`, `relationships:write` | Links between items the plug-in can reach. |
 | `tags:read`, `tags:write` | Reading, creating and applying tags, the community's and each initiative's, with the value a tag holds on a thing. Tagging a thing also takes that thing's own scope: a task's `projects:write`. |

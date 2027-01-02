@@ -34,4 +34,4 @@ dependency we pin is vulnerable, and reachable from here, is welcome.
 | ------- | --------- |
 | latest  | Yes       |
 
-This project has not reached a stable 1.0, so fixes go to the latest release.
+Fixes go to the latest release.

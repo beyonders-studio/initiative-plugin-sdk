@@ -319,7 +319,7 @@ export interface WebhookCall extends Call {
   connection: string;
   /** The vendor's `x-` headers, lowercased. */
   headers: Record<string, string>;
-  /** The body exactly as the vendor sent it. */
+  /** The body the vendor sent, as text: a byte that is not UTF-8 is replaced. */
   body: string;
 }
 

@@ -20,8 +20,9 @@ listing: {
     service: `tracker:
   image: \${IMAGE}
   environment:
-    INITIATIVE_URL: \${INITIATIVE_URL}
-  volumes: [tracker-keys:/data]`,
+    INITIATIVE_BASE_URL: \${INITIATIVE_URL}/api/v1
+    INITIATIVE_PLUGIN_DATA_DIR: /data
+  volumes: [./tracker:/data]`,
     baseUrl: "http://tracker:8080",
   },
 },
@@ -41,7 +42,8 @@ own listing upload takes only the avatar.
 
 `compose` is optional: the Docker Compose service an operator copies to run
 your image beside Initiative, which Initiative shows on the plug-in's settings
-page. `service` is the fragment, YAML text of at most 4096 characters, with two
+page. Keep the plug-in's [data directory](build-and-serve.md#serve) on a volume,
+or it makes a new key each time its container is made again. `service` is the fragment, YAML text of at most 4096 characters, with two
 placeholders Initiative fills: `${IMAGE}` (`image`, pinned by its digest) and
 `${INITIATIVE_URL}` (the deployment's public address). Any other `${…}` fails
 the build, so a misspelt placeholder cannot ship. `baseUrl` is where the
@@ -57,9 +59,12 @@ runtime: {
   name: "tracker",
   port: 8080,
   health: { ready: "/readyz", live: "/healthz" },
-  facts: { INITIATIVE_API_URL: "app_api_internal" },
+  facts: {
+    INITIATIVE_BASE_URL: "app_api_internal",
+    INITIATIVE_PUBLIC_BASE_URL: "app_api_public",
+  },
   settings: [{ env: "TRACKER_MODE", required: true }],
-  signingKey: { env: "TRACKER_PRIVATE_KEY_PEM" },
+  signingKey: { env: "INITIATIVE_PLUGIN_PRIVATE_KEY" },
   database: {
     roles: [{ id: "owner", login: "tracker_owner", env: "DATABASE_URL" }],
     provisionSql: "/app/provision.sql",
