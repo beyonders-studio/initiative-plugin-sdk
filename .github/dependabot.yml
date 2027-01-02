@@ -14,9 +14,18 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+  # The Python edition's.
+  - package-ecosystem: uv
+    directory: /python
+    schedule:
+      interval: weekly
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
   # The workflows are a dependency too: an unpinned or outdated Action is a
-  # supply-chain surface that no package manifest mentions.
+  # supply-chain surface that no package manifest mentions. "/" is the
+  # workflows alone; the repository's own actions are named beside it.
   - package-ecosystem: github-actions
-    directory: /
+    directories: [/, "/.github/actions/*"]
     schedule:
       interval: weekly

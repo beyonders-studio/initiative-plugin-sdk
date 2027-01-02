@@ -20,7 +20,7 @@ holds its tokens, and builds its manifest.
 | `initiative-plugin-sdk/plugin-api.json` | The plug-in API contract: the OpenAPI document of every route a plug-in may call |
 | bin `initiative-plugin-sdk` | `build`, `pack`, `dev`, `validate`, `keygen`, `uid`, `schema` |
 
-Node 20 or later. Two dependencies, `ajv` and `jsonata`, which only the command
+Node 22.12 or later. Two dependencies, `ajv` and `jsonata`, which only the command
 and `/testing` load; everything cryptographic uses `node:crypto`.
 `initiative-plugin-sdk build` bundles widgets with
 [esbuild](https://esbuild.github.io/), which you install beside the SDK:

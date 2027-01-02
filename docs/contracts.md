@@ -37,7 +37,7 @@ npm run sync:registry-schema                                  # from the registr
 npm run sync:registry-schema -- --from ../initiative-developer/registry/schema/listing.schema.json
 ```
 
-`npm run check:generated` compares the copy with the registry's main and
+`npm run check:registry-schema` compares the copy with the registry's main and
 fails when they differ, so a change to the registry's schema shows up in this
 repository's CI until the copy is taken and released.
 
