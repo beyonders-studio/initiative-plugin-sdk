@@ -92,7 +92,7 @@ def client(seen: list[Any]) -> TestClient:
         )
     )
     verifier = TokenVerifier(
-        public_id=PUBLIC_ID, base_url="https://initiative.example.com", jwks=JwksCache(keys)
+        public_id=PUBLIC_ID, base_url="https://initiative.example.com/api/v1", jwks=JwksCache(keys)
     )
 
     async def open_tickets(call: EndpointCall) -> dict[str, Any]:
@@ -349,7 +349,9 @@ def test_refuses_every_statement_without_billings_key(seen: list[Any]) -> None:
 
     platform = Platform(
         verifier=TokenVerifier(
-            public_id=PUBLIC_ID, base_url="https://initiative.example.com", jwks=JwksCache(keys)
+            public_id=PUBLIC_ID,
+            base_url="https://initiative.example.com/api/v1",
+            jwks=JwksCache(keys),
         ),
         hooks={"entitlement": entitlement},
         jwks={"keys": []},
@@ -485,7 +487,9 @@ def test_a_statement_is_taken_only_for_the_hooks_community(
 
     platform = Platform(
         verifier=TokenVerifier(
-            public_id=PUBLIC_ID, base_url="https://initiative.example.com", jwks=JwksCache(keys)
+            public_id=PUBLIC_ID,
+            base_url="https://initiative.example.com/api/v1",
+            jwks=JwksCache(keys),
         ),
         hooks={"entitlement": entitlement},
         jwks={"keys": []},

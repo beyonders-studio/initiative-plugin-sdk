@@ -13,7 +13,6 @@ import {
   ConsentRequiredError,
   EntitlementStatementError,
   EntitlementStatements,
-  entitlementMetrics,
   fetchIdMap,
   fetchRestorePart,
   generatePluginKeys,
@@ -591,7 +590,6 @@ describe("the installation itself", () => {
   });
 
   it("reads the community's statement, verified, and null when billing has made none", async () => {
-    const before = entitlementMetrics().statements.applied ?? 0;
     answers.set("GET /api/v1/plugin-platform/installation/entitlement", () =>
       json(200, { statement: statement({ version: 5, values: { monthly_allowance: 30000 } }) })
     );
@@ -603,7 +601,6 @@ describe("the installation itself", () => {
       active: true,
       reason: null,
     });
-    expect(entitlementMetrics().statements.applied).toBe(before + 1);
     answers.set("GET /api/v1/plugin-platform/installation/entitlement", () => json(404, { code: "NO_ENTITLEMENT" }));
     expect(await client.entitlement()).toBeNull();
   });

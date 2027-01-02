@@ -17,8 +17,6 @@ import { generatePluginKeys, jwkThumbprint, loadPrivateKey, signJwt } from "../s
 import {
   MemorySpentTokens,
   createPlugin,
-  entitlementMetrics,
-  entitlementMetricsText,
   serve,
   type PluginHandler,
 } from "../src/server.js";
@@ -451,29 +449,18 @@ describe("community hooks", () => {
     expect(logs).toEqual(["erase failed"]);
   });
 
-  it("hands on a change of standing, and refuses one it does not know", async () => {
-    const held = await post("/v1/hooks/community_status", { status: "on_hold" }, hookToken("community_status", { community_status: "on_hold" }));
-    expect(held.status).toBe(204);
-    expect(seen[0].call).toMatchObject({ status: "on_hold", community_status: "on_hold" });
-    const unknown = await post("/v1/hooks/community_status", { status: "archived" }, hookToken("community_status"));
-    expect(unknown).toEqual({ status: 400, body: refusal(400, "invalid-request", "not a community_status call") });
-  });
-
-  it("hands on a change of the plug-in's own state, and refuses one it does not know", async () => {
-    for (const status of ["active", "read_only", "on_hold", "deleted"]) {
-      expect((await post("/v1/hooks/plugin_status", { status }, hookToken("plugin_status"))).status).toBe(204);
+  it.each(["community_status", "plugin_status"])("hands on %s, one Initiative has added since included", async (name) => {
+    for (const status of ["on_hold", "archived"]) {
+      expect((await post(`/v1/hooks/${name}`, { status }, hookToken(name, { community_status: "read_only" }))).status).toBe(204);
     }
-    expect(seen.map((entry) => entry.call.status)).toEqual(["active", "read_only", "on_hold", "deleted"]);
-    expect(seen[0]).toMatchObject({ name: "plugin_status", call: { installation: "gapp_1", community_status: "active" } });
-    for (const status of ["suspended", "archived", undefined]) {
-      const refused = await post("/v1/hooks/plugin_status", { status }, hookToken("plugin_status"));
-      expect(refused).toEqual({ status: 400, body: refusal(400, "invalid-request", "not a plugin_status call") });
-    }
-    expect(seen).toHaveLength(4);
+    expect(seen.map((entry) => entry.call.status)).toEqual(["on_hold", "archived"]);
+    expect(seen[0]).toMatchObject({ name, call: { installation: "gapp_1", community_status: "read_only" } });
+    const refused = await post(`/v1/hooks/${name}`, {}, hookToken(name));
+    expect(refused).toEqual({ status: 400, body: refusal(400, "invalid-request", `not a ${name} call`) });
+    expect(seen).toHaveLength(2);
   });
 
   it("hands on a verified statement's version and values, from its claims alone", async () => {
-    const before = entitlementMetrics().statements.applied ?? 0;
     const body = { statement: statement(), version: 99, values: { monthly_allowance: null } };
     expect((await post("/v1/hooks/entitlement", body, hookToken("entitlement"))).status).toBe(204);
     expect(seen[0].call).toMatchObject({
@@ -483,7 +470,6 @@ describe("community hooks", () => {
       reason: null,
     });
     expect(seen[0].call).not.toHaveProperty("statement");
-    expect(entitlementMetrics().statements.applied).toBe(before + 1);
     expect(warnings).toEqual([]);
   });
 
@@ -498,7 +484,7 @@ describe("community hooks", () => {
       const forged = Buffer.from(JSON.stringify({ iss: "initiative-billing", listing_uid: "K7M2QX8N4TVB9C", version: 9, values: {} })).toString("base64url");
       return `${header}.${forged}.${signature}`;
     }, "signature"],
-    ["an RSA issuer key", () => statement(), "bad-key", { INITIATIVE_ENTITLEMENT_ISSUER_KEY_PEM: RSA_PUBLIC_PEM }],
+    ["an RSA key beside billing's", () => statement(), "bad-key", { INITIATIVE_ENTITLEMENT_ISSUER_KEY_PEM: BILLING_PUBLIC_PEM + RSA_PUBLIC_PEM }],
     ["no issuer key", () => statement(), "no-key", {}],
     ["a wrong iss", () => statement({ iss: "initiative" }), "iss"],
     ["another listing's uid", () => statement({ listing_uid: "M3N4P5Q6R7S8T9" }), "listing"],
@@ -514,13 +500,11 @@ describe("community hooks", () => {
     ["a statement that is not a JWS", () => "version.4", "malformed"],
   ];
   for (const [what, make, reason, env] of refusals) {
-    it(`refuses a statement with ${what}, 422, and counts it`, async () => {
+    it(`refuses a statement with ${what}, 422`, async () => {
       if (env) handler = start({ env });
-      const before = entitlementMetrics().statements[`refused-${reason}`] ?? 0;
       const answer = await post("/v1/hooks/entitlement", { statement: make() }, hookToken("entitlement"));
       expect(answer).toEqual({ status: 422, body: refusal(422, "statement-refused", reason) });
       expect(seen).toHaveLength(0);
-      expect(entitlementMetrics().statements[`refused-${reason}`]).toBe(before + 1);
     });
   }
 
@@ -533,30 +517,6 @@ describe("community hooks", () => {
       "entitlement statements are all refused: no entitlement issuer key is configured (INITIATIVE_ENTITLEMENT_ISSUER_KEY_PEM)",
     ]);
     expect(seen).toHaveLength(0);
-  });
-
-  it("counts a grant of an unlimited allowance once per community, until it is taken away", async () => {
-    const unlimited = (version: number, community = "gapp_1") =>
-      post(
-        "/v1/hooks/entitlement",
-        { statement: statement({ version, sub: community, values: { monthly_allowance: null } }) },
-        hookToken("entitlement", { community_ref: community })
-      );
-    const before = entitlementMetrics().unlimitedGrants;
-    await unlimited(1, "gapp_unlimited");
-    await unlimited(2, "gapp_unlimited");
-    expect(entitlementMetrics().unlimitedGrants).toBe(before + 1);
-    await post(
-      "/v1/hooks/entitlement",
-      { statement: statement({ version: 3, sub: "gapp_unlimited" }) },
-      hookToken("entitlement", { community_ref: "gapp_unlimited" })
-    );
-    await unlimited(4, "gapp_unlimited");
-    await unlimited(1, "gapp_other");
-    expect(entitlementMetrics().unlimitedGrants).toBe(before + 3);
-    const text = entitlementMetricsText();
-    expect(text).toContain('initiative_plugin_entitlement_statements_total{outcome="applied"} ');
-    expect(text).toContain(`initiative_plugin_entitlement_unlimited_grants_total ${before + 3}\n`);
   });
 
   it("answers 404 for a community hook the plug-in does not define, so Initiative stops sending it", async () => {

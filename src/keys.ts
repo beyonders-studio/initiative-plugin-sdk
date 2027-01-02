@@ -71,13 +71,18 @@ export function generatePluginKeys(options: { kid?: string } = {}): GeneratedPlu
   };
 }
 
+/** A PEM as written, with `\n` typed literally, or base64 of the PEM. */
+export function pemText(raw: string): string {
+  return raw.includes("-----BEGIN") ? raw.replaceAll("\\n", "\n") : Buffer.from(raw, "base64").toString("utf-8");
+}
+
 /**
- * Load a PEM private key for signing, under the `kid` it was registered with,
- * or its RFC 7638 thumbprint when none is given. Anything but an Ed25519 key
- * is refused.
+ * Load a PEM private key for signing (as {@link pemText} reads it), under the
+ * `kid` it was registered with, or its RFC 7638 thumbprint when none is
+ * given. Anything but an Ed25519 key is refused.
  */
 export function loadPrivateKey(pem: string, kid?: string): PluginSigningKey {
-  const key = createPrivateKey(pem);
+  const key = createPrivateKey(pemText(pem));
   if (key.asymmetricKeyType !== "ed25519") {
     throw new TypeError(
       `a plug-in key is Ed25519, not ${key.asymmetricKeyType ?? "unknown"}: make one with \`initiative-plugin-sdk keygen\``

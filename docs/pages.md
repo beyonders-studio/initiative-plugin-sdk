@@ -48,10 +48,10 @@ return Response.redirect(url, 302);
 // 2. They come back to /signed-in, signed in to their whole account.
 const signedIn = await initiative.signIn.complete(request.url, session.pending);
 const [community] = signedIn.claims.communities; // every community they may open it in
-startSession(community, community.places[0], signedIn.refreshToken);
+startSession(signedIn.claims.sub, community, community.places[0], signedIn.refreshToken);
 
-// 3. Before signedIn.expiresAt, renew on the server.
-const renewed = await initiative.signIn.refresh(refreshToken);
+// 3. Before signedIn.expiresAt, renew on the server, for the same sign-in.
+const renewed = await initiative.signIn.refresh(refreshToken, { sub });
 ```
 
 A sign-in reaches the person's whole account: nothing asks them where to open

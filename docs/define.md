@@ -64,7 +64,7 @@ export default definePlugin({
 |---|---|
 | `params` | What the caller sent, by the declared names. Initiative sends strings; an automation may send numbers and booleans as they are. |
 | `installation` | The community, by the reference this plug-in knows it by. It stays the same across uninstall and reinstall, until the community erases the plug-in's data, so it is what your own rows key on. Member references hold the same way. |
-| `community_status` | Where the community stands: `active`, `read_only`, `suspended`, `on_hold` or `deleted`. Anything but `active` means hold back work done on its behalf. |
+| `community_status` | Where the community stands: `active`, `read_only`, `suspended`, `on_hold` or `deleted`. Anything but `active`, one Initiative adds later included, means hold back work done on its behalf. |
 | `actor` | `{ kind: "installation" }`, or `{ kind: "member", member }` when another plug-in called as one of the community's members. |
 | `caller` | The plug-in that made the call through Initiative, or null for Initiative's own. |
 | `initiative` | The initiative the call is confined to, or null. |

@@ -24,7 +24,6 @@ import { Readable } from "node:stream";
 import { CAPS, type ActorKind, type ItemKind, type Manifest } from "./contract.js";
 import {
   COMMUNITY_HOOKS,
-  PLUGIN_STATUSES,
   endpointId,
   manifestOf,
   type CommunityHook,
@@ -40,14 +39,12 @@ import {
   type Hooks,
   type ParamValue,
   type PageDeclaration,
-  type PluginStatus,
   type RestoreCall,
   type SetupCall,
 } from "./define.js";
 import { Initiative } from "./client.js";
 import { generatePluginKeys, jwkThumbprint, loadPrivateKey, publicJwks, type PluginSigningKey } from "./keys.js";
 import {
-  COMMUNITY_STATUSES,
   ContextTokenError,
   JwksCache,
   spentUntil,
@@ -83,9 +80,6 @@ export {
 export {
   ENTITLEMENT_ISSUER_KEY_ENV,
   EntitlementStatementError,
-  entitlementMetrics,
-  entitlementMetricsText,
-  type EntitlementMetrics,
   type EntitlementRefusal,
 } from "./statements.js";
 
@@ -148,13 +142,18 @@ export interface SpentTokens {
 /** A {@link SpentTokens} held in this process. */
 export class MemorySpentTokens implements SpentTokens {
   private readonly spent = new Map<string, number>();
+  private sweptAt = 0;
 
   /** `now` in milliseconds since the epoch. */
   constructor(private readonly now: () => number = Date.now) {}
 
   async spend(jti: string, until: number, _community?: string): Promise<boolean> {
     const seconds = Math.floor(this.now() / 1000);
-    for (const [held, expires] of this.spent) if (expires < seconds) this.spent.delete(held);
+    // A sweep reads every token held, so at most one a second.
+    if (seconds !== this.sweptAt) {
+      this.sweptAt = seconds;
+      for (const [held, expires] of this.spent) if (expires < seconds) this.spent.delete(held);
+    }
     if (this.spent.has(jti)) return false;
     this.spent.set(jti, until);
     return true;
@@ -425,19 +424,10 @@ export function createPlugin(
   /** A hook about the community's install: its body checked, then its handler run. */
   async function communityHook(name: CommunityHook, raw: Record<string, unknown>, call: Call): Promise<Response | void> {
     const hooks = plugin.hooks ?? {};
-    if (name === "community_status") {
-      const status = raw.status;
-      if (!COMMUNITY_STATUSES.includes(status as CommunityStatus)) {
-        return refuse(400, "invalid-request", "not a community_status call");
-      }
-      return answered(() => hooks.community_status!({ ...call, status: status as CommunityStatus }), "community_status");
-    }
-    if (name === "plugin_status") {
-      const status = raw.status;
-      if (!PLUGIN_STATUSES.includes(status as PluginStatus)) {
-        return refuse(400, "invalid-request", "not a plugin_status call");
-      }
-      return answered(() => hooks.plugin_status!({ ...call, status: status as PluginStatus }), "plugin_status");
+    if (name === "community_status" || name === "plugin_status") {
+      const status = optionalString(raw.status);
+      if (status === null) return refuse(400, "invalid-request", `not a ${name} call`);
+      return answered(() => hooks[name]!({ ...call, status }), name);
     }
     if (name === "entitlement") {
       // Billing's signed statement, checked against billing's key: nothing else in the body is read.
@@ -595,7 +585,7 @@ function headersOf(incoming: IncomingHttpHeaders): Headers {
  */
 function pluginKey(options: PluginOptions, env: Record<string, string | undefined>, log: Logger): PluginSigningKey {
   const given = options.key?.privateKey ?? env.INITIATIVE_PLUGIN_PRIVATE_KEY;
-  if (given) return loadPrivateKey(pemText(given), options.key?.kid ?? env.INITIATIVE_PLUGIN_KEY_ID);
+  if (given) return loadPrivateKey(given, options.key?.kid ?? env.INITIATIVE_PLUGIN_KEY_ID);
   const dir = options.dataDir ?? env.INITIATIVE_PLUGIN_DATA_DIR ?? "data";
   const path = join(dir, "plugin-key.pem");
   if (!existsSync(path)) {
@@ -606,11 +596,6 @@ function pluginKey(options: PluginOptions, env: Record<string, string | undefine
     `signing with the key kept in ${path}: every replica must share it, or set INITIATIVE_PLUGIN_PRIVATE_KEY`
   );
   return loadPrivateKey(readFileSync(path, "utf-8"));
-}
-
-/** A PEM as written, with `\n` typed literally, or base64 of the PEM. */
-function pemText(raw: string): string {
-  return raw.includes("-----BEGIN") ? raw.replaceAll("\\n", "\n") : Buffer.from(raw, "base64").toString("utf-8");
 }
 
 /**

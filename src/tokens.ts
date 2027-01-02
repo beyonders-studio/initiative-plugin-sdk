@@ -2,7 +2,7 @@
  * Verifying the tokens Initiative signs when it reaches the plug-in.
  *
  * Both kinds are EdDSA JWTs (RFC 8037) signed with the deployment's Ed25519
- * key and published in its JWKS at `/api/v1/plugin-platform/jwks.json`:
+ * key and published in its JWKS ({@link JWKS_PATH}):
  *
  * - **Context token**, on every call to the plug-in (`Authorization: Bearer …`).
  *   Scope `endpoint` is a call to one endpoint, named by `endpoint_id`; scope
@@ -43,10 +43,10 @@ import type { ItemRef } from "./define.js";
  */
 export type ContextScope = "endpoint" | "lifecycle";
 
-/** Where the deployment publishes its verification keys. */
-export const JWKS_PATH = "/api/v1/plugin-platform/jwks.json";
+/** The path of the deployment's verification keys under its API base. */
+export const JWKS_PATH = "/plugin-platform/jwks.json";
 
-/** How long a fetched key set is reused before a refetch is considered. */
+/** How long a fetched key set is trusted. */
 export const JWKS_CACHE_SECONDS = 300;
 
 /**
@@ -72,11 +72,11 @@ export const HANDOFF_TOKEN_TYPE = "initiative-handoff+jwt";
 export const ID_TOKEN_TYPE = "JWT";
 
 /**
- * Where a community stands, as Initiative states it. Anything but `active`
- * means the community is paused: hold back work you would do on its behalf.
+ * Where a community stands, as Initiative states it. Anything but `active`,
+ * one not named here included, means the community is paused: hold back work
+ * you would do on its behalf.
  */
-export const COMMUNITY_STATUSES = ["active", "read_only", "suspended", "on_hold", "deleted"] as const;
-export type CommunityStatus = (typeof COMMUNITY_STATUSES)[number];
+export type CommunityStatus = "active" | "read_only" | "suspended" | "on_hold" | "deleted" | (string & {});
 
 /** What every token from Initiative is sent in. */
 export interface TokenEnvelope {
@@ -298,8 +298,9 @@ interface CacheEntry {
 /**
  * Fetches and caches a deployment's published verification keys.
  *
- * A set is reused for {@link JWKS_CACHE_SECONDS}. A `kid` it lacks, or a
- * signature none of its keys verifies, fetches it again, so a rotation
+ * A set is trusted for {@link JWKS_CACHE_SECONDS}, and past half of that the
+ * next call fetches it again without waiting for it. A `kid` it lacks, or a
+ * signature none of its keys verifies, fetches it again too, so a rotation
  * resolves without a restart, but never sooner than
  * {@link JWKS_REFETCH_SECONDS} after the last fetch: a stream of tokens naming
  * keys that do not exist cannot keep the cache busy, nor keep the real key
@@ -316,8 +317,6 @@ export class JwksCache {
       /** Milliseconds since the epoch. */
       now?: () => number;
       cacheSeconds?: number;
-      /** Which document to read. Defaults to {@link JWKS_PATH}. */
-      path?: string;
       /** How long one fetch may take. Default {@link JWKS_TIMEOUT_MS}. */
       timeoutMs?: number;
     } = {}
@@ -336,11 +335,12 @@ export class JwksCache {
   async keysFor(baseUrl: string, kid: string | undefined): Promise<KeyObject[]> {
     const document = this.document(baseUrl);
     const entry = this.cache.get(document);
-    const now = this.now();
     const ttl = (this.options.cacheSeconds ?? JWKS_CACHE_SECONDS) * 1000;
-    if (entry?.keys && now - entry.fetchedAt < ttl) {
-      const held = select(entry.keys, kid);
-      if (held.length) return held;
+    const age = this.now() - (entry?.fetchedAt ?? 0);
+    const held = age < ttl ? select(entry?.keys ?? [], kid) : [];
+    if (held.length) {
+      if (age > ttl / 2) void this.fetchSoon(document);
+      return held;
     }
     const keys = await this.fetchSoon(document);
     const found = select(keys ?? [], kid);
@@ -367,7 +367,7 @@ export class JwksCache {
   }
 
   private document(baseUrl: string): string {
-    return new URL(this.options.path ?? JWKS_PATH, baseUrl).toString();
+    return `${baseUrl.replace(/\/+$/, "")}${JWKS_PATH}`;
   }
 
   private now(): number {
@@ -404,7 +404,6 @@ export class JwksCache {
       redirect: "error",
       signal: AbortSignal.timeout(this.options.timeoutMs ?? JWKS_TIMEOUT_MS),
     });
-    if (response.status === 404) return [];
     if (!response.ok) {
       throw new ContextTokenError(`jwks fetch failed with ${response.status}`, "keys_unavailable");
     }
@@ -427,7 +426,7 @@ function select(keys: PublishedKey[], kid: string | undefined): KeyObject[] {
 export interface VerifyOptions {
   /** Your plug-in's public id. The audience must name it. */
   publicId: string;
-  /** The deployment, for key lookup: its origin or its API base. */
+  /** The deployment's API base as the plug-in reaches it: where its keys are read. */
   baseUrl: string;
   jwks: JwksCache;
   /** Defaults to {@link INITIATIVE_ISSUER}. */
@@ -635,8 +634,8 @@ function checkCommunity(claims: Pick<InitiativeTokenClaims, "community_ref" | "p
   if (claims.plugin_install_id !== undefined && !Number.isInteger(claims.plugin_install_id)) {
     throw new ContextTokenError("plugin_install_id is not an install", "claims");
   }
-  if (!COMMUNITY_STATUSES.includes(claims.community_status)) {
-    throw new ContextTokenError(`unknown community status ${String(claims.community_status)}`, "claims");
+  if (typeof claims.community_status !== "string" || !claims.community_status) {
+    throw new ContextTokenError("token does not say where the community stands", "claims");
   }
 }
 

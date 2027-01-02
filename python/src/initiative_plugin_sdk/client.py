@@ -53,6 +53,7 @@ from urllib.parse import quote, urlencode, urljoin, urlsplit
 
 import httpx2
 
+from initiative_plugin_sdk._inflight import share
 from initiative_plugin_sdk._jws import text, whole_number
 from initiative_plugin_sdk.keys import SigningKey, sign_jwt
 from initiative_plugin_sdk.statements import EntitlementStatements, Statement
@@ -243,7 +244,7 @@ class Initiative:
         self._owns_http = http is None
         self.http = http or new_http_client()
         self._cache: dict[Grant | None, AccessToken] = {}
-        self._inflight: dict[Grant | None, asyncio.Future[AccessToken]] = {}
+        self._inflight: dict[Grant | None, asyncio.Task[AccessToken]] = {}
         self._sign_in: SignIn | None = None
 
     async def aclose(self) -> None:
@@ -328,27 +329,7 @@ class Initiative:
         hit = self._cache.get(grant)
         if hit is not None and self.clock() < hit.expires_at - TOKEN_EXPIRY_SKEW_SECONDS:
             return hit
-        pending = self._inflight.get(grant)
-        if pending is not None:
-            return await asyncio.shield(pending)
-        future: asyncio.Future[AccessToken] = asyncio.get_running_loop().create_future()
-        self._inflight[grant] = future
-        try:
-            token = await self._issue(grant)
-        except BaseException as exc:
-            future.set_exception(exc)
-            # Retrieved here so a future nobody else awaited logs nothing.
-            future.exception()
-            raise
-        else:
-            now = self.clock()
-            for held in [held for held, cached in self._cache.items() if cached.expires_at <= now]:
-                del self._cache[held]
-            self._cache[grant] = token
-            future.set_result(token)
-            return token
-        finally:
-            del self._inflight[grant]
+        return await share(self._inflight, grant, lambda: self._issue(grant))
 
     def forget(self, grant: Grant | None) -> None:
         """Drop the cached token for ``grant``."""
@@ -480,13 +461,17 @@ class Initiative:
         body = await self.token_request(form)
         expires_in = whole_number(body.get("expires_in"))
         scope = body.get("scope")
-        return AccessToken(
+        now = self.clock()
+        for held in [held for held, cached in self._cache.items() if cached.expires_at <= now]:
+            del self._cache[held]
+        token = self._cache[grant] = AccessToken(
             token=body["access_token"],
             scopes=tuple(scope.split())
             if isinstance(scope, str)
             else (grant.scopes if grant else ()),
             expires_at=issued_at + (expires_in if expires_in and expires_in > 0 else 0),
         )
+        return token
 
     async def _request(
         self,

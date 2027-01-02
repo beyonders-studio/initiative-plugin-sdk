@@ -1,8 +1,8 @@
 {
-  "about": "Billing's signed entitlement statements, verified with billing's public key (`issuerKey`, SPKI PEM) for the listing `listingUid` and the community `communityRef`, the plug-in's own reference that the statement's `sub` must name. `expect` is acceptance, with the version and whether the community holds the plug-in, or refusal with the reason of the first check that fails. Billing numbers versions by the microsecond, so a version is a whole number from 1 to 2^53 − 1: a store must hold 64 bits.",
+  "about": "Billing's signed entitlement statements, verified with billing's public keys (`issuerKey`, SPKI PEMs one after another, as while billing changes its key) for the listing `listingUid` and the community `communityRef`, the plug-in's own reference that the statement's `sub` must name. `expect` is acceptance, with the version and whether the community holds the plug-in, or refusal with the reason of the first check that fails. Billing numbers versions by the microsecond, so a version is a whole number from 1 to 2^53 − 1: a store must hold 64 bits.",
   "listingUid": "K7M2QX8N4TVB9C",
   "communityRef": "gref_1",
-  "issuerKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA7IBMQBJu6+ZZbBFD2zpJnM+Xf1DAJo7wnKqqzlc7520=\n-----END PUBLIC KEY-----\n",
+  "issuerKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA19pOaUPpYdHb48IdTLdK2Y4HLtrbwvo3U5vwgt4SBDg=\n-----END PUBLIC KEY-----\n-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA7IBMQBJu6+ZZbBFD2zpJnM+Xf1DAJo7wnKqqzlc7520=\n-----END PUBLIC KEY-----\n",
   "cases": [
     {
       "name": "a statement",

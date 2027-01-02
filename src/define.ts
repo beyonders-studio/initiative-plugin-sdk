@@ -346,11 +346,10 @@ export interface CommunityStatusCall extends Call {
 
 /**
  * The plug-in's own state in a community, as the deployment's staff or its
- * billing service set it. A suspended plug-in is sent nothing, so `suspended`
- * is never one.
+ * billing service set it. Initiative may add one not named here. A suspended
+ * plug-in is sent nothing, so `suspended` is never one.
  */
-export const PLUGIN_STATUSES = ["active", "read_only", "on_hold", "deleted"] as const;
-export type PluginStatus = (typeof PLUGIN_STATUSES)[number];
+export type PluginStatus = "active" | "read_only" | "on_hold" | "deleted" | (string & {});
 
 /** What `plugin_status` is sent, whenever the plug-in's own state in the community changes. */
 export interface PluginStatusCall extends Call {
@@ -379,7 +378,7 @@ export interface EntitlementCall extends Call {
   values: Record<string, unknown>;
   /** False when billing says the community holds nothing of the plug-in now. */
   active: boolean;
-  /** Why, when billing says: `term_full` is a community billing gives no seat. */
+  /** Why, when billing says: a code of its own. */
   reason: string | null;
 }
 

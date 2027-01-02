@@ -1,8 +1,8 @@
-"""Compact JWS pieces: base64url without padding, and JSON segments.
+"""Compact JWS pieces: base64url without padding, JSON segments, and checking a
+signature.
 
 Every token in Initiative's protocol is a compact JWS signed with Ed25519
-(EdDSA, RFC 8037). Signatures are deterministic, so there is nothing here but
-encoding.
+(EdDSA, RFC 8037).
 """
 
 from __future__ import annotations
@@ -10,7 +10,11 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+from collections.abc import Iterable
 from typing import Any
+
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 
 def b64url_encode(data: bytes) -> str:
@@ -34,6 +38,17 @@ def json_segment(text: str) -> Any:
         return json.loads(b64url_decode(text).decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
         raise ValueError("not JSON") from exc
+
+
+def signed_by(keys: Iterable[Ed25519PublicKey], header: str, payload: str, signature: str) -> bool:
+    """Whether one of ``keys`` signed a JWS, given as its three parts."""
+    for key in keys:
+        try:
+            key.verify(b64url_decode(signature), f"{header}.{payload}".encode("ascii"))
+            return True
+        except (InvalidSignature, ValueError):
+            continue
+    return False
 
 
 def encode_segment(value: Any) -> str:

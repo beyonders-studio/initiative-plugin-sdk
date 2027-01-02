@@ -1,4 +1,4 @@
-"""Sign in with Initiative: a renewal's ID token carries no nonce."""
+"""Sign in with Initiative: a renewal is for the same sign-in, with no nonce."""
 
 from __future__ import annotations
 
@@ -64,7 +64,7 @@ def initiative(id_token_claims: dict[str, Any]) -> Initiative:
 
 
 async def test_a_renewal_answers_the_claims_as_they_stand() -> None:
-    signed_in = await initiative({}).sign_in.refresh("first")
+    signed_in = await initiative({}).sign_in.refresh("first", sign_in="sign-in-1")
     [community] = signed_in.claims.communities
     assert (signed_in.claims.sign_in, community.member, signed_in.refresh_token) == (
         "sign-in-1",
@@ -73,7 +73,8 @@ async def test_a_renewal_answers_the_claims_as_they_stand() -> None:
     )
 
 
-async def test_a_renewal_answered_with_a_nonce_is_refused() -> None:
+@pytest.mark.parametrize("claims", [{"nonce": "the-sign-ins-own"}, {"sub": "sign-in-2"}])
+async def test_a_renewal_with_a_nonce_or_another_sign_in_is_refused(claims: dict[str, str]) -> None:
     with pytest.raises(SignInError) as refused:
-        await initiative({"nonce": "the-sign-ins-own"}).sign_in.refresh("first")
+        await initiative(claims).sign_in.refresh("first", sign_in="sign-in-1")
     assert refused.value.error == "invalid_response"

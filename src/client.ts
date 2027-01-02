@@ -69,9 +69,6 @@ export {
   ENTITLEMENT_ISSUER_KEY_ENV,
   EntitlementStatementError,
   EntitlementStatements,
-  entitlementMetrics,
-  entitlementMetricsText,
-  type EntitlementMetrics,
   type EntitlementRefusal,
   type EntitlementStatementsOptions,
 } from "./statements.js";
@@ -249,7 +246,7 @@ export interface Entitlement {
   values: Record<string, unknown>;
   /** False when billing says the community holds nothing of the plug-in now. */
   active: boolean;
-  /** Why, when billing says: `term_full` is a community billing gives no seat. */
+  /** Why, when billing says: a code of its own. */
   reason: string | null;
 }
 

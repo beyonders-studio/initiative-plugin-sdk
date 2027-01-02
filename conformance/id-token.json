@@ -221,8 +221,70 @@
       }
     },
     {
-      "name": "an unknown community status",
+      "name": "a community status added since",
       "token": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsImtpZCI6InBsYXRmb3JtLTEifQ.eyJqdGkiOiJqdGktaWQiLCJpc3MiOiJodHRwczovL2luaXRpYXRpdmUuZXhhbXBsZS5jb20iLCJhdWQiOiJhY21lLnRyYWNrZXIiLCJpYXQiOjE3ODAwMDAwMDAsImV4cCI6MTc4MDAwMDYwMCwic3ViIjoic2lnbi1pbi0xIiwibm9uY2UiOiJub25jZS0xIiwiYXV0aF90aW1lIjoxNzc5OTk5OTQwLCJjb21tdW5pdGllcyI6W3sic3ViIjoidXJlZl9hbGljZV92IiwiY29tbXVuaXR5X3JlZiI6ImdyZWZfMiIsImNvbW11bml0eV9uYW1lIjoiVmFsbGFraSIsImNvbW11bml0eV9zdGF0dXMiOiJyZWFkX29ubHkiLCJwbHVnaW5faW5zdGFsbF9pZCI6Miwic3VyZmFjZV9pZCI6ImJvYXJkIiwiY29tbXVuaXR5X2FkbWluIjpmYWxzZSwicGxhY2VzIjpbeyJpbml0aWF0aXZlX2lkIjo5LCJpbml0aWF0aXZlX25hbWUiOiJUb3duIiwiaW5pdGlhdGl2ZV9tb2RlcmF0b3IiOmZhbHNlLCJwZXJtaXNzaW9ucyI6WyJ1c2UiXX1dfSx7InN1YiI6InVyZWZfYWxpY2UiLCJjb21tdW5pdHlfcmVmIjoiZ3JlZl8xIiwiY29tbXVuaXR5X25hbWUiOiJCYXJvdmlhIiwiY29tbXVuaXR5X3N0YXR1cyI6ImFyY2hpdmVkIiwicGx1Z2luX2luc3RhbGxfaWQiOjEsInN1cmZhY2VfaWQiOiJib2FyZCIsImNvbW11bml0eV9hZG1pbiI6dHJ1ZSwicGxhY2VzIjpbeyJwZXJtaXNzaW9ucyI6WyJ1c2UiXX0seyJpbml0aWF0aXZlX2lkIjo0LCJpbml0aWF0aXZlX25hbWUiOiJDYXN0bGUiLCJpbml0aWF0aXZlX21vZGVyYXRvciI6dHJ1ZSwicGVybWlzc2lvbnMiOlsidXNlIiwiZWRpdCJdfV19XX0.7Fkhc5R81KI3ADMeJIFi_4fDhgb_tGeZA1ymK59xPpXq9py3lz58AxskoNu6A2cn_Iq7ddTpN83Uat4Q1VEQCg",
+      "nonce": "nonce-1",
+      "expect": {
+        "ok": true,
+        "claims": {
+          "sign_in": "sign-in-1",
+          "nonce": "nonce-1",
+          "auth_time": 1779999940,
+          "communities": [
+            {
+              "member": "uref_alice_v",
+              "community_ref": "gref_2",
+              "community_name": "Vallaki",
+              "community_status": "read_only",
+              "plugin_install_id": 2,
+              "page": "board",
+              "community_admin": false,
+              "places": [
+                {
+                  "initiative_id": 9,
+                  "initiative_name": "Town",
+                  "initiative_moderator": false,
+                  "permissions": [
+                    "use"
+                  ]
+                }
+              ]
+            },
+            {
+              "member": "uref_alice",
+              "community_ref": "gref_1",
+              "community_name": "Barovia",
+              "community_status": "archived",
+              "plugin_install_id": 1,
+              "page": "board",
+              "community_admin": true,
+              "places": [
+                {
+                  "initiative_id": null,
+                  "initiative_name": null,
+                  "initiative_moderator": false,
+                  "permissions": [
+                    "use"
+                  ]
+                },
+                {
+                  "initiative_id": 4,
+                  "initiative_name": "Castle",
+                  "initiative_moderator": true,
+                  "permissions": [
+                    "use",
+                    "edit"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a community with no status",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsImtpZCI6InBsYXRmb3JtLTEifQ.eyJqdGkiOiJqdGktaWQiLCJpc3MiOiJodHRwczovL2luaXRpYXRpdmUuZXhhbXBsZS5jb20iLCJhdWQiOiJhY21lLnRyYWNrZXIiLCJpYXQiOjE3ODAwMDAwMDAsImV4cCI6MTc4MDAwMDYwMCwic3ViIjoic2lnbi1pbi0xIiwibm9uY2UiOiJub25jZS0xIiwiYXV0aF90aW1lIjoxNzc5OTk5OTQwLCJjb21tdW5pdGllcyI6W3sic3ViIjoidXJlZl9hbGljZV92IiwiY29tbXVuaXR5X3JlZiI6ImdyZWZfMiIsImNvbW11bml0eV9uYW1lIjoiVmFsbGFraSIsImNvbW11bml0eV9zdGF0dXMiOiJyZWFkX29ubHkiLCJwbHVnaW5faW5zdGFsbF9pZCI6Miwic3VyZmFjZV9pZCI6ImJvYXJkIiwiY29tbXVuaXR5X2FkbWluIjpmYWxzZSwicGxhY2VzIjpbeyJpbml0aWF0aXZlX2lkIjo5LCJpbml0aWF0aXZlX25hbWUiOiJUb3duIiwiaW5pdGlhdGl2ZV9tb2RlcmF0b3IiOmZhbHNlLCJwZXJtaXNzaW9ucyI6WyJ1c2UiXX1dfSx7InN1YiI6InVyZWZfYWxpY2UiLCJjb21tdW5pdHlfcmVmIjoiZ3JlZl8xIiwiY29tbXVuaXR5X25hbWUiOiJCYXJvdmlhIiwicGx1Z2luX2luc3RhbGxfaWQiOjEsInN1cmZhY2VfaWQiOiJib2FyZCIsImNvbW11bml0eV9hZG1pbiI6dHJ1ZSwicGxhY2VzIjpbeyJwZXJtaXNzaW9ucyI6WyJ1c2UiXX0seyJpbml0aWF0aXZlX2lkIjo0LCJpbml0aWF0aXZlX25hbWUiOiJDYXN0bGUiLCJpbml0aWF0aXZlX21vZGVyYXRvciI6dHJ1ZSwicGVybWlzc2lvbnMiOlsidXNlIiwiZWRpdCJdfV19XX0.PetxJ3gw9uBO5neqoN5WxsyJuQweB5Enf1UIXg---Urnd3NK2ibpNx9dnLGq8DalW5g8b52n9a2a55wwfUk_Dg",
       "nonce": "nonce-1",
       "expect": {
         "ok": false,

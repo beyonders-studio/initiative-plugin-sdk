@@ -49,7 +49,7 @@ async def open_tickets(call: EndpointCall) -> dict:
 
 
 platform = Platform(
-    verifier=TokenVerifier(public_id="acme.tracker", base_url="http://initiative:8173"),
+    verifier=TokenVerifier(public_id="acme.tracker", base_url="http://initiative:8173/api/v1"),
     spent=my_spent_tokens,  # shared by every replica: see below
     hooks={"installed": installed},
     endpoints={"plugin.acme.tracker.open-tickets": open_tickets},
@@ -73,9 +73,9 @@ ON CONFLICT (jti) DO NOTHING RETURNING jti
 
 The `entitlement` hook's statement is checked with billing's key and for the
 community the hook's token names: a statement whose `sub` is another
-community's is answered 422 `community` and never reaches the handler. To
-check one yourself, `EntitlementStatements.verify(statement,
-community_ref=...)`.
+community's is answered 422 `statement-refused`, with `community` as its
+`detail`, and never reaches the handler. To check one yourself,
+`EntitlementStatements.verify(statement, community_ref=...)`.
 
 The `setup` hook (a connection's wizard, [Hooks](../docs/hooks.md#after-connecting))
 is handed its `answers` as `call.answers`, `None` when Initiative asks what to

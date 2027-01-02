@@ -121,6 +121,17 @@ async def test_caches_tokens_and_shares_one_request_between_callers(
     assert initiative.issued == 2
 
 
+async def test_a_cancelled_caller_leaves_the_token_request_to_the_others(
+    initiative: Initiative_,
+) -> None:
+    sdk = initiative.initiative()
+    first, second = (asyncio.create_task(sdk.token(None)) for _ in range(2))
+    await asyncio.sleep(0)
+    first.cancel()
+    assert (await second).token == "token-1"
+    assert first.cancelled()
+
+
 async def test_drops_expired_tokens_from_the_cache(initiative: Initiative_) -> None:
     initiative.routes["GET /api/v1/c/0/projects/"] = httpx2.Response(200, json=[])
     sdk = initiative.initiative()

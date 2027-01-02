@@ -1,7 +1,7 @@
 """Verifying the tokens Initiative signs when it reaches the plug-in.
 
 Every kind is an EdDSA JWT (RFC 8037) signed with the deployment's Ed25519 key
-and published in its JWKS at ``/api/v1/plugin-platform/jwks.json``:
+and published in its JWKS (:data:`JWKS_PATH`):
 
 * the **context token**, on every call to the plug-in. Scope ``endpoint`` is a
   call to one endpoint (``endpoint_id``); scope ``lifecycle`` a call to one hook
@@ -33,23 +33,29 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
-from urllib.parse import urljoin
 
 import httpx2
-from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from initiative_plugin_sdk._jws import b64url_decode, json_segment, text, whole_number
+from initiative_plugin_sdk._inflight import share
+from initiative_plugin_sdk._jws import (
+    b64url_decode,
+    json_segment,
+    signed_by,
+    text,
+    whole_number,
+)
 
 logger = logging.getLogger(__name__)
 
-#: Where the deployment publishes its verification keys.
-JWKS_PATH = "/api/v1/plugin-platform/jwks.json"
-#: How long a fetched key set is reused before a refetch is considered.
+#: The path of the deployment's verification keys under its API base.
+JWKS_PATH = "/plugin-platform/jwks.json"
+#: How long a fetched key set is trusted.
 JWKS_CACHE_SECONDS = 300
 #: The least time between two fetches of a key set that a miss, a signature
 #: that did not verify, or a failed fetch may start.
@@ -71,8 +77,6 @@ HANDOFF_TOKEN_TYPE = "initiative-handoff+jwt"
 #: ``typ`` on an ID token from Sign in with Initiative.
 ID_TOKEN_TYPE = "JWT"
 
-#: Where a community stands. Anything but ``active`` means it is paused.
-COMMUNITY_STATUSES = frozenset({"active", "read_only", "suspended", "on_hold", "deleted"})
 #: Whose behalf another plug-in's call is on.
 ACTOR_KINDS = frozenset({"installation", "member"})
 #: The kinds of item an action runs on.
@@ -136,7 +140,9 @@ class TokenClaims:
     community_ref: str
     #: The installation; a reinstall changes it, so never key anything on it.
     plugin_install_id: int | None
-    #: Where the community stands now.
+    #: Where the community stands now: ``active``, ``read_only``, ``suspended``,
+    #: ``on_hold`` or ``deleted``. Anything but ``active``, one not named here
+    #: included, means it is paused: hold back work done on its behalf.
     community_status: str
     #: The verified claims, whole.
     raw: Mapping[str, Any] = field(repr=False)
@@ -268,11 +274,15 @@ class MemorySpentTokens:
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
         self._clock = clock
         self._spent: dict[str, int] = {}
+        self._swept_at = 0
 
     async def spend(self, jti: str, until: int, *, community_ref: str = "") -> bool:
         now = int(self._clock())
-        for held in [held for held, expires in self._spent.items() if expires < now]:
-            del self._spent[held]
+        # A sweep reads every token held, so at most one a second.
+        if now != self._swept_at:
+            self._swept_at = now
+            for held in [held for held, expires in self._spent.items() if expires < now]:
+                del self._spent[held]
         if jti in self._spent:
             return False
         self._spent[jti] = until
@@ -292,16 +302,16 @@ class _PublishedKey:
 @dataclass
 class _Entry:
     keys: list[_PublishedKey] | None = None
-    fetched_at: float = 0.0
-    attempted_at: float = 0.0
-    inflight: asyncio.Future[list[_PublishedKey] | None] | None = None
+    fetched_at: float = -math.inf
+    attempted_at: float = -math.inf
 
 
 class JwksCache:
     """Fetches and caches a deployment's published verification keys.
 
-    A set is reused for :data:`JWKS_CACHE_SECONDS`. A ``kid`` it lacks, or a
-    signature none of its keys verifies, fetches it again, but never sooner
+    A set is trusted for :data:`JWKS_CACHE_SECONDS`, and past half of that the
+    next call fetches it again without waiting for it. A ``kid`` it lacks, or a
+    signature none of its keys verifies, fetches it again too, but never sooner
     than :data:`JWKS_REFETCH_SECONDS` after the last fetch, so a stream of
     tokens naming keys that do not exist can neither keep it busy nor keep
     the real key out. A fetch that fails keeps the set already held and is
@@ -314,66 +324,54 @@ class JwksCache:
         *,
         clock: Callable[[], float] = time.time,
         cache_seconds: float = JWKS_CACHE_SECONDS,
-        path: str = JWKS_PATH,
         timeout: float = JWKS_TIMEOUT_SECONDS,
     ) -> None:
         self._http = http
         self._clock = clock
         self._cache_seconds = cache_seconds
-        self._path = path
         self._timeout = timeout
         self._entries: dict[str, _Entry] = {}
-
-    def _document(self, base_url: str) -> str:
-        return urljoin(base_url, self._path)
+        self._inflight: dict[str, asyncio.Task[None]] = {}
 
     async def keys_for(self, base_url: str, kid: str | None) -> list[Ed25519PublicKey]:
         """The keys a token naming ``kid`` may be signed with: the one published
         under it, or, for a token naming none, every key. Never empty."""
-        document = self._document(base_url)
-        entry = self._entries.get(document)
-        if (
-            entry
-            and entry.keys is not None
-            and self._clock() - entry.fetched_at < self._cache_seconds
-        ):
-            held = _select(entry.keys, kid)
-            if held:
-                return held
-        keys = await self._fetch_soon(document)
-        found = _select(keys or [], kid)
-        if found:
+        document, entry = self._entry(base_url)
+        age = self._clock() - entry.fetched_at
+        if age < self._cache_seconds and (held := _select(entry.keys, kid)):
+            if age > self._cache_seconds / 2:
+                self._fetch_soon(document, entry)
+            return held
+        await self._fetch_soon(document, entry)
+        if found := _select(entry.keys, kid):
             return found
-        if keys is None:
+        if entry.keys is None:
             raise TokenRefused(f"{document} could not be fetched", "keys_unavailable")
-        if not keys:
+        if not entry.keys:
             raise TokenRefused(f"{document} published no keys", "key")
         raise TokenRefused(f"no verification key published for kid {kid or '(none)'}", "key")
 
     async def refresh(self, base_url: str) -> bool:
         """Fetch the set again when the last fetch was at least
         :data:`JWKS_REFETCH_SECONDS` ago, answering whether a newer set is held."""
-        document = self._document(base_url)
-        before = self._entries.get(document)
-        fetched_before = before.fetched_at if before else None
-        await self._fetch_soon(document)
-        after = self._entries.get(document)
-        return after is not None and after.fetched_at != fetched_before
+        document, entry = self._entry(base_url)
+        before = entry.fetched_at
+        await self._fetch_soon(document, entry)
+        return entry.fetched_at != before
 
-    async def _fetch_soon(self, document: str) -> list[_PublishedKey] | None:
-        entry = self._entries.get(document)
-        if entry is not None and entry.inflight is not None:
-            return await asyncio.shield(entry.inflight)
+    def _entry(self, base_url: str) -> tuple[str, _Entry]:
+        document = f"{base_url.rstrip('/')}{JWKS_PATH}"
+        return document, self._entries.setdefault(document, _Entry())
+
+    def _fetch_soon(self, document: str, entry: _Entry) -> asyncio.Future[None]:
+        """Fetch the set again, unless a fetch was started too recently."""
+        return share(self._inflight, document, lambda: self._fetch(document, entry))
+
+    async def _fetch(self, document: str, entry: _Entry) -> None:
         now = self._clock()
-        if entry is not None and now - entry.attempted_at < JWKS_REFETCH_SECONDS:
-            return entry.keys
-        if entry is None:
-            entry = self._entries[document] = _Entry()
+        if now - entry.attempted_at < JWKS_REFETCH_SECONDS:
+            return
         entry.attempted_at = now
-        future: asyncio.Future[list[_PublishedKey] | None] = (
-            asyncio.get_running_loop().create_future()
-        )
-        entry.inflight = future
         try:
             entry.keys = await self._load(document)
             entry.fetched_at = now
@@ -381,20 +379,15 @@ class JwksCache:
             # The deployment's key rarely changes, and refusing every call while
             # its key set is briefly unreachable helps nobody.
             logger.warning("could not fetch Initiative's keys from %s: %s", document, exc)
-        finally:
-            entry.inflight = None
-            future.set_result(entry.keys)
-        return entry.keys
 
     async def _load(self, document: str) -> list[_PublishedKey]:
+        # Keys are read only from the deployment's own address, so no redirect is followed.
         if self._http is None:
             async with httpx2.AsyncClient(timeout=self._timeout) as http:
-                response = await http.get(document)
+                response = await http.get(document, follow_redirects=False)
         else:
-            response = await self._http.get(document, timeout=self._timeout)
-        if response.status_code == 404:
-            return []
-        if response.is_error:
+            response = await self._http.get(document, timeout=self._timeout, follow_redirects=False)
+        if not response.is_success:
             raise TokenRefused(f"jwks fetch failed with {response.status_code}", "keys_unavailable")
         document_body = response.json()
         keys: list[_PublishedKey] = []
@@ -412,8 +405,8 @@ class JwksCache:
         return keys
 
 
-def _select(keys: list[_PublishedKey], kid: str | None) -> list[Ed25519PublicKey]:
-    return [published.key for published in keys if kid is None or published.kid == kid]
+def _select(keys: list[_PublishedKey] | None, kid: str | None) -> list[Ed25519PublicKey]:
+    return [published.key for published in keys or [] if kid is None or published.kid == kid]
 
 
 # --------------------------------------------------------------------------
@@ -423,8 +416,8 @@ def _select(keys: list[_PublishedKey], kid: str | None) -> list[Ed25519PublicKey
 class TokenVerifier:
     """Verifies Initiative's tokens for one plug-in on one deployment.
 
-    ``base_url`` is the deployment as the plug-in reaches it (its origin or
-    its API base): where its keys are read."""
+    ``base_url`` is the deployment's API base as the plug-in reaches it: where
+    its keys are read."""
 
     def __init__(
         self,
@@ -510,10 +503,9 @@ class TokenVerifier:
         parts = token.split(".") if isinstance(token, str) else []
         if len(parts) != 3:
             raise TokenRefused("not a JWT", "malformed")
-        raw_header, raw_payload, raw_signature = parts
         try:
-            header = json_segment(raw_header)
-            payload = json_segment(raw_payload)
+            header = json_segment(parts[0])
+            payload = json_segment(parts[1])
         except ValueError:
             raise TokenRefused("not a JWT", "malformed") from None
         if not isinstance(header, dict) or not isinstance(payload, dict):
@@ -526,26 +518,11 @@ class TokenVerifier:
         if kid is not None and text(kid) is None:
             raise TokenRefused("token names no key", "malformed")
 
-        try:
-            signature = b64url_decode(raw_signature)
-        except ValueError:
-            signature = b""
-        signing_input = f"{raw_header}.{raw_payload}".encode("ascii", errors="replace")
-
-        def verifies(keys: list[Ed25519PublicKey]) -> bool:
-            for key in keys:
-                try:
-                    key.verify(signature, signing_input)
-                    return True
-                except InvalidSignature:
-                    continue
-            return False
-
-        if not verifies(await self.jwks.keys_for(self.base_url, kid)):
+        if not signed_by(await self.jwks.keys_for(self.base_url, kid), *parts):
             # A deployment that rotated its key without a key id signs with a
             # key the held set lacks: look once more, no sooner than allowed.
             fetched = await self.jwks.refresh(self.base_url)
-            if not fetched or not verifies(await self.jwks.keys_for(self.base_url, kid)):
+            if not fetched or not signed_by(await self.jwks.keys_for(self.base_url, kid), *parts):
                 raise TokenRefused("signature did not verify", "signature")
 
         if payload.get("aud") != audience:
@@ -579,9 +556,9 @@ def _community(claims: Mapping[str, Any]) -> dict[str, Any]:
         raise TokenRefused("token names no community")
     if "plugin_install_id" in claims and whole_number(claims["plugin_install_id"]) is None:
         raise TokenRefused("plugin_install_id is not an install")
-    status = claims.get("community_status")
-    if status not in COMMUNITY_STATUSES:
-        raise TokenRefused(f"unknown community status {status}")
+    status = text(claims.get("community_status"))
+    if status is None:
+        raise TokenRefused("token does not say where the community stands")
     return {
         "community_ref": community_ref,
         "plugin_install_id": whole_number(claims.get("plugin_install_id")),

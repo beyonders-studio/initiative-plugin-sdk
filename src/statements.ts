@@ -15,11 +15,12 @@
  *
  * A statement is checked in this order, and refused at the first failure:
  *
- * 1. the issuer key is configured and is Ed25519 (otherwise every statement is
- *    refused, and why is logged once);
+ * 1. a key is configured and every key is Ed25519 (otherwise every statement
+ *    is refused, and why is logged once);
  * 2. the header's `alg` is `EdDSA` and its `typ` is
  *    `initiative-entitlement+jwt`, exactly: the header never picks the algorithm;
- * 3. the Ed25519 signature over the JWS signing input;
+ * 3. the Ed25519 signature over the JWS signing input, by any of the keys:
+ *    there are two while billing changes its key;
  * 4. `iss` is `initiative-billing` and `listing_uid` is the plug-in's own uid;
  * 5. `sub` is the community the statement is checked for: the hook's or the
  *    call's `community_ref`;
@@ -27,9 +28,8 @@
  *
  * Only then are `version` and `values` handed on, taken from the verified
  * claims and nothing else, with `active` and `reason` read from the values:
- * a community billing gives no seat has `values: {"active": false, "reason":
- * "term_full"}`. `active` is false only when `values.active` is, and `reason`
- * is `values.reason` when it is a string.
+ * `active` is false only when `values.active` is, and `reason` is
+ * `values.reason` when it is a string.
  *
  * Billing learns the plug-in's reference for a community from Initiative the
  * first time it signs for it, and keeps it: a statement signed for one
@@ -37,6 +37,8 @@
  */
 
 import { createPublicKey, verify, type KeyObject } from "node:crypto";
+
+import { pemText } from "./keys.js";
 
 /** The environment variable the deployment fills with billing's statement key (SPKI PEM). */
 export const ENTITLEMENT_ISSUER_KEY_ENV = "INITIATIVE_ENTITLEMENT_ISSUER_KEY_PEM";
@@ -47,11 +49,11 @@ export const ENTITLEMENT_ISSUER = "initiative-billing";
 /** A statement's JOSE `typ`. */
 export const ENTITLEMENT_STATEMENT_TYPE = "initiative-entitlement+jwt";
 
-/** Why a statement was refused. Each is counted as `refused-<reason>`. */
+/** Why a statement was refused. */
 export type EntitlementRefusal =
   /** No issuer key is configured: the deployment runs no billing. */
   | "no-key"
-  /** The configured issuer key is not an Ed25519 public key. */
+  /** What is configured is not one or more Ed25519 public keys. */
   | "bad-key"
   /** Not a compact JWS with a JSON header. */
   | "malformed"
@@ -72,14 +74,14 @@ const REASONS: Record<EntitlementRefusal, string> = {
   malformed: "the statement is not a compact JWS",
   alg: "the statement is not signed EdDSA",
   typ: `the statement's typ is not ${ENTITLEMENT_STATEMENT_TYPE}`,
-  signature: "the statement's signature does not verify under the issuer key",
+  signature: "the statement's signature does not verify under an issuer key",
   iss: `the statement is not issued by ${ENTITLEMENT_ISSUER}`,
   listing: "the statement is for another plug-in",
   community: "the statement is for another community",
   claims: "the statement's version or values are not well formed",
 };
 
-/** A refused statement: `reason` is the counted outcome, `message` says it in words. */
+/** A refused statement: `reason` names the first check that failed, `message` says it in words. */
 export class EntitlementStatementError extends Error {
   constructor(readonly reason: EntitlementRefusal) {
     super(REASONS[reason]);
@@ -95,10 +97,7 @@ export interface VerifiedEntitlement {
   values: Record<string, unknown>;
   /** False when billing says the community holds nothing of the plug-in now. */
   active: boolean;
-  /**
-   * Why, when billing says: `term_full` is a community billing gives no seat.
-   * Show "the deployment's plan is full; ask its owners" in place of working.
-   */
+  /** Why, when billing says: a code of its own. */
   reason: string | null;
 }
 
@@ -106,9 +105,9 @@ export interface EntitlementStatementsOptions {
   /** The plug-in's own listing uid; a statement for any other is refused. */
   listingUid: string;
   /**
-   * Billing's statement key, SPKI PEM (a PEM with literal `\n` or base64 of the
-   * PEM also do). Default: {@link ENTITLEMENT_ISSUER_KEY_ENV}. Absent, every
-   * statement is refused.
+   * Billing's statement keys, SPKI PEMs one after another (a PEM with literal
+   * `\n` or base64 of the PEM also do). Default:
+   * {@link ENTITLEMENT_ISSUER_KEY_ENV}. Absent, every statement is refused.
    */
   issuerKeyPem?: string | null;
   /** Where the one warning about a missing or unusable key goes. Default: `console.warn`. */
@@ -121,7 +120,7 @@ export interface EntitlementStatementsOptions {
  * `client.entitlement()`.
  */
 export class EntitlementStatements {
-  private readonly key: KeyObject | EntitlementRefusal;
+  private readonly keys: KeyObject[] | EntitlementRefusal;
   private readonly listingUid: string;
   private readonly warn: (message: string) => void;
   private warned = false;
@@ -131,7 +130,7 @@ export class EntitlementStatements {
     this.listingUid = options.listingUid;
     this.warn = options.warn ?? ((message) => console.warn(message));
     const pem = options.issuerKeyPem === undefined ? process.env[ENTITLEMENT_ISSUER_KEY_ENV] : options.issuerKeyPem;
-    this.key = issuerKey(pem);
+    this.keys = issuerKeys(pem);
   }
 
   /**
@@ -141,25 +140,12 @@ export class EntitlementStatements {
    * when it is refused.
    */
   verify(statement: unknown, communityRef: string): VerifiedEntitlement {
-    let verified: VerifiedEntitlement;
-    try {
-      verified = this.check(statement, communityRef);
-    } catch (error) {
-      if (error instanceof EntitlementStatementError) count(`refused-${error.reason}`);
-      throw error;
-    }
-    count("applied");
-    noteAllowance(this.listingUid, communityRef, verified.values);
-    return verified;
-  }
-
-  private check(statement: unknown, communityRef: string): VerifiedEntitlement {
-    if (typeof this.key === "string") {
+    if (typeof this.keys === "string") {
       if (!this.warned) {
         this.warned = true;
-        this.warn(`entitlement statements are all refused: ${REASONS[this.key]}`);
+        this.warn(`entitlement statements are all refused: ${REASONS[this.keys]}`);
       }
-      throw new EntitlementStatementError(this.key);
+      throw new EntitlementStatementError(this.keys);
     }
     const parts = typeof statement === "string" ? statement.split(".") : [];
     // The signature may be empty here, as an unsigned (`alg: none`) token's is: the alg check refuses it by name.
@@ -170,8 +156,9 @@ export class EntitlementStatements {
     if (!isRecord(header)) throw new EntitlementStatementError("malformed");
     if (header.alg !== "EdDSA") throw new EntitlementStatementError("alg");
     if (header.typ !== ENTITLEMENT_STATEMENT_TYPE) throw new EntitlementStatementError("typ");
+    const input = Buffer.from(`${parts[0]}.${parts[1]}`);
     const signature = Buffer.from(parts[2], "base64url");
-    if (!verify(null, Buffer.from(`${parts[0]}.${parts[1]}`), this.key, signature)) {
+    if (!this.keys.some((key) => verify(null, input, key, signature))) {
       throw new EntitlementStatementError("signature");
     }
     const claims = jsonOf(parts[1]);
@@ -195,12 +182,13 @@ export class EntitlementStatements {
   }
 }
 
-function issuerKey(pem: string | null | undefined): KeyObject | EntitlementRefusal {
+/** Every key configured. One that cannot be read refuses them all: skipped, nobody would know until billing signed with it. */
+function issuerKeys(pem: string | null | undefined): KeyObject[] | EntitlementRefusal {
   if (!pem) return "no-key";
   try {
-    const text = pem.includes("-----BEGIN") ? pem.replaceAll("\\n", "\n") : Buffer.from(pem, "base64").toString("utf-8");
-    const key = createPublicKey(text);
-    return key.asymmetricKeyType === "ed25519" ? key : "bad-key";
+    const [, ...blocks] = pemText(pem).split("-----BEGIN ");
+    const keys = blocks.map((block) => createPublicKey(`-----BEGIN ${block}`));
+    return keys.length && keys.every((key) => key.asymmetricKeyType === "ed25519") ? keys : "bad-key";
   } catch {
     return "bad-key";
   }
@@ -216,65 +204,4 @@ function jsonOf(part: string): unknown {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-// Metrics, for alerts only: nothing here refuses a statement.
-
-const outcomes = new Map<string, number>();
-let unlimitedGrants = 0;
-/** Whether each community's last verified statement granted an unlimited allowance, by listing and community. */
-const unlimited = new Map<string, boolean>();
-
-function count(outcome: string): void {
-  outcomes.set(outcome, (outcomes.get(outcome) ?? 0) + 1);
-}
-
-/**
- * Count a grant of an unlimited allowance (`monthly_allowance` null) for a
- * community whose last statement this process saw did not grant one. The
- * memory is the process's own, so the first statement after a start counts
- * when it grants one.
- */
-function noteAllowance(listingUid: string, communityRef: string, values: Record<string, unknown>): void {
-  const key = `${listingUid}\u0000${communityRef}`;
-  const isUnlimited = "monthly_allowance" in values && values.monthly_allowance === null;
-  if (isUnlimited && unlimited.get(key) !== true) unlimitedGrants += 1;
-  unlimited.set(key, isUnlimited);
-}
-
-/** What the process has counted of entitlement statements since it started. */
-export interface EntitlementMetrics {
-  /** Statements by outcome: `applied`, or `refused-<reason>`. */
-  statements: Record<string, number>;
-  /** Grants of an unlimited allowance to a community that did not have one. */
-  unlimitedGrants: number;
-}
-
-/** A snapshot of the entitlement statement counters, for the plug-in's metrics endpoint. */
-export function entitlementMetrics(): EntitlementMetrics {
-  return { statements: Object.fromEntries([...outcomes].sort(([a], [b]) => a.localeCompare(b))), unlimitedGrants };
-}
-
-/**
- * The same counters in the Prometheus text format, to append to what the
- * plug-in's metrics endpoint serves:
- *
- * - `initiative_plugin_entitlement_statements_total{outcome="…"}`
- * - `initiative_plugin_entitlement_unlimited_grants_total`
- *
- * Alert on any `refused-*` and on any rise in unlimited grants.
- */
-export function entitlementMetricsText(): string {
-  const { statements, unlimitedGrants: grants } = entitlementMetrics();
-  const lines = [
-    "# HELP initiative_plugin_entitlement_statements_total Entitlement statements, by outcome.",
-    "# TYPE initiative_plugin_entitlement_statements_total counter",
-    ...Object.entries(statements).map(
-      ([outcome, value]) => `initiative_plugin_entitlement_statements_total{outcome="${outcome}"} ${value}`
-    ),
-    "# HELP initiative_plugin_entitlement_unlimited_grants_total Grants of an unlimited allowance to a community that did not have one.",
-    "# TYPE initiative_plugin_entitlement_unlimited_grants_total counter",
-    `initiative_plugin_entitlement_unlimited_grants_total ${grants}`,
-  ];
-  return `${lines.join("\n")}\n`;
 }

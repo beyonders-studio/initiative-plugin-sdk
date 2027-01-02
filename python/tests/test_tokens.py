@@ -3,6 +3,7 @@ cache busy, a failed fetch keeps the keys held."""
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import httpx2
@@ -18,7 +19,7 @@ from initiative_plugin_sdk.tokens import (
     audience_for,
 )
 
-BASE = "https://initiative.example.com"
+BASE = "https://initiative.example.com/api/v1"
 NOW = 1_780_000_000
 PLATFORM = generate_key("platform-1")
 
@@ -89,8 +90,23 @@ async def test_a_rotation_resolves_but_no_sooner_than_30_s_after_the_last_fetch(
     assert keys.fetches == 2
 
 
-async def test_a_failed_fetch_keeps_the_keys_held_and_is_not_retried_inside_the_window() -> None:
-    keys = Keys(public_jwks(PLATFORM), httpx2.Response(503))
+async def test_past_half_its_life_the_set_is_fetched_again_and_the_call_does_not_wait() -> None:
+    keys = Keys(public_jwks(PLATFORM))
+    jwks = keys.verifier().jwks
+    await jwks.keys_for(BASE, "platform-1")
+    for offset in (150, 151):
+        keys.now = NOW + offset
+        await jwks.keys_for(BASE, "platform-1")
+        assert keys.fetches == 1
+    await asyncio.gather(*jwks._inflight.values())
+    assert keys.fetches == 2
+
+
+@pytest.mark.parametrize("status", [302, 404, 503])
+async def test_a_failed_fetch_keeps_the_keys_held_and_is_not_retried_inside_the_window(
+    status: int,
+) -> None:
+    keys = Keys(public_jwks(PLATFORM), httpx2.Response(status, headers={"Location": "/elsewhere"}))
     verifier = keys.verifier(cache_seconds=60)
     await verifier.context(sign_jwt(PLATFORM, claims(NOW), CONTEXT_TOKEN_TYPE))
     for offset in (61, 62, 80):
