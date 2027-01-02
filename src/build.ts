@@ -87,21 +87,23 @@ export type Compiled = { plugin: ListedPlugin; manifest: Manifest; problems?: ne
 
 /**
  * The plug-in `options` names, compiled: from its definition, or from the
- * {@link BuiltPlugin} file `options.manifest` names. Null when its definition
- * needs esbuild and it is not installed.
+ * {@link BuiltPlugin} file `options.manifest` names. `listed` is whether its
+ * listing is written. Null when its definition needs esbuild and it is not
+ * installed.
  */
 export async function load(
   command: string,
   root: string,
-  options: { plugin: string; manifest?: string }
+  options: { plugin: string; manifest?: string },
+  listed = true
 ): Promise<Compiled | null> {
-  if (options.manifest !== undefined) return compileBuilt(root, options.manifest);
+  if (options.manifest !== undefined) return compileBuilt(root, options.manifest, listed);
   const esbuild = await bundler(command);
-  return esbuild ? compile(esbuild, root, options.plugin) : null;
+  return esbuild ? compile(esbuild, root, options.plugin, listed) : null;
 }
 
 /** A {@link BuiltPlugin} file, checked as a definition's manifest is. */
-function compileBuilt(root: string, file: string): Compiled {
+function compileBuilt(root: string, file: string, listed: boolean): Compiled {
   let built: BuiltPlugin;
   try {
     built = JSON.parse(readFileSync(resolve(root, file), "utf-8")) as BuiltPlugin;
@@ -116,7 +118,8 @@ function compileBuilt(root: string, file: string): Compiled {
   return checked(
     { ...named, scopes: manifest.service?.scopes ?? manifest.scopes, hosts: manifest.hosts, tool: manifest.tool },
     manifest,
-    []
+    [],
+    listed
   );
 }
 
@@ -124,7 +127,7 @@ function compileBuilt(root: string, file: string): Compiled {
  * Load the plug-in's definition, bundle its widgets and check the manifest they
  * make, with nothing written.
  */
-export async function compile(esbuild: Esbuild, root: string, entry: string): Promise<Compiled> {
+export async function compile(esbuild: Esbuild, root: string, entry: string, listed = true): Promise<Compiled> {
   const plugin = await loadPlugin(esbuild, root, entry);
   const modules: Record<string, string> = {};
   const problems: string[] = [];
@@ -136,17 +139,19 @@ export async function compile(esbuild: Esbuild, root: string, entry: string): Pr
     }
     modules[id] = source;
   }
-  return checked(plugin, manifestOf(plugin, modules), problems);
+  return checked(plugin, manifestOf(plugin, modules), problems, listed);
 }
 
 /** The plug-in and its manifest, or every problem with them beside `problems`. */
-function checked(plugin: ListedPlugin, manifest: Manifest, problems: string[]): Compiled {
+function checked(plugin: ListedPlugin, manifest: Manifest, problems: string[], listed: boolean): Compiled {
   problems.push(
     ...validateManifest(manifest, { publicId: plugin.publicId }).map((problem) => `manifest${problem.where}: ${problem.message}`)
   );
   problems.push(...kindProblems(plugin));
   if (plugin.listing) {
-    const refused = schemaProblems(listingSource(plugin), "registry-listing");
+    const refused = schemaProblems(listingSource(plugin), "registry-listing")
+      // The image holds the manifest, so it has no digest to name until this is written.
+      .filter(({ where }) => listed || where !== "/registration/image");
     problems.push(...refused.map((problem) => `listing.json${problem.where}: ${problem.message}`));
     problems.push(...pictureProblems(plugin.listing));
     if (plugin.listing.runtime) problems.push(...runtimeProblems(plugin.listing.runtime, plugin.hooks?.entitlement !== undefined));
@@ -157,7 +162,7 @@ function checked(plugin: ListedPlugin, manifest: Manifest, problems: string[]): 
 /** Build, or check, the plug-in's files. Answers the process's exit code. */
 export async function build(options: BuildOptions): Promise<number> {
   const root = resolve(options.root);
-  const compiled = await load("build", root, options);
+  const compiled = await load("build", root, options, options.registry !== undefined);
   if (!compiled) return 1;
   if (compiled.problems) {
     for (const problem of compiled.problems) process.stderr.write(`${problem}\n`);

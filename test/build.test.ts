@@ -453,6 +453,14 @@ describe("the registry source", () => {
     expect(existsSync(join(root, "manifest.json"))).toBe(false);
   });
 
+  it("builds the manifest before the image has a digest, and lists the image only once it has", async () => {
+    write({ "src/plugin.ts": plugin().replace(/@sha256:[0-9a-f]+/, "") });
+    expect(await run()).toBe(0);
+    expect(await run({ registry: "registry" })).toBe(1);
+    expect(await pack({ root, plugin: "src/plugin.ts" })).toBe(1);
+    expect(errors.join("").match(/listing\.json\/registration\/image: must match pattern/g)).toHaveLength(2);
+  });
+
   it("refuses such a listing between releases too, and in a check", async () => {
     write({
       "package.json": JSON.stringify({ name: "tracker", version: "1.3.0" }),

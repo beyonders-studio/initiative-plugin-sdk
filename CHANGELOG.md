@@ -16,8 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `with` on `options_from`: fixed values sent to the read that fills a menu.
 - `plugin_automations` on the Python client: what the community's plug-ins bring to automations, read again only when it has changed.
 - `params` and `errors` on `InitiativeApiError`: the values its sentence names, and each field at fault.
-- `web.framing.frame_ancestors` in Python: the header that lets Initiative alone frame a page. The Pages guide gives it for TypeScript.
-- `INITIATIVE_ENTITLEMENT_ISSUER_KEY_PEM` may hold several keys, one after another, for while billing changes its own.
+- `web.framing.frame_ancestors` in Python: the `Content-Security-Policy` directive that lets Initiative alone frame a page. The Pages guide gives the header for TypeScript.
+- `INITIATIVE_ENTITLEMENT_ISSUER_KEY_PEM` may hold several keys, one after another, so that the key can be changed.
 - The Python package ships its types.
 
 ### Changed
@@ -28,10 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking.** `validateManifest` and `validateDocument` are in `initiative-plugin-sdk/testing`, in place of `/manifest`, so a running plug-in no longer loads `ajv` or `jsonata`. `manifestSchema` is gone: import `initiative-plugin-sdk/schemas/plugin-manifest.json`.
 - **Breaking.** A connection's `client_secret`, a token's `key`, a vendor check's `key` and a webhook's `secret` each name the one value that holds it, such as `{vendor.client_secret}`. Anything else is refused.
 - **Breaking.** Node 22.12 or later.
-- Every `build`, `pack` and `dev` holds the listing to the registry's schema, not only `build --registry`, and says each problem at its place in `listing.json`.
+- Every `build`, `pack` and `dev` holds the listing to the registry's schema, not only `build --registry`, and says each problem at its place in `listing.json`. Only `build` without `--registry` takes an image with no digest yet.
 - `dev` sends your API key over https, or to this machine, and nowhere else.
-- A community's or a plug-in's status that Initiative adds later is handed to your hook, in place of refused. Anything but `active` still means paused.
-- A call no longer waits while the keys Initiative signs with are fetched again, and a fetch that fails leaves the ones held.
+- A community's or a plug-in's status that Initiative adds later reaches your handlers and hooks, in place of being refused. A community that isn't `active` is still paused.
+- A call no longer waits while the keys Initiative signs with are fetched again, and a 404 leaves the ones held.
 - In Python, `SameOriginOnly` covers WebSockets, and the MCP sign-in answers a request it doesn't take itself, in place of sending the browser to the client.
 
 ### Fixed
@@ -39,7 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In Python, an answer holding a value Initiative has added since the release is no longer refused.
 - In Python, a call that is redirected raises `InitiativeUnavailable`. It was taken as done.
 - In Python, a caller that gives up no longer fails the others waiting for the same token or keys.
-- In Python, a sign-in's renewal that was cut short can be tried again after a minute, not only after 30 days, and old ones are found by an index. Add it to a table you already have: `CREATE INDEX sign_ins_over ON sign_ins (least(revoked_at, expires_at))`.
+- In Python, a sign-in's renewal that was cut short can be tried again after a minute, in place of 30 days. Old ones are cleared by an index: add it to a table you already have, `CREATE INDEX sign_ins_over ON sign_ins (least(revoked_at, expires_at))`.
 - In Python, a delivery nested too deeply to read is refused as `malformed`.
 - A call is refused before it is sent when a value in its path is empty, `.` or `..`.
 - `serve` sends a long answer as fast as its caller reads it, in place of holding it in memory.
@@ -47,7 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
-- **Breaking.** `entitlementMetrics` and `entitlementMetricsText`, and `COMMUNITY_STATUSES` and `PLUGIN_STATUSES`.
+- **Breaking.** `entitlementMetrics`, `entitlementMetricsText` and `PLUGIN_STATUSES`, and `tokens.COMMUNITY_STATUSES` in Python.
 - `initiative-plugin init` and `examples/minimal`, the sample it copied, which asked for an SDK version that was never published. The guide starts from Counters instead, a plug-in we publish.
 
 ## [13.0.0] - 2026-12-28

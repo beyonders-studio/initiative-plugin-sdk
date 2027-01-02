@@ -43,10 +43,11 @@ own listing upload takes only the avatar.
 `compose` is optional: the Docker Compose service an operator copies to run
 your image beside Initiative, which Initiative shows on the plug-in's settings
 page. Keep the plug-in's [data directory](build-and-serve.md#serve) on a volume,
-or it makes a new key each time its container is made again. `service` is the fragment, YAML text of at most 4096 characters, with two
-placeholders Initiative fills: `${IMAGE}` (`image`, pinned by its digest) and
-`${INITIATIVE_URL}` (the deployment's public address). Any other `${…}` fails
-the build, so a misspelt placeholder cannot ship. `baseUrl` is where the
+or it makes a new key each time its container is made again. `service` is the
+fragment, YAML text of at most 4096 characters, with two placeholders Initiative
+fills: `${IMAGE}` (`image`, pinned by its digest) and `${INITIATIVE_URL}` (the
+deployment's public address). Any other `${…}` fails the build, so a misspelt
+placeholder cannot ship. `baseUrl` is where the
 service answers on the Compose network, an http or https URL of at most 512
 characters; Initiative pre-fills the deployment's base URL with it.
 
@@ -131,7 +132,8 @@ listing to the registry's own schema, which this package carries as
 `schemas/registry-listing.json`. One the registry would refuse fails with each
 problem at its place in the file the registry reads, such as
 `listing.json/registration/scope_ceiling/1: must match pattern …`, and nothing
-is written.
+is written. Without `--registry`, a `build` takes an `image` with no digest yet:
+the image holds the manifest it writes.
 
 A plug-in written in another language builds its manifest itself and hands the
 SDK a JSON file in place of `src/plugin.ts`: its `publicId`, `uid` and `name`,
