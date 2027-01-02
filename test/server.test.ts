@@ -7,9 +7,11 @@
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { STATUS_CODES } from "node:http";
-import type { AddressInfo } from "node:net";
+import { connect, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { manifestOf } from "../src/define.js";
@@ -689,6 +691,20 @@ describe("starting", () => {
     expect(() => createPlugin(unlisted, { baseUrl: BASE })).toThrow(/listing\.version/);
   });
 
+  it("loads no package to define, serve or call", async () => {
+    const { metafile } = await build({
+      entryPoints: ["manifest", "server", "client"].map((name) => fileURLToPath(new URL(`../src/${name}.ts`, import.meta.url))),
+      bundle: true,
+      packages: "external",
+      platform: "node",
+      write: false,
+      metafile: true,
+      outdir: "out",
+    });
+    const imports = Object.values(metafile.outputs).flatMap((output) => output.imports.map(({ path }) => path));
+    expect(imports.filter((path) => !path.startsWith("node:"))).toEqual([]);
+  });
+
   it("serves on node:http", async () => {
     const server = serve(handler, { port: 0, hostname: "127.0.0.1" });
     await new Promise((resolve) => server.once("listening", resolve));
@@ -702,6 +718,35 @@ describe("starting", () => {
       });
       expect(await read(response)).toMatchObject({ result: { ids: ["p1", "p2"] } });
     } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it("reads a long answer on node:http no faster than its caller does", async () => {
+    let made = 0;
+    const long = () =>
+      new Response(
+        new ReadableStream({
+          pull(answer) {
+            made += 1;
+            if (made > 64) answer.close();
+            else answer.enqueue(new Uint8Array(1024 * 1024));
+          },
+        })
+      );
+    const server = serve(async () => long(), { port: 0, hostname: "127.0.0.1" });
+    await new Promise((resolve) => server.once("listening", resolve));
+    const { port } = server.address() as AddressInfo;
+    const caller = connect(port, "127.0.0.1").pause();
+    try {
+      caller.write("GET / HTTP/1.1\r\nHost: tracker\r\n\r\n");
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(made).toBeGreaterThan(0);
+      expect(made).toBeLessThan(64);
+      made = 0;
+      expect((await (await fetch(`http://127.0.0.1:${port}`)).arrayBuffer()).byteLength).toBe(64 * 1024 * 1024);
+    } finally {
+      caller.destroy();
       await new Promise((resolve) => server.close(resolve));
     }
   });

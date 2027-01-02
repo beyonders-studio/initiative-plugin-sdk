@@ -9,20 +9,10 @@
 
 import { describe, expect, it } from "vitest";
 
-import {
-  manifestSchema,
-  validateDocument,
-  validateManifest,
-  type Connection,
-  type Endpoint,
-  type EndpointParam,
-  type LayoutDetailPart,
-  type Manifest,
-  type PartNode,
-} from "../src/manifest.js";
-import { pluginDocument, presetSlugProblem, toolKeyProblem } from "../src/validate.js";
+import type { Connection, Endpoint, EndpointParam, LayoutDetailPart, Manifest, PartNode } from "../src/manifest.js";
+import { manifestSchema, presetSlugProblem, toolKeyProblem, validateDocument, validateManifest } from "../src/validate.js";
 import { CAPS, FIELD_KINDS, SCOPES, type FieldKind } from "../src/contract.js";
-import { manifestOf } from "../src/define.js";
+import { manifestOf, pluginDocument } from "../src/define.js";
 import { countersManifest, countersTool } from "./support/counters.js";
 import { issuesPlugin } from "./support/plugin.js";
 
@@ -1432,6 +1422,24 @@ describe("connections Initiative runs", () => {
     expect(messages(validateManifest(github()))).toBe("");
   });
 
+  it("names the value a secret or key is in, and refuses one written out", () => {
+    const manifest = github();
+    manifest.connections![0].token!.key = "-----BEGIN KEY-----";
+    manifest.connections![1].flow!.client_secret = "shh";
+    manifest.webhooks!.verify.secret = "sha={vendor.webhook_secret}";
+    manifest.vendor!.check = {
+      request: { method: "GET", url: '"https://api.github.com/app"' },
+      sign: { iss: "{vendor.app_id}", key: "-----BEGIN KEY-----", alg: "RS256", lifetime: 540 },
+      expect: [],
+    };
+    expect(messages(validateManifest(manifest)).match(/^\S+: must match pattern/gm)).toEqual([
+      "/vendor/check/sign/key: must match pattern",
+      "/connections/0/token/key: must match pattern",
+      "/connections/1/flow/client_secret: must match pattern",
+      "/webhooks/verify/secret: must match pattern",
+    ]);
+  });
+
   it("names a vendor value the vendor block does not declare", () => {
     const manifest = github();
     manifest.connections![1].flow!.client_id = "{vendor.clientid}";
@@ -1745,11 +1753,9 @@ describe("connections Initiative runs", () => {
   it("keeps a vendor check's credential header Initiative's, and its expressions parseable", () => {
     const manifest = withCheck();
     const check = manifest.vendor!.check!;
-    check.sign!.key = "-----BEGIN KEY-----";
     check.request.headers = { authorization: "'Bearer x'" };
     check.expect[1].holds = "response.body.slug =";
     const text = messages(validateManifest(manifest));
-    expect(text).toContain("/vendor/check/sign/key: the signing key is one vendor value, '{vendor.<key>}'");
     expect(text).toContain("/vendor/check/request/headers/authorization: the signed JWT's header is Initiative's to set");
     expect(text).toContain("/vendor/check/expect/1/holds: does not parse");
 
@@ -1931,11 +1937,8 @@ describe("fields, parts and actions", () => {
     expect(problems(manifest)).toBe(
       [
         "/fields/2: must have required property 'currency'",
-        "/fields/2: must match \"then\" schema",
         "/fields/3: must have required property 'options'",
-        "/fields/3: must match \"then\" schema",
         "/fields/4/list: must be equal to constant",
-        "/fields/4: must match \"then\" schema",
         "/fields/5/kind: must be equal to one of the allowed values (text, number, date, datetime, link, badge, scale, checkbox, url, currency, select, multi_select, user_reference)",
       ].join("\n")
     );
@@ -1945,7 +1948,7 @@ describe("fields, parts and actions", () => {
     delete manifest.fields[4].list;
     expect(problems(manifest)).toBe("/fields/4/options/1/value: 'draft' is declared twice");
     manifest.fields[4].options = [{ value: "-draft", label: { en: "Draft" } }];
-    expect(problems(manifest)).toBe('/fields/4/options/0/value: must match pattern "^[A-Za-z0-9][A-Za-z0-9_\\-]*$"');
+    expect(problems(manifest)).toMatch(/^\/fields\/4\/options\/0\/value: must match pattern [^\n]+$/);
   });
 
   it("checks requires, and that an action runs a declared write", () => {

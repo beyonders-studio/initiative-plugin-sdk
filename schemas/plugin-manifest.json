@@ -637,6 +637,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 300,
+          "pattern": "^\\{vendor\\.[^{}]+\\}$",
           "description": "The signing key, as one secret vendor value: '{vendor.private_key}'. A PEM private key."
         },
         "alg": {
@@ -1075,7 +1076,8 @@
         "client_secret": {
           "type": "string",
           "maxLength": 300,
-          "description": "The vendor client's secret, normally '{vendor.client_secret}'. Absent for a public client. May name a vendor value as '{vendor.<key>}' and one of this connection's own fields as '{<key>}'."
+          "pattern": "^\\{[^{}]+\\}$",
+          "description": "The name of the value holding the vendor client's secret: one vendor value, '{vendor.client_secret}', or one of this connection's own fields, '{<key>}'. Absent for a public client."
         },
         "scopes": {
           "type": "array",
@@ -1178,7 +1180,8 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 300,
-          "description": "The signing key, as a vendor value: '{vendor.private_key}'. A PEM private key."
+          "pattern": "^\\{[^{}]+\\}$",
+          "description": "The name of the value holding the signing key, a PEM private key: one vendor value, '{vendor.private_key}', or one of this connection's own fields, '{<key>}'."
         },
         "alg": {
           "enum": [
@@ -1277,6 +1280,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 300,
+          "pattern": "^\\{[^{}]+\\}$",
           "description": "The signing secret: one vendor value, written '{vendor.<key>}', which signs every community's deliveries; or a managed 'secret' field of the connection 'route' names, written '{<key>}', which that connection's after_connect hook returned. With a connection's secret, a delivery is routed first and checked under the secret of each connection its route value names; one that none of them verifies is refused."
         }
       }

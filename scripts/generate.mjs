@@ -3,8 +3,8 @@
  * Generate everything derived from `manifest.contract.json`.
  *
  * The contract is the one hand-authored statement of what a plug-in manifest may
- * say: the vocabulary (enums, ladders, caps, character sets) and the shape (each
- * object's fields). Two things are generated from it and committed beside it:
+ * say: the vocabulary (enums, caps, character sets) and the shape (each object's
+ * fields). Two things are generated from it and committed beside it:
  *
  * - `schemas/plugin-manifest.json` — the JSON Schema an author validates against.
  * - `src/contract.ts` — the same vocabulary and every object's shape as
@@ -32,7 +32,7 @@ import { emitter, literal, pascal } from "./ts-emit.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const contract = JSON.parse(readFileSync(join(root, "manifest.contract.json"), "utf-8"));
-const { charsets, enums, ladders, caps, defs, manifest } = contract;
+const { charsets, enums, caps, defs, manifest } = contract;
 
 /** Numbers reach the schema by the name the contract gives them. */
 function resolveCap(value) {
@@ -175,14 +175,6 @@ function buildTypes() {
     lines.push(
       `export type ${pascal(name)} = ${values.map(literal).join(" | ")};`,
       `export const ${screaming(plural(name))}: readonly ${pascal(name)}[] = [${values.map(literal).join(", ")}];`,
-      ""
-    );
-  }
-
-  for (const [name, rungs] of Object.entries(ladders)) {
-    lines.push(
-      `/** The ${name} rungs, lowest first: a value names the floor an audience must clear. */`,
-      `export const ${screaming(name)}_LADDER: readonly ${pascal(name)}[] = [${rungs.map(literal).join(", ")}];`,
       ""
     );
   }

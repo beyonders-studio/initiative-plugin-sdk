@@ -16,9 +16,9 @@
  * `build.ts`; `--manifest` names a plug-in built outside TypeScript in place of
  * its definition. `pack` writes the plug-in's listing file, which a self-hosted
  * deployment publishes as its own plug-in (`pack.ts`), and `dev` uploads it to one
- * and again on each change (`dev.ts`); its key may be given as
- * `INITIATIVE_API_KEY` instead. `keygen` writes an Ed25519 `private-key.pem`
- * (mode 0600) and `jwks.json` into `--out` and refuses to overwrite either.
+ * and again on each change (`dev.ts`), with the key in `INITIATIVE_API_KEY`
+ * unless one is given. `keygen` writes an Ed25519 `private-key.pem` (mode 0600)
+ * and `jwks.json` into `--out` and refuses to overwrite either.
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -131,7 +131,7 @@ async function main(argv: string[]): Promise<number> {
       const options = flags(rest, ["initiative", "api-key", "plugin"]) as Record<string, string>;
       const apiKey = options["api-key"] ?? process.env.INITIATIVE_API_KEY;
       if (!options.initiative || !apiKey) {
-        process.stderr.write("dev uploads the plug-in to your deployment: give --initiative <url> and --api-key <key>\n");
+        process.stderr.write("dev uploads the plug-in to your deployment: give --initiative <url>, and your API key in INITIATIVE_API_KEY\n");
         return 2;
       }
       return dev({ root: process.cwd(), plugin: options.plugin ?? "src/plugin.ts", initiative: options.initiative, apiKey });

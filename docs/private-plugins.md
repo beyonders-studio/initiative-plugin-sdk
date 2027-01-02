@@ -20,13 +20,14 @@ owner's session or personal API key. A container plug-in packs too, and is live
 once its service is registered on the deployment.
 
 ```sh
-npx initiative-plugin-sdk dev --initiative https://initiative.example.com --api-key ppk_…
+npx initiative-plugin-sdk dev --initiative https://initiative.example.com
 ```
 
 `dev` packs a declarative or tool plug-in and uploads it, with its picture, to your
 deployment, then again a moment after each change in the directory holding
-`src/plugin.ts`. The key may be given as `INITIATIVE_API_KEY` instead. It prints
-each upload and the deployment's answer:
+`src/plugin.ts`. It reads the owner's personal API key from
+`INITIATIVE_API_KEY`, and sends it over https, or plain http on your own
+machine. It prints each upload and the deployment's answer:
 
 ```text
 uploaded acme.tracker 1.0.0-dev.3f9a2c1b (uid K7M2QX8N4TVB9C): 201 {"uid":"K7M2QX8N4TVB9C","public_id":"acme.tracker","version":"1.0.0-dev.3f9a2c1b"}

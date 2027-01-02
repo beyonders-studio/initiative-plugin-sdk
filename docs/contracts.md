@@ -7,14 +7,15 @@ npx initiative-plugin-sdk validate manifest.json   # a manifest, or a served man
 npx initiative-plugin-sdk schema                   # the JSON Schema it checks against
 ```
 
-`validateManifest` runs the bundled JSON Schema, then the checks a schema
-cannot express: features against the blocks present, ids that must name
-something the manifest declares, connection, vendor setup and schedule rules,
-what a part's nodes, a list field's element actions and an action's `params`
-name, the placeholders in a part's text, a part's size and depth, and every
-term the contract does not declare (a deployment discards those without saying
-so), what an automation step names and the languages it is written in, and a
-tool plug-in's terms. The deployment also enforces byte-size caps.
+`validateManifest`, in `initiative-plugin-sdk/testing`, runs the bundled JSON
+Schema, then the checks a schema cannot express: features against the blocks
+present, ids that must name something the manifest declares, connection, vendor
+setup and schedule rules, what a part's nodes, a list field's element actions
+and an action's `params` name, the placeholders in a part's text, a part's size
+and depth, and every term the contract does not declare (a deployment discards
+those without saying so), what an automation step names and the languages it is
+written in, and a tool plug-in's terms. The deployment also enforces byte-size
+caps.
 
 ## The contract
 
@@ -27,10 +28,9 @@ either is stale. Initiative vendors the contract from this repository's tags.
 
 The registry decides what a listing may say, in
 `registry/schema/listing.schema.json` in beyonders-studio/initiative-developer.
-`schemas/registry-listing.json` is a copy of it, never edited here, so
-`build --registry` checks a listing with the registry's rules rather than a
-restatement of them that can fall behind. Take it again when the registry's
-schema changes:
+`schemas/registry-listing.json` is a copy of it, never edited here, and every
+`build`, `pack` and `dev` holds the plug-in's listing to it. Take it again when
+the registry's schema changes:
 
 ```sh
 npm run sync:registry-schema                                  # from the registry's main

@@ -904,7 +904,7 @@ export function manifestOf(plugin: AnyPlugin, modules: Record<string, string> = 
       : {
           service: {
             public_id: plugin.publicId,
-            protocol: 1,
+            protocol: PLUGIN_PROTOCOL_VERSION,
             ...(plugin.scopes ? { scopes: [...plugin.scopes] } : {}),
             ...(plugin.callsPlugins !== undefined ? { calls_plugins: plugin.callsPlugins } : {}),
           },
@@ -920,6 +920,54 @@ export function manifestOf(plugin: AnyPlugin, modules: Record<string, string> = 
     ...(plugin.auth ? { auth: plugin.auth } : {}),
     ...(plugin.hosts && plugin.scopes ? { scopes: [...plugin.scopes] } : {}),
     ...present,
+  };
+}
+
+/** Where a plug-in serves its manifest document. */
+export const MANIFEST_PATH = "/.well-known/initiative-plugin.json";
+
+/** The wire protocol this SDK speaks. */
+export const PLUGIN_PROTOCOL_VERSION = 1;
+
+/**
+ * The document served at {@link MANIFEST_PATH}, of which {@link Manifest} is one
+ * field: the plug-in's identity beside what it declares it can do. A registrar
+ * refuses anything without a `protocol_version`, a `public_id`, a `kind`, a
+ * `version` and a `definition`.
+ */
+export interface PluginDocument {
+  protocol_version: number;
+  /** `<publisher>.<slug>`, the same id `definition.service.public_id` carries. */
+  public_id: string;
+  kind: "plugin";
+  /** The catalog id: publisher-assigned, immutable, never reused. */
+  uid?: string;
+  name?: string;
+  /**
+   * The release this build is: its listing's `version`. A deployment applies
+   * that version's manifest from its catalog, never a newer one, and runs a
+   * plug-in that names no version, or one its catalog does not hold, not at all.
+   */
+  version: string;
+  definition: Manifest;
+}
+
+/**
+ * The document to serve at {@link MANIFEST_PATH}. Serve the same bytes every
+ * time: a deployment hashes what it fetches and re-checks it.
+ */
+export function pluginDocument(
+  manifest: Manifest,
+  options: { uid?: string; name?: string; version: string }
+): PluginDocument {
+  return {
+    protocol_version: manifest.service?.protocol ?? PLUGIN_PROTOCOL_VERSION,
+    public_id: manifest.service?.public_id ?? "",
+    kind: "plugin",
+    ...(options.uid ? { uid: options.uid } : {}),
+    ...(options.name ? { name: options.name } : {}),
+    version: options.version,
+    definition: manifest,
   };
 }
 

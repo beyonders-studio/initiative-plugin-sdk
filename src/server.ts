@@ -20,12 +20,15 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, STATUS_CODES, type IncomingHttpHeaders, type Server } from "node:http";
 import { join } from "node:path";
 import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 
 import { CAPS, type ActorKind, type ItemKind, type Manifest } from "./contract.js";
 import {
   COMMUNITY_HOOKS,
   endpointId,
+  MANIFEST_PATH,
   manifestOf,
+  pluginDocument,
   type CommunityHook,
   type AnyPlugin,
   type BackupCall,
@@ -55,7 +58,6 @@ import {
   type InitiativeTokenClaims,
   type VerifyOptions,
 } from "./tokens.js";
-import { pluginDocument, MANIFEST_PATH } from "./validate.js";
 import { ENTITLEMENT_ISSUER_KEY_ENV, EntitlementStatementError, EntitlementStatements } from "./statements.js";
 
 export {
@@ -556,8 +558,9 @@ export function serve(handler: PluginHandler, options: { port?: number; hostname
       for (const [name, value] of response.headers) if (name !== "set-cookie") res.setHeader(name, value);
       if (cookies.length) res.setHeader("set-cookie", cookies);
       res.writeHead(response.status);
-      if (response.body) for await (const chunk of response.body) res.write(chunk);
-      res.end();
+      // Read only as fast as the caller takes it.
+      if (response.body) await pipeline(response.body, res);
+      else res.end();
     } catch {
       if (!res.headersSent) res.writeHead(500);
       res.end();

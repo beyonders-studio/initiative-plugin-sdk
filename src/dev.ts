@@ -1,7 +1,6 @@
 /**
- * `initiative-plugin-sdk dev --initiative <url> --api-key <key>`: a declarative or
- * tool plug-in on your own deployment, uploaded again each time its source
- * changes.
+ * `initiative-plugin-sdk dev --initiative <url>`: a declarative or tool plug-in
+ * on your own deployment, uploaded again each time its source changes.
  *
  * Each pass builds the plug-in, packs its listing file (`pack.ts`) and uploads it
  * with its picture, as the owner whose personal API key is given: the
@@ -26,7 +25,7 @@ export interface DevOptions {
   root: string;
   /** The module whose default export is the plug-in's definition, relative to `root`. */
   plugin: string;
-  /** The deployment's address, such as `https://initiative.example.com`. */
+  /** The deployment's address, such as `https://initiative.example.com`. Plain http is for this machine alone. */
   initiative: string;
   /** A personal API key of an account that may configure the deployment. */
   apiKey: string;
@@ -36,6 +35,10 @@ export interface DevOptions {
 
 /** How long the source must be still before it is built again, in milliseconds. */
 const SETTLE_MS = 200;
+/** How long a deployment may take to answer an upload. */
+const UPLOAD_TIMEOUT_MS = 60_000;
+/** The hosts the key may be sent to over plain http. */
+const THIS_MACHINE = ["localhost", "127.0.0.1", "[::1]"];
 
 /** Upload the plug-in, then again on each change. Answers the process's exit code. */
 export async function dev(options: DevOptions): Promise<number> {
@@ -43,6 +46,11 @@ export async function dev(options: DevOptions): Promise<number> {
   if (!esbuild) return 1;
   const root = resolve(options.root);
   const base = options.initiative.replace(/\/+$/, "");
+  const address = URL.parse(base);
+  if (!address || (address.protocol !== "https:" && !THIS_MACHINE.includes(address.hostname))) {
+    process.stderr.write(`dev sends your API key to the deployment: give an https:// address, or http:// on this machine, not ${base}\n`);
+    return 1;
+  }
   let uploaded = "";
 
   /** Send one request as the key's owner; null when the deployment could not be reached. */
@@ -55,10 +63,13 @@ export async function dev(options: DevOptions): Promise<number> {
           ...(body instanceof FormData ? {} : { "content-type": "application/json" }),
         },
         body: body instanceof FormData ? body : JSON.stringify(body),
+        redirect: "error",
+        signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
       });
       return { status: response.status, text: (await response.text()).trim() };
     } catch (error) {
-      process.stderr.write(`could not reach ${base}: ${(error as Error).message}\n`);
+      const { message, cause } = error as Error;
+      process.stderr.write(`could not reach ${base}: ${cause instanceof Error ? cause.message : message}\n`);
       return null;
     }
   };
@@ -151,7 +162,10 @@ export async function dev(options: DevOptions): Promise<number> {
         settle();
       }
     };
-    watcher.on("change", settle);
+    // Each build leaves its bundle under node_modules for a moment.
+    watcher.on("change", (_event, file) => {
+      if (!String(file).startsWith("node_modules")) settle();
+    });
     watcher.on("error", (error) => {
       process.stderr.write(`stopped watching ${source}: ${error.message}\n`);
       finish(1);

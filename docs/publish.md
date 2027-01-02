@@ -121,16 +121,12 @@ while `listing.version` is the package's own version: between releases the
 package runs ahead of its listing, and a new version is listed at its release,
 with its image's digest. The registry's CI checks and signs what is merged.
 
-Before anything is written, `listing.json` is held to the registry's own
-schema, which this package carries as `schemas/registry-listing.json`. The
-build's other listing checks speak in your definition's terms (`baseUrl`,
-`scopeCeiling`); this one reads the file the registry will read, so a listing
-the registry would refuse when a package pins it (a scope it does not
-recognise, a field it requires) fails the build instead, with each problem at
-its place in the file, such as
-`listing.json/registration/scope_ceiling/1: must match pattern …`, and
-nothing is written. It runs between releases too, while the listing is not
-written, so the plug-in's own CI finds the problem before its release does.
+Every `build`, with `--registry` or not, and every `pack` and `dev` holds the
+listing to the registry's own schema, which this package carries as
+`schemas/registry-listing.json`. One the registry would refuse fails with each
+problem at its place in the file the registry reads, such as
+`listing.json/registration/scope_ceiling/1: must match pattern …`, and nothing
+is written.
 
 A plug-in written in another language builds its manifest itself and hands the
 SDK a JSON file in place of `src/plugin.ts`: its `publicId`, `uid` and `name`,

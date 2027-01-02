@@ -290,7 +290,7 @@ describe("runWebhook", () => {
     await expect(writing('[{"target": {"kind": "task"}, "set": {}}]')).rejects.toThrow(
       'write/0 answered {"target":{"kind":"task"},"set":{}}, which is not a targeted change: /target must have required property \'id\''
     );
-    await expect(writing('[{"target": {"install": true}, "set": {"Issue": 1}}]')).rejects.toThrow("/set property name must be valid");
+    await expect(writing('[{"target": {"install": true}, "set": {"Issue": 1}}]')).rejects.toThrow("/set/Issue must match pattern");
     await expect(writing(`[{"target": {"install": true}, "set": {"big": $pad("", ${CAPS.propertyValueBytes}, "x")}}]`)).rejects.toThrow(
       `write/0 gives 'big' a value of more than ${CAPS.propertyValueBytes} bytes as JSON`
     );
