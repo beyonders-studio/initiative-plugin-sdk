@@ -103,6 +103,31 @@ async def test_refuses_an_answer_not_of_the_published_shape() -> None:
     assert "list_tags" in str(failed.value)
 
 
+async def test_hands_on_a_value_initiative_has_added_to_a_list() -> None:
+    added = {**TAG, "type": "constellation"}
+    api = (
+        initiative("tags:read", httpx2.Response(200, json={"items": [added]}), [])
+        .as_installation("gref_1")
+        .api
+    )
+    assert await api.list_tags() == {"items": [added]}
+
+
+async def test_sends_nothing_for_a_value_that_would_take_the_call_to_another_route() -> None:
+    sent: list[httpx2.Request] = []
+    client = initiative(
+        "tasks:read plugins:acme.github", httpx2.Response(200, json={}), sent
+    ).as_installation("gref_1")
+    for value in ("", ".", ".."):
+        with pytest.raises(ValueError, match="task_id can't be"):
+            await client.api.read_task(task_id=value)
+        with pytest.raises(ValueError, match="endpoint_id can't be"):
+            await client.call_plugin("acme.github", value)
+        with pytest.raises(ValueError, match="connection_ref can't be"):
+            await client.connection_token(value)
+    assert sent == []
+
+
 async def test_raises_initiatives_refusal() -> None:
     sent: list[httpx2.Request] = []
     api = (

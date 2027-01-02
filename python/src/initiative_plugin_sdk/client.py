@@ -31,8 +31,9 @@ Initiative refusing is told apart from Initiative not answering
   :class:`ConsentRequired` is a member's consent;
 * :class:`InitiativeApiError` is the API answering with an error status;
   :attr:`~InitiativeApiError.retryable` says whether it may pass;
-* :class:`InitiativeUnavailable` is a request that failed or timed out, or a
-  token endpoint answering 408, 429 or 5xx: the same request may succeed later.
+* :class:`InitiativeUnavailable` is a request that failed, timed out or was
+  redirected, or a token endpoint answering 408, 429 or 5xx: the same request
+  may succeed later.
 
 Every request gives up after :data:`REQUEST_TIMEOUT_SECONDS`. The HTTP client
 keeps no cookies, so nothing an answer sets can ride into another
@@ -45,7 +46,7 @@ import asyncio
 import json
 import time
 import uuid
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Container, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from http.cookiejar import CookieJar, DefaultCookiePolicy
 from typing import TYPE_CHECKING, Any, Literal
@@ -59,6 +60,7 @@ from initiative_plugin_sdk.keys import SigningKey, sign_jwt
 from initiative_plugin_sdk.statements import EntitlementStatements, Statement
 
 if TYPE_CHECKING:
+    from initiative_plugin_sdk.api.models import InvalidField
     from initiative_plugin_sdk.api.operations import PluginApi
     from initiative_plugin_sdk.sign_in import SignIn
 
@@ -103,24 +105,38 @@ class ConsentRequired(InitiativeRefused):
 
 class InitiativeApiError(Exception):
     """A call to Initiative answered with an error status: the ``code`` a
-    program reads and the ``detail`` a person does, where it carried them."""
+    program reads, the ``detail`` a person does and the ``params`` it was
+    filled in with, and in ``errors`` each field at fault, where it carried
+    them."""
 
-    def __init__(self, status: int, code: str | None, detail: str | None = None) -> None:
+    def __init__(
+        self,
+        status: int,
+        code: str | None,
+        detail: str | None = None,
+        params: dict[str, str | int] | None = None,
+        errors: list[InvalidField] | None = None,
+    ) -> None:
         said = (f" {code}" if code else "") + (f": {detail}" if detail else "")
         super().__init__(f"Initiative answered {status}{said}")
         self.status = status
         self.code = code
         self.detail = detail
+        self.params = params
+        self.errors = errors
 
     @classmethod
     def of(cls, status: int, body: object) -> InitiativeApiError:
         """The refusal an error answer's ``body`` (RFC 9457) holds."""
         told = body if isinstance(body, dict) else {}
         code, detail = told.get("code"), told.get("detail")
+        params, errors = told.get("params"), told.get("errors")
         return cls(
             status,
             code if isinstance(code, str) else None,
             detail if isinstance(detail, str) else None,
+            params if isinstance(params, dict) else None,
+            errors if isinstance(errors, list) else None,
         )
 
     @property
@@ -130,9 +146,9 @@ class InitiativeApiError(Exception):
 
 
 class InitiativeUnavailable(Exception):
-    """Initiative could not be asked: the request failed or timed out, or the
-    token endpoint answered 408, 429 or 5xx. ``status`` is ``None`` when there
-    was no answer."""
+    """Initiative could not be asked: the request failed, timed out or was
+    redirected, or the token endpoint answered 408, 429 or 5xx. ``status`` is
+    ``None`` when there was no answer."""
 
     def __init__(self, message: str, status: int | None = None) -> None:
         super().__init__(message)
@@ -147,9 +163,8 @@ class MissingScope(Exception):
         self.scope = scope
 
 
-def grants(held: Iterable[str], scope: str) -> bool:
+def grants(held: Container[str], scope: str) -> bool:
     """Whether ``held`` covers ``scope``. Writing implies reading."""
-    held = set(held)
     if scope in held:
         return True
     return scope.endswith(":read") and f"{scope.removesuffix(':read')}:write" in held
@@ -401,8 +416,8 @@ class Initiative:
                 error, description if isinstance(description, str) else None, response.status_code
             )
         if not isinstance(body, dict) or text(body.get("access_token")) is None:
-            # A success or a redirect that carries no token, such as a
-            # proxy's page, has issued nothing and refused nothing.
+            # A success that carries no token, such as a proxy's page, has
+            # issued nothing and refused nothing.
             raise InitiativeUnavailable(
                 f"token endpoint answered {response.status_code} without a token",
                 response.status_code,
@@ -486,13 +501,14 @@ class Initiative:
         if content is None and json_body is not None:
             content = json.dumps(json_body).encode("utf-8")
         try:
-            return await self.http.request(
+            response = await self.http.request(
                 method,
                 url,
                 headers=dict(headers),
                 content=content,
                 files=files,
                 timeout=self.timeout,
+                follow_redirects=False,
             )
         except httpx2.TimeoutException as exc:
             raise InitiativeUnavailable(
@@ -500,6 +516,14 @@ class Initiative:
             ) from exc
         except httpx2.HTTPError as exc:
             raise InitiativeUnavailable(f"request to {urlsplit(url).netloc} failed: {exc}") from exc
+        # A redirect is followed nowhere: what is sent to Initiative goes only
+        # to the address it was sent to. One is a failure, so unavailable.
+        if response.is_redirect and response.status_code != httpx2.codes.NOT_MODIFIED:
+            raise InitiativeUnavailable(
+                f"{urlsplit(url).netloc} answered {response.status_code}, a redirect",
+                response.status_code,
+            )
+        return response
 
 
 def _grant(installation: str, initiative: int | None, scopes: Iterable[str]) -> Grant:
@@ -597,7 +621,10 @@ class Client:
     ) -> dict[str, Any]:
         """Call another plug-in's public endpoint through Initiative, as this
         actor: ``{endpoint, actor, result}``. Needs ``plugins:<public_id>``."""
-        path = f"/plugin-platform/plugins/{quote(public_id, safe='')}/endpoints/{quote(endpoint_id, safe='')}"
+        path = (
+            f"/plugin-platform/plugins/{path_segment('public_id', public_id)}"
+            f"/endpoints/{path_segment('endpoint_id', endpoint_id)}"
+        )
         body = await self._call(
             "POST", path, f"plugins:{public_id}", {"params": dict(params or {})}
         )
@@ -645,10 +672,8 @@ class Client:
     async def connection_token(self, connection_ref: str) -> ConnectionToken:
         """A usable vendor access token for one connection, by its handle.
         Initiative refreshes it, or mints it. Ask each time."""
-        if not connection_ref:
-            raise ValueError("connection_ref is required")
         body = await self._installation_call(
-            "POST", f"/connections/{quote(connection_ref, safe='')}/token"
+            "POST", f"/connections/{path_segment('connection_ref', connection_ref)}/token"
         )
         access_token = text(body.get("access_token"))
         if access_token is None:
@@ -796,6 +821,15 @@ class Client:
         if response.is_error:
             raise InitiativeApiError.of(response.status_code, body)
         return body
+
+
+def path_segment(name: str, value: object) -> str:
+    """``value`` as one segment of an address. ``.``, ``..`` and nothing at all
+    are refused: the call would reach another route."""
+    segment = str(value)
+    if segment in ("", ".", ".."):
+        raise ValueError(f"{name} can't be {segment!r}")
+    return quote(segment, safe="")
 
 
 def _query(query: Mapping[str, Any] | None) -> str:

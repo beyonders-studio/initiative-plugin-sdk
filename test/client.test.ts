@@ -323,11 +323,28 @@ describe("calls", () => {
     expect(projects.map((one) => one.authorization)).toEqual(["Bearer token-1", "Bearer token-2"]);
   });
 
-  it("raises Initiative's code on a refusal", async () => {
-    answers.set("POST /api/v1/plugin-platform/installation/connections/cref_1/token", () => json(409, { code: "PLUGIN_CHANNEL_CONNECTION_EXPIRED" }));
-    const error = await initiative().asInstallation("gapp_1").connectionToken("cref_1").catch((caught) => caught);
+  it("raises Initiative's refusal: its code, its sentence with the values in it, and the fields at fault", async () => {
+    const refusal = {
+      code: "REQUEST_INVALID",
+      detail: "1 field is wrong",
+      params: { count: 1 },
+      errors: [{ detail: "Too long", pointer: "#/title", code: "too_long" }],
+    };
+    answers.set("PATCH /api/v1/c/0/tasks/7", () => json(422, { title: "Unprocessable Content", status: 422, ...refusal }));
+    const call = initiative().asInstallation("gapp_1").api.updateTask({ path: { task_id: 7 }, body: { title: "x" } });
+    const error = await call.catch((caught) => caught);
     expect(error).toBeInstanceOf(InitiativeApiError);
-    expect(error).toMatchObject({ status: 409, code: "PLUGIN_CHANNEL_CONNECTION_EXPIRED" });
+    expect(error).toMatchObject({ status: 422, ...refusal });
+  });
+
+  it("sends nothing for a value that would take the call to another route", async () => {
+    const client = initiative().asInstallation("gapp_1");
+    for (const value of ["", ".", ".."]) {
+      await expect(client.callPlugin("acme.github", value)).rejects.toThrow(`endpointId can't be "${value}"`);
+      await expect(client.connectionToken(value)).rejects.toThrow(TypeError);
+      await expect(client.api.updateTask({ path: { task_id: value as never }, body: {} })).rejects.toThrow("task_id can't be");
+    }
+    expect(sent).toHaveLength(0);
   });
 
   it("calls another plug-in through Initiative, needing plugins:<its public id>", async () => {
@@ -740,7 +757,8 @@ describe("backup parts", () => {
   it("streams a part to its address on its own token, with its format and schema version", async () => {
     await uploadBackupPart({ url: PART, token: "upload-token" }, bytes("rows"), { format: "hoard-rows", schemaVersion: 3, fetch: partFetch });
     const [request] = calls;
-    expect([request.method, request.url]).toEqual(["PUT", PART]);
+    // A part's bytes go only to the address the hook gave.
+    expect([request.method, request.url, request.redirect]).toEqual(["PUT", PART, "error"]);
     expect(Object.fromEntries(request.headers)).toMatchObject({
       authorization: "Bearer upload-token",
       "content-type": "application/octet-stream",

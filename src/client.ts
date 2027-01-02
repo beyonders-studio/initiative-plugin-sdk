@@ -39,6 +39,7 @@ import {
   type PluginApiArgs,
   type PluginApiOperation,
   type PluginApiOperationId,
+  type PluginApiSchemas,
 } from "./plugin-api.generated.js";
 import type { ActorKind, ItemKind, PluginScope, Scope, ToolScope } from "./contract.js";
 import type { Actor, BackupCall, ItemRef, RestoreCall } from "./define.js";
@@ -305,6 +306,9 @@ export class ConsentRequiredError extends InitiativeAuthError {
   }
 }
 
+/** An error answer's body (RFC 9457). */
+type Problem = PluginApiSchemas["Problem"];
+
 /** A call to Initiative answered with an error status. */
 export class InitiativeApiError extends Error {
   constructor(
@@ -312,7 +316,11 @@ export class InitiativeApiError extends Error {
     /** Initiative's machine-readable code, when the answer carried one. */
     readonly code: string | undefined,
     /** What went wrong, in a sentence, when the answer carried one. */
-    readonly detail?: string
+    readonly detail?: string,
+    /** The values `detail` was filled in with. */
+    readonly params?: Problem["params"],
+    /** Each field at fault, when the request does not fit. */
+    readonly errors?: Problem["errors"]
   ) {
     super(`Initiative answered ${status}${told(code, detail)}`);
     this.name = "InitiativeApiError";
@@ -715,7 +723,7 @@ export class Client {
    * `plugins:<publicId>`. A write is sent once and never retried by Initiative.
    */
   async callPlugin(publicId: string, endpointId: string, params: Record<string, unknown> = {}): Promise<InvokeOutcome> {
-    const path = `/plugin-platform/plugins/${encodeURIComponent(publicId)}/endpoints/${encodeURIComponent(endpointId)}`;
+    const path = `/plugin-platform/plugins/${segment("publicId", publicId)}/endpoints/${segment("endpointId", endpointId)}`;
     const body = await this.call("POST", path, { scope: `plugins:${publicId}`, body: { params } });
     if (!isRecord(body) || !isRecord(body.result)) {
       throw new InitiativeApiError(200, undefined, "call: the plug-in answered without a result");
@@ -773,10 +781,9 @@ export class Client {
    * refreshes it, or mints it for a `jwt_bearer` connection. Ask each time.
    */
   async connectionToken(connectionRef: string): Promise<ConnectionAccessToken> {
-    if (!connectionRef) throw new TypeError("connectionRef is required");
     const body = (await this.installationCall(
       "POST",
-      `/connections/${encodeURIComponent(connectionRef)}/token`
+      `/connections/${segment("connectionRef", connectionRef)}/token`
     )) as Record<string, unknown>;
     if (typeof body.access_token !== "string" || !body.access_token) {
       throw new InitiativeApiError(200, undefined, "connection token: no access_token");
@@ -878,10 +885,7 @@ export class Client {
       if (!found) throw new MissingScopeError(scope.any_of.join(" "));
       needs = found;
     }
-    const filled = path.replace(/\{(\w+)\}/g, (_, name: string) => {
-      if (values[name] === undefined) throw new TypeError(`${id} needs ${name}`);
-      return encodeURIComponent(String(values[name]));
-    });
+    const filled = path.replace(/\{(\w+)\}/g, (_, name: string) => segment(`${id}: ${name}`, values[name]));
     return this.call(method, `${COMMUNITY_PREFIX}${filled}${queryOf(args.query, operation.json)}`, { scope: needs, body: args.body });
   }
 
@@ -992,11 +996,11 @@ const PART_REFUSALS: Record<number, string> = {
  * the backup's upload limit.
  */
 export class BackupPartError extends InitiativeApiError {
-  constructor(status: number, code: string | undefined, detail?: string) {
-    super(status, code, detail);
+  constructor(...args: ConstructorParameters<typeof InitiativeApiError>) {
+    super(...args);
     this.name = "BackupPartError";
-    const refusal = PART_REFUSALS[status];
-    if (refusal) this.message = `${refusal} (${status})${told(code, detail)}`;
+    const refusal = PART_REFUSALS[this.status];
+    if (refusal) this.message = `${refusal} (${this.status})${told(this.code, this.detail)}`;
   }
 }
 
@@ -1050,7 +1054,7 @@ export async function fetchIdMap(
   const members = isRecord(body) && isRecord(body.members) ? Object.values(body.members) : null;
   const references = members?.every((ref) => ref === null || typeof ref === "string") ?? false;
   if (!isRecord(body) || !isRecord(body.initiatives) || !references || !isRecord(body.items)) {
-    throw new BackupPartError(response.status, "id_map: Initiative answered something other than an id map");
+    throw new BackupPartError(response.status, undefined, "id_map: Initiative answered something other than an id map");
   }
   return body as unknown as IdMap;
 }
@@ -1075,7 +1079,7 @@ export async function reportRestore(
 function partCall(access: { url: string; token: string }, fetchImpl: typeof fetch = fetch, init: RequestInit): Promise<Response> {
   const headers = new Headers(init.headers);
   headers.set("Authorization", `Bearer ${access.token}`);
-  return fetchImpl(access.url, { ...init, headers });
+  return fetchImpl(access.url, { redirect: "error", ...init, headers });
 }
 
 async function partRefusal(response: Response): Promise<BackupPartError> {
@@ -1084,6 +1088,13 @@ async function partRefusal(response: Response): Promise<BackupPartError> {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** `value` as one segment of an address. `.`, `..` and nothing at all are refused: the call would reach another route. */
+function segment(name: string, value: unknown): string {
+  const text = String(value ?? "");
+  if (["", ".", ".."].includes(text)) throw new TypeError(`${name} can't be ${JSON.stringify(text)}`);
+  return encodeURIComponent(text);
 }
 
 /**
@@ -1111,8 +1122,6 @@ function nullableString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
 
-
-/** The `rel="next"` target of a `Link` header (RFC 8288), or null. */
 /** `link` resolved against `from`, which it must not leave: the token goes only to Initiative. */
 function sameOrigin(link: string, from: string): string {
   const resolved = new URL(link, from);
@@ -1122,6 +1131,7 @@ function sameOrigin(link: string, from: string): string {
   return resolved.toString();
 }
 
+/** The `rel="next"` target of a `Link` header (RFC 8288), or null. */
 function nextLink(header: string | null): string | null {
   for (const part of (header ?? "").split(",")) {
     const match = /^\s*<([^>]*)>\s*;\s*rel="?next"?\s*$/i.exec(part);
@@ -1142,8 +1152,15 @@ async function readJson(response: Response): Promise<unknown> {
 
 const told = (code?: string, detail?: string) => (code ? ` ${code}` : "") + (detail ? `: ${detail}` : "");
 
-/** The code and the sentence of an error answer (RFC 9457), where it has them. */
-function refusalOf(body: unknown): [code: string | undefined, detail: string | undefined] {
-  const { code, detail } = isRecord(body) ? body : {};
-  return [typeof code === "string" ? code : undefined, typeof detail === "string" ? detail : undefined];
+/** What an error answer says, as {@link InitiativeApiError} takes it after the status. */
+function refusalOf(
+  body: unknown
+): [code: string | undefined, detail: string | undefined, params: Problem["params"], errors: Problem["errors"]] {
+  const { code, detail, params, errors } = isRecord(body) ? body : {};
+  return [
+    typeof code === "string" ? code : undefined,
+    typeof detail === "string" ? detail : undefined,
+    isRecord(params) ? (params as Problem["params"]) : undefined,
+    Array.isArray(errors) ? errors : undefined,
+  ];
 }

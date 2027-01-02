@@ -52,8 +52,9 @@ version and nothing else.
 - **The contract version is this package's version.** The file's
   `info.version` is the SDK's version, and `info["x-initiative-source"]` names
   the Initiative release and commit the document was taken from. A minor
-  release adds operations, fields or optional parameters; removing or changing
-  anything is a major release.
+  release adds operations, fields, optional parameters, or a value an answer's
+  field may hold, so handle one your plug-in does not know; removing or
+  changing anything is a major release.
 - **Every client comes from the file.** `src/plugin-api.generated.ts`, behind
   `client.api`, is generated from `schemas/plugin-api.json`, never from
   Initiative directly. A plug-in in another language generates its own client
