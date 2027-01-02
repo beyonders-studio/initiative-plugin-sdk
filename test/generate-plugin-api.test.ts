@@ -101,6 +101,18 @@ describe("taking the document from Initiative", () => {
     });
     expect(() => published()).toThrow();
   });
+
+  it("refuses an id or a path that is not plain words, and publishes nothing", async () => {
+    const { get } = document().paths["/tasks"];
+    for (const [paths, problem] of [
+      [{ "/tasks": { get: { ...get, operationId: "list_tasks(){}; x" } } }, "cannot be a method's name"],
+      [{ '/tasks"*/': { get } }, "list_tasks's path"],
+    ] as const) {
+      served = { ...document(), paths };
+      await expect(generate("--url", base)).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining(problem) });
+    }
+    expect(() => published()).toThrow();
+  });
 });
 
 describe("a tool plug-in's scope", () => {

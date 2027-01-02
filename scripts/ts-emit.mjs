@@ -14,6 +14,8 @@
 
 export const pascal = (name) => name[0].toUpperCase() + name.slice(1);
 export const literal = (value) => (typeof value === "number" ? String(value) : JSON.stringify(value));
+/** Words as a comment may hold them, which never end it. */
+export const inComment = (text) => text.replaceAll("*/", "* /");
 
 const PRIMITIVES = { string: "string", integer: "number", number: "number", boolean: "boolean", null: "null" };
 
@@ -22,7 +24,7 @@ export function emitter({ named = () => undefined, prose = (text) => text } = {}
   function doc(text, indent) {
     const said = text && prose(text);
     if (!said) return [];
-    const words = said.replaceAll("*/", "* /").split(/\s+/);
+    const words = inComment(said).split(/\s+/);
     const out = [];
     let line = "";
     for (const word of words) {

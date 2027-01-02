@@ -84,8 +84,8 @@ const tokenCases = [
   ["an action's call", "context", context(endpointClaims(fromAction)), ok],
   ["a hook's token, as a context token", "context", context(lifecycleClaims()), ok],
   ["a token with no community status", "context", context(endpointClaims({ community_status: undefined })), refused("claims")],
-  ["each community status Initiative sends", "context", context(endpointClaims({ community_status: "on_hold" })), ok],
-  ["an unknown community status", "context", context(endpointClaims({ community_status: "archived" })), refused("claims")],
+  ["a community on hold", "context", context(endpointClaims({ community_status: "on_hold" })), ok],
+  ["a community status added since", "context", context(endpointClaims({ community_status: "archived" })), ok],
   ["not a JWT", "context", "abc", refused("malformed")],
   ["three parts that are not JSON", "context", "a.b.c", refused("malformed")],
   ["a payload that is not an object", "context", jws(header(CONTEXT), [1, 2]), refused("malformed")],
@@ -290,7 +290,8 @@ const idTokens = {
     idTokenCase("a community naming no community", signInClaims({ communities: [barovia({ community_ref: undefined })] }), refused("claims")),
     idTokenCase("a community naming no member", signInClaims({ communities: [barovia({ sub: undefined })] }), refused("claims")),
     idTokenCase("a community naming no page", signInClaims({ communities: [barovia({ surface_id: undefined })] }), refused("claims")),
-    idTokenCase("an unknown community status", signInClaims({ communities: [vallaki, barovia({ community_status: "archived" })] }), refused("claims")),
+    idTokenCase("a community status added since", signInClaims({ communities: [vallaki, barovia({ community_status: "archived" })] }), ok),
+    idTokenCase("a community with no status", signInClaims({ communities: [vallaki, barovia({ community_status: undefined })] }), refused("claims")),
     idTokenCase("an install that is not one", signInClaims({ communities: [barovia({ plugin_install_id: "1" })] }), refused("claims")),
     idTokenCase("a place that is not an object", signInClaims({ communities: [barovia({ places: [4] })] }), refused("claims")),
     idTokenCase("an initiative that is not one", signInClaims({ communities: [barovia({ places: [{ ...castle, initiative_id: 0 }] })] }), refused("claims")),
@@ -387,10 +388,11 @@ const accepted = (version, active = true, reason = null) => ({ ok: true, version
 
 const statements = {
   about:
-    "Billing's signed entitlement statements, verified with billing's public key (`issuerKey`, SPKI PEM) for the listing `listingUid` and the community `communityRef`, the plug-in's own reference that the statement's `sub` must name. `expect` is acceptance, with the version and whether the community holds the plug-in, or refusal with the reason of the first check that fails. Billing numbers versions by the microsecond, so a version is a whole number from 1 to 2^53 − 1: a store must hold 64 bits.",
+    "Billing's signed entitlement statements, verified with billing's public keys (`issuerKey`, SPKI PEMs one after another, as while billing changes its key) for the listing `listingUid` and the community `communityRef`, the plug-in's own reference that the statement's `sub` must name. `expect` is acceptance, with the version and whether the community holds the plug-in, or refusal with the reason of the first check that fails. Billing numbers versions by the microsecond, so a version is a whole number from 1 to 2^53 − 1: a store must hold 64 bits.",
   listingUid: LISTING_UID,
   communityRef: STATEMENT_COMMUNITY,
-  issuerKey: createPublicKey(billing).export({ type: "spki", format: "pem" }).toString(),
+  // Every statement is signed with the second.
+  issuerKey: [initiative, billing].map((one) => createPublicKey(one).export({ type: "spki", format: "pem" })).join(""),
   cases: [
     { name: "a statement", statement: statementOf(), expect: accepted(4) },
     { name: "a version in microseconds", statement: statementOf({ version: 1_780_000_000_123_456 }), expect: accepted(1_780_000_000_123_456) },

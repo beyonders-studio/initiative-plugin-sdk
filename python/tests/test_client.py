@@ -15,6 +15,7 @@ from initiative_plugin_sdk._jws import b64url_decode
 from initiative_plugin_sdk.client import (
     Initiative,
     InitiativeApiError,
+    InitiativeUnavailable,
     MissingScope,
     grants,
     new_http_client,
@@ -121,6 +122,17 @@ async def test_caches_tokens_and_shares_one_request_between_callers(
     assert initiative.issued == 2
 
 
+async def test_a_cancelled_caller_leaves_the_token_request_to_the_others(
+    initiative: Initiative_,
+) -> None:
+    sdk = initiative.initiative()
+    first, second = (asyncio.create_task(sdk.token(None)) for _ in range(2))
+    await asyncio.sleep(0)
+    first.cancel()
+    assert (await second).token == "token-1"
+    assert first.cancelled()
+
+
 async def test_drops_expired_tokens_from_the_cache(initiative: Initiative_) -> None:
     initiative.routes["GET /api/v1/c/0/projects/"] = httpx2.Response(200, json=[])
     sdk = initiative.initiative()
@@ -162,14 +174,31 @@ def test_writing_implies_reading() -> None:
     assert not grants(["projects:read"], "projects:write")
 
 
-async def test_raises_initiatives_code(initiative: Initiative_) -> None:
-    initiative.routes["POST /api/v1/plugin-platform/installation/connections/cref_1/token"] = (
-        httpx2.Response(409, json={"code": "PLUGIN_CHANNEL_CONNECTION_EXPIRED"})
+async def test_raises_initiatives_refusal(initiative: Initiative_) -> None:
+    refusal = {
+        "code": "REQUEST_INVALID",
+        "detail": "1 field is wrong",
+        "params": {"count": 1},
+        "errors": [{"detail": "Too long", "pointer": "#/state", "code": "too_long"}],
+    }
+    initiative.routes["POST /api/v1/plugin-platform/installation/config-status"] = httpx2.Response(
+        422, json={"title": "Unprocessable Content", "status": 422, **refusal}
     )
     with pytest.raises(InitiativeApiError) as failed:
-        await initiative.initiative().as_installation("gref_1").connection_token("cref_1")
-    assert (failed.value.status, failed.value.code) == (409, "PLUGIN_CHANNEL_CONNECTION_EXPIRED")
+        await initiative.initiative().as_installation("gref_1").report_config_status("ok")
+    assert failed.value.status == 422
+    assert {name: getattr(failed.value, name) for name in refusal} == refusal
     assert not failed.value.retryable
+
+
+async def test_follows_no_redirect_and_takes_none_for_an_answer(initiative: Initiative_) -> None:
+    initiative.routes["GET /api/v1/plugin-platform/installation/config"] = httpx2.Response(
+        302, headers={"Location": "https://elsewhere.example/login"}
+    )
+    with pytest.raises(InitiativeUnavailable) as failed:
+        await initiative.initiative().as_installation("gref_1").config()
+    assert failed.value.status == 302
+    assert [one.url.host for one in initiative.calls()] == ["initiative.example.com"]
 
 
 async def test_keeps_no_cookies_between_calls(initiative: Initiative_) -> None:

@@ -17,11 +17,12 @@ carries. The call is not sent unless the token holds them
 (:class:`~initiative_plugin_sdk.client.MissingScope`).
 
 **The answer is checked on arrival.** A 2xx body is validated, strictly,
-against the operation's response type, by a ``TypeAdapter`` built the first
-time the operation answers. A body that does not match raises
-:class:`ResponseShapeError` naming the operation and the field. A key
-Initiative added after this client was generated is dropped, not refused, so
-a newer Initiative does not break an older plug-in. Any other status raises
+against the operation's response type, by a validator built the first time the
+operation answers. A body that does not match raises
+:class:`ResponseShapeError` naming the operation and the field. What
+Initiative added after this client was generated is not refused, so a newer
+Initiative does not break an older plug-in: a key is dropped, and a value
+beyond a list's is handed on. Any other status raises
 :class:`~initiative_plugin_sdk.client.InitiativeApiError`.
 
 A query parameter Initiative publishes as ``content: application/json`` goes
@@ -42,11 +43,11 @@ import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
-from urllib.parse import quote
 
 from pydantic import TypeAdapter, ValidationError
+from pydantic_core import SchemaValidator
 
-from initiative_plugin_sdk.client import InitiativeApiError, MissingScope
+from initiative_plugin_sdk.client import InitiativeApiError, MissingScope, grants, path_segment
 
 if TYPE_CHECKING:
     import httpx2
@@ -127,12 +128,6 @@ class ResponseShapeError(Exception):
         )
         self.operation = operation.id
         self.errors = errors
-
-
-def _writes_imply_reads(scope: str, held: frozenset[str]) -> bool:
-    if scope in held:
-        return True
-    return scope.endswith(":read") and f"{scope.removesuffix(':read')}:write" in held
 
 
 def needed_scopes(
@@ -219,15 +214,28 @@ def _tool_scopes(kind: str, access: str, held: frozenset[str]) -> frozenset[str]
     return matched
 
 
-_ADAPTERS: dict[str, TypeAdapter[Any]] = {}
+_ADAPTERS: dict[str, SchemaValidator] = {}
 
 
-def response_adapter(operation: Operation) -> TypeAdapter[Any]:
+def response_adapter(operation: Operation) -> SchemaValidator:
     """The validator for an operation's answer, built once per process."""
     adapter = _ADAPTERS.get(operation.id)
     if adapter is None:
-        adapter = _ADAPTERS[operation.id] = TypeAdapter(operation.response)
+        schema = _open_lists(TypeAdapter(operation.response).core_schema)
+        adapter = _ADAPTERS[operation.id] = SchemaValidator(schema)
     return adapter
+
+
+def _open_lists(schema: Any) -> Any:
+    """``schema`` with each list of values taking any text, so that one
+    Initiative has added is an answer like any other."""
+    if isinstance(schema, list | tuple):
+        return type(schema)(_open_lists(part) for part in schema)
+    if not isinstance(schema, dict):
+        return schema
+    if schema.get("type") == "literal":
+        return {**schema, "type": "str"}
+    return {key: _open_lists(part) for key, part in schema.items()}
 
 
 @dataclass(frozen=True)
@@ -298,11 +306,11 @@ class Calls:
         every = call.item_scopes(held)
         if every is not None:
             for scope in sorted(every):
-                if not _writes_imply_reads(scope, held):
+                if not grants(held, scope):
                     raise MissingScope(scope)
         else:
             needs = call.scopes(held)
-            if not any(_writes_imply_reads(scope, held) for scope in needs):
+            if not any(grants(held, scope) for scope in needs):
                 raise MissingScope(" ".join(sorted(needs)))
         return await client.send(
             call.operation.method, call.path, query=call.query, json_body=call.body
@@ -336,7 +344,10 @@ class Calls:
         call = Call(
             operation=operation,
             path=operation.path.format_map(
-                {name: quote(str(value), safe="") for name, value in path.items()}
+                {
+                    name: path_segment(f"{operation.id}: {name}", value)
+                    for name, value in path.items()
+                }
             ),
             query=query,
             body=body,

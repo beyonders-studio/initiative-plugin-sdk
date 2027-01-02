@@ -17,10 +17,11 @@ never mint one.
 A statement is checked in this order, and refused at the first failure with a
 :data:`StatementRefusal`:
 
-1. the issuer key is configured (``no-key``) and is Ed25519 (``bad-key``);
+1. a key is configured (``no-key``) and every key is Ed25519 (``bad-key``);
 2. it is a compact JWS with a JSON header (``malformed``), whose ``alg`` is
    ``EdDSA`` (``alg``) and ``typ`` is ``initiative-entitlement+jwt`` (``typ``);
-3. the signature (``signature``);
+3. the signature, by any of the keys: there are two while billing changes its
+   key (``signature``);
 4. ``iss`` is ``initiative-billing`` (``iss``) and ``listing_uid`` is the
    plug-in's own (``listing``);
 5. ``sub`` is the community the statement is checked for, the hook's or the
@@ -42,11 +43,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from initiative_plugin_sdk._jws import b64url_decode, json_segment, whole_number
+from initiative_plugin_sdk._jws import json_segment, signed_by, whole_number
 from initiative_plugin_sdk.keys import pem_text
 
 logger = logging.getLogger(__name__)
@@ -97,16 +97,17 @@ class Statement:
     values: Mapping[str, Any] = field(repr=False)
     #: False when billing says the community holds nothing of the plug-in now.
     active: bool
-    #: Why, when billing says: ``term_full`` is a community billing gives no seat.
+    #: Why, when billing says: a code of its own.
     reason: str | None
 
 
 class EntitlementStatements:
     """Checks billing's statements for one plug-in's listing.
 
-    ``issuer_key_pem`` is billing's SPKI PEM (a PEM with literal ``\\n`` or
-    base64 of the PEM also do); by default :data:`ENTITLEMENT_ISSUER_KEY_ENV`.
-    Without a usable key every statement is refused, and why is logged once."""
+    ``issuer_key_pem`` is billing's SPKI PEMs one after another (a PEM with
+    literal ``\\n`` or base64 of the PEM also do); by default
+    :data:`ENTITLEMENT_ISSUER_KEY_ENV`. Without a usable key every statement is
+    refused, and why is logged once."""
 
     def __init__(self, *, listing_uid: str, issuer_key_pem: str | None = None) -> None:
         if not listing_uid:
@@ -117,21 +118,18 @@ class EntitlementStatements:
             if issuer_key_pem is not None
             else os.environ.get(ENTITLEMENT_ISSUER_KEY_ENV)
         )
-        key = _issuer_key(pem)
-        self._key: Ed25519PublicKey | None = key if isinstance(key, Ed25519PublicKey) else None
-        self._unusable: StatementRefusal | None = None if isinstance(key, Ed25519PublicKey) else key
+        self._keys = _issuer_keys(pem)
         self._warned = False
 
     def verify(self, statement: object, *, community_ref: str) -> Statement:
         """The statement, once it verifies for ``community_ref`` (the community
         the hook's or the call's token names, which its ``sub`` must be), or
         :class:`StatementRefused`."""
-        if self._key is None:
-            reason = self._unusable or "no-key"
+        if isinstance(self._keys, str):
             if not self._warned:
                 self._warned = True
-                logger.warning("entitlement statements are all refused: %s", reason)
-            raise StatementRefused(reason)
+                logger.warning("entitlement statements are all refused: %s", self._keys)
+            raise StatementRefused(self._keys)
         parts = statement.split(".") if isinstance(statement, str) else []
         # An unsigned token's signature is empty: the alg check refuses it by name.
         if (
@@ -151,10 +149,8 @@ class EntitlementStatements:
             raise StatementRefused("alg")
         if header.get("typ") != ENTITLEMENT_STATEMENT_TYPE:
             raise StatementRefused("typ")
-        try:
-            self._key.verify(b64url_decode(parts[2]), f"{parts[0]}.{parts[1]}".encode("ascii"))
-        except (InvalidSignature, ValueError):
-            raise StatementRefused("signature") from None
+        if not signed_by(self._keys, *parts):
+            raise StatementRefused("signature")
         try:
             claims = json_segment(parts[1])
         except ValueError:
@@ -186,11 +182,18 @@ class EntitlementStatements:
         )
 
 
-def _issuer_key(pem: str | None) -> Ed25519PublicKey | StatementRefusal:
+def _issuer_keys(pem: str | None) -> list[Ed25519PublicKey] | StatementRefusal:
+    """Every key configured. One that cannot be read refuses them all: skipped,
+    nobody would know until billing signed with it."""
     if not pem:
         return "no-key"
+    keys: list[Ed25519PublicKey] = []
     try:
-        key = serialization.load_pem_public_key(pem_text(pem).encode("utf-8"))
-    except (ValueError, TypeError, UnicodeDecodeError):
+        for block in pem_text(pem).split("-----BEGIN ")[1:]:
+            key = serialization.load_pem_public_key(f"-----BEGIN {block}".encode())
+            if not isinstance(key, Ed25519PublicKey):
+                return "bad-key"
+            keys.append(key)
+    except (ValueError, TypeError):
         return "bad-key"
-    return key if isinstance(key, Ed25519PublicKey) else "bad-key"
+    return keys or "bad-key"

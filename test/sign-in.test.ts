@@ -66,7 +66,7 @@ function idToken(extra: Record<string, unknown> = {}, typ = "JWT"): string {
 
 const fetchImpl = (async (input: string | URL | Request, init: RequestInit = {}) => {
   const url = String(input);
-  if (url === `${ISSUER}${JWKS_PATH}`) return json(200, platform.jwks);
+  if (url === `${BASE}${JWKS_PATH}`) return json(200, platform.jwks);
   if (url === TOKEN_URL) {
     const form = new URLSearchParams(String(init.body ?? ""));
     forms.push(form);
@@ -121,7 +121,7 @@ describe("SignIn at an internal address", () => {
       const url = String(input);
       reached.push(url);
       const publicUrl = url.replace(INTERNAL, ISSUER);
-      return fetchImpl(publicUrl === `${ISSUER}${JWKS_PATH}` || publicUrl === TOKEN_URL ? publicUrl : url, init);
+      return fetchImpl(publicUrl === `${BASE}${JWKS_PATH}` || publicUrl === TOKEN_URL ? publicUrl : url, init);
     }) as typeof fetch;
     const client = new Initiative({
       baseUrl: `${INTERNAL}/api/v1`,
@@ -209,16 +209,19 @@ describe("SignIn.complete", () => {
 
 describe("SignIn.refresh", () => {
   it("renews with the refresh token and the plug-in's key", async () => {
-    const signedIn = await initiative().signIn.refresh("irt_first");
+    const signedIn = await initiative().signIn.refresh("irt_first", { sub: "sign-in-1" });
     expect(signedIn.refreshToken).toBe("irt_next");
     expect(forms[0].get("grant_type")).toBe("refresh_token");
     expect(forms[0].get("refresh_token")).toBe("irt_first");
     expect(forms[0].get("client_assertion")).toBeTruthy();
   });
 
-  it("refuses a renewal answered with an ID token that carries a nonce", async () => {
-    idTokenClaims = { nonce: "the-sign-ins-own" };
-    await expect(initiative().signIn.refresh("irt_first")).rejects.toMatchObject({
+  it.each([
+    ["an ID token that carries a nonce", { nonce: "the-sign-ins-own" }],
+    ["another sign-in's ID token", { sub: "sign-in-2" }],
+  ])("refuses a renewal answered with %s", async (_, claims) => {
+    idTokenClaims = claims;
+    await expect(initiative().signIn.refresh("irt_first", { sub: "sign-in-1" })).rejects.toMatchObject({
       name: "SignInError",
       error: "invalid_response",
     });
@@ -226,7 +229,7 @@ describe("SignIn.refresh", () => {
 
   it("ends the session when Initiative no longer honours the refresh token", async () => {
     refusal = { error: "invalid_grant", error_description: "signed out" };
-    await expect(initiative().signIn.refresh("irt_first")).rejects.toMatchObject({
+    await expect(initiative().signIn.refresh("irt_first", { sub: "sign-in-1" })).rejects.toMatchObject({
       name: "SignInError",
       error: "invalid_grant",
     });

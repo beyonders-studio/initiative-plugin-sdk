@@ -286,14 +286,14 @@ def test_an_unknown_client_or_redirect_goes_back_nowhere(client: TestClient) -> 
         ({"resource": "https://elsewhere.example/mcp"}, "invalid_target"),
     ],
 )
-def test_a_bad_authorize_request_goes_back_to_the_client(
+def test_a_bad_authorize_request_goes_back_nowhere(
     client: TestClient, sign_ins: SignIns, params: dict[str, str], error: str
 ) -> None:
     client_id = register(client)["client_id"]
 
-    query = returned(authorize(client, client_id, **params))
+    answer = authorize(client, client_id, **params)
 
-    assert (query["error"], query["state"], query["iss"]) == (error, "client-state", ORIGIN)
+    assert (answer.status_code, answer.json()) == (400, {"error": error})
     assert sign_ins.started == []
 
 

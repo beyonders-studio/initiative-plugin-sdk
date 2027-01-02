@@ -22,7 +22,7 @@
     "jsonata"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   },
   "exports": {
     "./manifest": {
@@ -80,7 +80,8 @@
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "npm run build",
     "generate": "node scripts/generate.mjs",
-    "check:generated": "node scripts/generate.mjs --check && node scripts/generate-plugin-api.mjs --check && node scripts/sync-registry-schema.mjs --check && node scripts/generate-conformance.mjs --check",
+    "check:generated": "node scripts/generate.mjs --check && node scripts/generate-plugin-api.mjs --check && node scripts/generate-conformance.mjs --check",
+    "check:registry-schema": "node scripts/sync-registry-schema.mjs --check",
     "generate:plugin-api": "node scripts/generate-plugin-api.mjs",
     "sync:registry-schema": "node scripts/sync-registry-schema.mjs",
     "generate:conformance": "node scripts/generate-conformance.mjs"

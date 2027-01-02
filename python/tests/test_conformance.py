@@ -347,3 +347,10 @@ def test_deliveries(case: dict[str, Any]) -> None:
     except DeliveryRefused as refused:
         answer = {"ok": False, "reason": refused.reason, "status": refused.status}
     assert answer == case["expect"]
+
+
+def test_a_delivery_nested_past_reading_is_malformed() -> None:
+    case = DELIVERIES["cases"][0]
+    with pytest.raises(DeliveryRefused) as refused:
+        read_delivery(case["headers"], b"[" * 500_000, now=case["now"])
+    assert refused.value.reason == "malformed"

@@ -10,10 +10,11 @@
  *   `<version>/manifest.json`, the avatar and any images. It is written
  *   only while the listing names the package's own version: between releases
  *   the package runs ahead of its listing, and what the listing already
- *   publishes is left as it was. Whether it is written or not, `listing.json`
- *   is first held to the registry's own schema, vendored as
- *   `schemas/registry-listing.json`: a listing the registry would refuse
- *   fails the build, and nothing is written.
+ *   publishes is left as it was.
+ *
+ * Every build holds the listing to the registry's own schema, vendored as
+ * `schemas/registry-listing.json`, and a listing the registry would refuse
+ * fails it with nothing written.
  *
  * With `--check` nothing is written, and any file that differs from what would
  * be written is a failure.
@@ -37,8 +38,7 @@ import { CAPS } from "./contract.js";
 import { ENTITLEMENT_ISSUER_KEY_ENV, ENTITLEMENT_ISSUER_KEY_FACT } from "./statements.js";
 import { manifestOf, type AnyPlugin, type ListingDeclaration, type RuntimeDeclaration } from "./define.js";
 import type { Manifest } from "./contract.js";
-import { registryListingProblems } from "./registry-listing.js";
-import { validateManifest } from "./validate.js";
+import { schemaProblems, validateManifest } from "./validate.js";
 
 export interface BuildOptions {
   /** The plug-in's package directory. */
@@ -87,21 +87,23 @@ export type Compiled = { plugin: ListedPlugin; manifest: Manifest; problems?: ne
 
 /**
  * The plug-in `options` names, compiled: from its definition, or from the
- * {@link BuiltPlugin} file `options.manifest` names. Null when its definition
- * needs esbuild and it is not installed.
+ * {@link BuiltPlugin} file `options.manifest` names. `listed` is whether its
+ * listing is written. Null when its definition needs esbuild and it is not
+ * installed.
  */
 export async function load(
   command: string,
   root: string,
-  options: { plugin: string; manifest?: string }
+  options: { plugin: string; manifest?: string },
+  listed = true
 ): Promise<Compiled | null> {
-  if (options.manifest !== undefined) return compileBuilt(root, options.manifest);
+  if (options.manifest !== undefined) return compileBuilt(root, options.manifest, listed);
   const esbuild = await bundler(command);
-  return esbuild ? compile(esbuild, root, options.plugin) : null;
+  return esbuild ? compile(esbuild, root, options.plugin, listed) : null;
 }
 
 /** A {@link BuiltPlugin} file, checked as a definition's manifest is. */
-function compileBuilt(root: string, file: string): Compiled {
+function compileBuilt(root: string, file: string, listed: boolean): Compiled {
   let built: BuiltPlugin;
   try {
     built = JSON.parse(readFileSync(resolve(root, file), "utf-8")) as BuiltPlugin;
@@ -116,7 +118,8 @@ function compileBuilt(root: string, file: string): Compiled {
   return checked(
     { ...named, scopes: manifest.service?.scopes ?? manifest.scopes, hosts: manifest.hosts, tool: manifest.tool },
     manifest,
-    []
+    [],
+    listed
   );
 }
 
@@ -124,7 +127,7 @@ function compileBuilt(root: string, file: string): Compiled {
  * Load the plug-in's definition, bundle its widgets and check the manifest they
  * make, with nothing written.
  */
-export async function compile(esbuild: Esbuild, root: string, entry: string): Promise<Compiled> {
+export async function compile(esbuild: Esbuild, root: string, entry: string, listed = true): Promise<Compiled> {
   const plugin = await loadPlugin(esbuild, root, entry);
   const modules: Record<string, string> = {};
   const problems: string[] = [];
@@ -136,38 +139,30 @@ export async function compile(esbuild: Esbuild, root: string, entry: string): Pr
     }
     modules[id] = source;
   }
-  return checked(plugin, manifestOf(plugin, modules), problems);
-}
-
-/**
- * Listing terms this contract no longer has, named rather than dropped: a
- * built plug-in is JSON, and a key it still carries would otherwise vanish
- * without a word.
- */
-function retiredProblems(plugin: ListedPlugin): string[] {
-  const listing = (plugin.listing ?? {}) as Record<string, unknown>;
-  return "referenceSectors" in listing
-    ? ["listing.referenceSectors was removed in 7.0: whether a plug-in is billable is a package's to state, not its listing's"]
-    : [];
+  return checked(plugin, manifestOf(plugin, modules), problems, listed);
 }
 
 /** The plug-in and its manifest, or every problem with them beside `problems`. */
-function checked(plugin: ListedPlugin, manifest: Manifest, problems: string[]): Compiled {
+function checked(plugin: ListedPlugin, manifest: Manifest, problems: string[], listed: boolean): Compiled {
   problems.push(
     ...validateManifest(manifest, { publicId: plugin.publicId }).map((problem) => `manifest${problem.where}: ${problem.message}`)
   );
   problems.push(...kindProblems(plugin));
-  problems.push(...retiredProblems(plugin));
-  if (plugin.listing?.compose) problems.push(...composeProblems(plugin.listing.compose));
-  if (plugin.listing?.runtime) problems.push(...runtimeProblems(plugin.listing.runtime, plugin.hooks?.entitlement !== undefined));
-  if (plugin.listing?.images) problems.push(...imageProblems(plugin.listing));
+  if (plugin.listing) {
+    const refused = schemaProblems(listingSource(plugin), "registry-listing")
+      // The image holds the manifest, so it has no digest to name until this is written.
+      .filter(({ where }) => listed || where !== "/registration/image");
+    problems.push(...refused.map((problem) => `listing.json${problem.where}: ${problem.message}`));
+    problems.push(...pictureProblems(plugin.listing));
+    if (plugin.listing.runtime) problems.push(...runtimeProblems(plugin.listing.runtime, plugin.hooks?.entitlement !== undefined));
+  }
   return problems.length ? { problems } : { plugin, manifest };
 }
 
 /** Build, or check, the plug-in's files. Answers the process's exit code. */
 export async function build(options: BuildOptions): Promise<number> {
   const root = resolve(options.root);
-  const compiled = await load("build", root, options);
+  const compiled = await load("build", root, options, options.registry !== undefined);
   if (!compiled) return 1;
   if (compiled.problems) {
     for (const problem of compiled.problems) process.stderr.write(`${problem}\n`);
@@ -188,25 +183,13 @@ export async function build(options: BuildOptions): Promise<number> {
       options.manifest === undefined
         ? (JSON.parse(readFileSync(join(root, "package.json"), "utf-8")) as { version: string }).version
         : listing.version;
-    const avatar = readFileSync(resolve(root, listing.avatar));
-    const images = (listing.images ?? []).map((image) => readFileSync(resolve(root, image.path)));
-    const listed = listingSource(plugin, avatar, images);
-    // Held to the registry's schema between releases too, so a listing it
-    // would refuse fails the plug-in's own builds before it is released.
-    const refused = registryListingProblems(listed);
-    if (refused.length) {
-      for (const problem of refused) process.stderr.write(`${problem}\n`);
-      return 1;
-    }
+    const pictures = new Map(picturesOf(listing).map((path) => [path, readFileSync(resolve(root, path))]));
     if (version === listing.version) {
       const source = resolve(root, options.registry, listing.publisher, plugin.uid);
       outputs.push(
-        [join(source, "listing.json"), `${JSON.stringify(listed, null, 2)}\n`],
+        [join(source, "listing.json"), `${JSON.stringify(listingSource(plugin, pictures), null, 2)}\n`],
         [join(source, listing.version, "manifest.json"), manifestText],
-        [join(source, "assets", basename(listing.avatar)), avatar],
-        ...(listing.images ?? []).map(
-          (image, index): [string, Buffer] => [join(source, "assets", basename(image.path)), images[index]]
-        )
+        ...[...pictures].map(([path, bytes]): [string, Buffer] => [join(source, "assets", basename(path)), bytes])
       );
     } else {
       process.stdout.write(`the registry source lists ${listing.version}; ${version} is listed at its release\n`);
@@ -283,8 +266,7 @@ async function bundleWidget(esbuild: Esbuild, root: string, module: string): Pro
 /**
  * What a definition says that its manifest does not show: a declarative plug-in
  * runs no hooks, is granted read scopes at most and uses no other plug-in, a
- * tool plug-in runs no code at all, and only a container plug-in's listing
- * names an image.
+ * tool plug-in runs no code at all, and neither's listing names an image.
  */
 function kindProblems(plugin: ListedPlugin): string[] {
   const problems: string[] = [];
@@ -307,68 +289,32 @@ function kindProblems(plugin: ListedPlugin): string[] {
     if (plugin.listing?.image || plugin.listing?.compose || plugin.listing?.runtime) {
       problems.push("listing: a declarative plug-in has no image, compose service or runtime");
     }
-  } else if (plugin.listing && !plugin.listing.image) {
-    problems.push("listing: a container plug-in names its image");
   }
   return problems;
 }
 
-/** The registry's rules for a compose snippet: its size, its two placeholders, its address. */
-function composeProblems({ service, baseUrl }: NonNullable<ListingDeclaration["compose"]>): string[] {
-  const problems: string[] = [];
-  if (!service || service.length > 4096) {
-    problems.push("listing compose: the service is 1 to 4096 characters");
-  }
-  for (const [placeholder] of service.matchAll(/\$\{(?!(?:IMAGE|INITIATIVE_URL)\})[^}]*\}?/g)) {
-    problems.push(`listing compose: ${placeholder} is not a placeholder; Initiative fills \${IMAGE} and \${INITIATIVE_URL}`);
-  }
-  if (baseUrl.length > 512 || !/^https?:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:\/[^\s?#]*)?$/.test(baseUrl)) {
-    problems.push("listing compose: baseUrl is an http or https URL of at most 512 characters");
-  }
-  return problems;
+/** A listing's pictures, the avatar first. The registry source holds each in `assets/`, under its file name. */
+const picturesOf = ({ avatar, images = [] }: ListingDeclaration) => [avatar, ...images.map((image) => image.path)];
+
+/** What the registry's schema cannot state of a listing's pictures: a screenshot's file type, and a file name of its own. */
+function pictureProblems(listing: ListingDeclaration): string[] {
+  const paths = picturesOf(listing);
+  const names = paths.map((path) => path && basename(path));
+  return [
+    ...paths
+      .slice(1)
+      .filter((path) => !/\.(png|jpe?g|webp|gif|avif|svg)$/i.test(path))
+      .map((path) => `listing images: ${path} is not a PNG, JPEG, WebP, GIF, AVIF or SVG file`),
+    ...paths
+      .filter((_, index) => names.indexOf(names[index]) !== index)
+      .map((path) => `listing images: ${path} has the same file name as another picture`),
+  ];
 }
 
-const PICTURE = /\.(png|jpe?g|webp|gif|avif|svg)$/i;
-const MAX_IMAGES = 12;
-
-/**
- * The registry's rules for a listing's screenshots: how many, their alt text,
- * their file types, and a name of their own in the listing's `assets/`, where
- * the avatar sits beside them.
- */
-function imageProblems({ avatar, images = [] }: ListingDeclaration): string[] {
-  const problems: string[] = [];
-  if (images.length > MAX_IMAGES) problems.push(`listing images: at most ${MAX_IMAGES}, not ${images.length}`);
-  const names = new Set([basename(avatar)]);
-  for (const { path, alt } of images) {
-    if (!PICTURE.test(path)) problems.push(`listing images: ${path} is not a PNG, JPEG, WebP, GIF, AVIF or SVG file`);
-    if (typeof alt !== "string" || !alt.trim() || alt.length > 300) {
-      problems.push(`listing images: ${path} needs alt text of 1 to 300 characters`);
-    }
-    const name = basename(path);
-    if (names.has(name)) problems.push(`listing images: ${path} has the same file name as another picture`);
-    names.add(name);
-  }
-  return problems;
-}
-
-const ENV = /^[A-Z][A-Z0-9_]{0,63}$/;
-const PATH = /^\/[A-Za-z0-9._~/-]*$/;
-
-/**
- * The registry's rules for a runtime that a build can see by itself: names,
- * the port, paths and variable names, said in the definition's terms on every
- * build. With `--registry`, the written listing is also held to the registry's
- * schema itself ({@link registryListingProblems}); the registry checks the rest.
- */
+/** What the registry's schema cannot state of a runtime: each variable filled once, and the facts that go together. */
 function runtimeProblems(runtime: RuntimeDeclaration, entitled: boolean): string[] {
   const problems: string[] = [];
   const say = (problem: string) => problems.push(`listing runtime: ${problem}`);
-  if (!/^[a-z]([a-z0-9-]{0,18}[a-z0-9])?$/.test(runtime.name)) say("name is a DNS label of at most 20 characters");
-  if (!Number.isInteger(runtime.port) || runtime.port < 1024 || runtime.port > 65535) say("port is 1024 to 65535");
-  for (const path of [runtime.health.ready, runtime.health.live, ...(runtime.publicPaths ?? []), ...(runtime.metrics ? [runtime.metrics.path] : [])]) {
-    if (!PATH.test(path) || path.length > 200) say(`${path} is not an absolute path`);
-  }
   const added = entitled && runtime.facts?.[ENTITLEMENT_ISSUER_KEY_ENV] === undefined ? [ENTITLEMENT_ISSUER_KEY_ENV] : [];
   const envs = [
     ...Object.keys(runtime.facts ?? {}),
@@ -379,7 +325,6 @@ function runtimeProblems(runtime: RuntimeDeclaration, entitled: boolean): string
     ...(runtime.secrets ?? []).map((secret) => secret.env),
     ...(runtime.metrics ? [runtime.metrics.tokenEnv] : []),
   ];
-  for (const env of envs) if (!ENV.test(env)) say(`${env} is not an environment variable name`);
   const seen = new Set<string>();
   for (const env of envs) {
     if (seen.has(env)) say(`${env} is filled twice`);
@@ -393,15 +338,20 @@ function runtimeProblems(runtime: RuntimeDeclaration, entitled: boolean): string
   if (runtime.facts && Object.values(runtime.facts).includes("page_origin") && !runtime.pages) {
     say("page_origin is a plug-in's own origin, which only one that serves pages has");
   }
-  if (runtime.database && !/^\/[A-Za-z0-9._/-]+\.sql$/.test(runtime.database.provisionSql)) {
-    say("database provisionSql is an absolute path to a .sql file in the image");
-  }
   return problems;
 }
 
-/** The registry source listing: what the catalogue shows, this version, and the registration, a container's, a declarative plug-in's or a tool plug-in's. */
-function listingSource(plugin: ListedPlugin, avatar: Buffer, images: Buffer[]): Record<string, unknown> {
+/**
+ * The registry source listing: what the catalogue shows, this version, and the
+ * registration, a container's, a declarative plug-in's or a tool plug-in's.
+ * Each picture is signed by its digest when `pictures` holds them.
+ */
+function listingSource(plugin: ListedPlugin, pictures?: Map<string, Buffer>): Record<string, unknown> {
   const listing = plugin.listing!;
+  const asset = (path: string) => ({
+    path: path && `assets/${basename(path)}`,
+    ...(pictures ? { sha256: createHash("sha256").update(pictures.get(path)!).digest("hex") } : {}),
+  });
   return {
     schema: 1,
     uid: plugin.uid,
@@ -411,19 +361,8 @@ function listingSource(plugin: ListedPlugin, avatar: Buffer, images: Buffer[]): 
     name: plugin.name,
     summary: listing.summary,
     ...(listing.description !== undefined ? { description: listing.description } : {}),
-    avatar: {
-      path: `assets/${basename(listing.avatar)}`,
-      sha256: createHash("sha256").update(avatar).digest("hex"),
-    },
-    ...(listing.images?.length
-      ? {
-          images: listing.images.map((image, index) => ({
-            path: `assets/${basename(image.path)}`,
-            sha256: createHash("sha256").update(images[index]).digest("hex"),
-            alt: image.alt,
-          })),
-        }
-      : {}),
+    avatar: asset(listing.avatar),
+    ...(listing.images?.length ? { images: listing.images.map(({ path, alt }) => ({ ...asset(path), alt })) } : {}),
     versions: [
       {
         version: listing.version,

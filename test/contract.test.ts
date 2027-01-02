@@ -43,7 +43,7 @@ import {
   TONES,
   VENDOR_FIELD_TYPES,
 } from "../src/contract.js";
-import { manifestSchema } from "../src/manifest.js";
+import { manifestSchema } from "../src/validate.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const contract = JSON.parse(readFileSync(join(root, "manifest.contract.json"), "utf-8"));
@@ -144,7 +144,6 @@ describe("the schema draws its vocabulary from the contract", () => {
   it("the retired visibility terms are gone", () => {
     expect(contract.enums).not.toHaveProperty("visibility");
     expect(contract.enums).not.toHaveProperty("endpointVisibility");
-    expect(contract.ladders).toEqual({});
     expect(schema.$defs.page.properties).not.toHaveProperty("visibility");
     expect(schema.$defs.endpoint.properties).not.toHaveProperty("visibility");
   });

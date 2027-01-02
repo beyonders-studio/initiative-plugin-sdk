@@ -41,14 +41,14 @@ hooks: {
   `values` it held, so you can remove what you made at the vendor.
 - `webhook` runs once per community for each vendor delivery Initiative
   received, checked and routed; `headers` are the vendor's `x-` headers,
-  lowercased, and `body` is exactly what the vendor sent. Initiative checks a
-  delivery under `webhooks.verify.secret`: one vendor value,
-  `{vendor.<key>}`, or a managed `secret` field of the routed connection,
-  `{<key>}`. With a connection's secret, it routes the delivery first and
-  checks it under the secret of each connection its route value names. A
-  delivery whose body a community already has is not handed on again.
-  Changes to a community's own content come another way: [Hearing
-  Initiative's changes](deliveries.md).
+  lowercased, and `body` is what the vendor sent as text, with any byte that is
+  not UTF-8 replaced. Initiative checks a delivery under
+  `webhooks.verify.secret`: one vendor value, `{vendor.<key>}`, or a managed
+  `secret` field of the routed connection, `{<key>}`. With a connection's
+  secret, it routes the delivery first and checks it under the secret of each
+  connection its route value names. A delivery whose body a community already
+  has is not handed on again. Changes to a community's own content come another
+  way: [Hearing Initiative's changes](deliveries.md).
 - Each schedule's `run` is called once per community each interval, with
   `since`: when it last succeeded there, or null the first time.
 
@@ -145,7 +145,8 @@ lender says so on its connection, and the borrower names it:
 connections: { store: { scope: "static", flow: { /* … */ }, lend: true /* … */ } },
 
 // acme.stock: uses it
-service: { public_id: "acme.stock", scopes: ["plugins:acme.shop"] },
+publicId: "acme.stock",
+scopes: ["plugins:acme.shop"],
 connections: {
   store: {
     scope: "static",
@@ -212,7 +213,8 @@ hooks: {
   afresh under new ones. A hook that throws is asked again.
 - `community_status` runs whenever the community's standing changes. The same
   value rides every call as `community_status`, so a missed hook is caught up
-  on the next call.
+  on the next call. Anything but `active`, a value Initiative adds later
+  included, means the community is paused.
 - `plugin_status` runs whenever the plug-in's own state in the community
   changes: `active`, `read_only`, `on_hold` or `deleted`, as the deployment's
   staff or its billing service set it. What to keep, pause, archive or erase in

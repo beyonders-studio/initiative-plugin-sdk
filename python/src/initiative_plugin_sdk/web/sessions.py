@@ -45,11 +45,10 @@ from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from cryptography.exceptions import InvalidSignature
 from starlette.requests import HTTPConnection, cookie_parser
 from starlette.responses import Response
 
-from initiative_plugin_sdk._jws import b64url_decode, json_segment, text, whole_number
+from initiative_plugin_sdk._jws import json_segment, signed_by, text, whole_number
 from initiative_plugin_sdk.keys import SigningKey, load_private_key, sign_jwt
 from initiative_plugin_sdk.tokens import HandoffClaims
 
@@ -291,7 +290,6 @@ class Sessions:
         try:
             header = json_segment(parts[0])
             payload = json_segment(parts[1])
-            signature = b64url_decode(parts[2])
         except ValueError:
             raise SessionRefused("not a session") from None
         if (
@@ -300,10 +298,8 @@ class Sessions:
             or header.get("alg") != "EdDSA"
         ):
             raise SessionRefused("not a session")
-        try:
-            self._key.public_key.verify(signature, f"{parts[0]}.{parts[1]}".encode("ascii"))
-        except (InvalidSignature, UnicodeEncodeError):
-            raise SessionRefused("not this plug-in's session") from None
+        if not signed_by([self._key.public_key], *parts):
+            raise SessionRefused("not this plug-in's session")
         if payload.get("iss") != self.app or payload.get("aud") != self._audience:
             raise SessionRefused("not this plug-in's session")
         now = int(self._clock())

@@ -10,18 +10,19 @@ holds its tokens, and builds its manifest.
 
 | Import | Holds |
 |---|---|
-| `initiative-plugin-sdk/manifest` | `definePlugin`, `defineEndpoint`, the contract's types, `validateManifest`, `pluginApiCompatible` |
+| `initiative-plugin-sdk/manifest` | `definePlugin`, `defineEndpoint`, the contract's types, `pluginApiCompatible` |
 | `initiative-plugin-sdk/server` | `createPlugin`, `serve`, `EndpointError`; `readDelivery`, which checks a webhook subscription's deliveries |
 | `initiative-plugin-sdk/client` | `Initiative` and the `Client` it gives, acting as the community or a member; plug-in keys; a backup part's upload and restore |
 | `initiative-plugin-sdk/widget` | What a widget is handed, and the scenes it returns |
 | `initiative-plugin-sdk/parts` | The components a part's tree is built from: `Section`, `Stack`, `Field`, `Value`, `Text`, `Button` |
 | `initiative-plugin-sdk/jsx-runtime` | JSX for a part's tree, with no React |
-| `initiative-plugin-sdk/testing` | A declarative plug-in's requests, maps and writes, run against recorded vendor answers |
+| `initiative-plugin-sdk/testing` | `validateManifest`; a declarative plug-in's requests, maps and writes, run against recorded vendor answers |
 | `initiative-plugin-sdk/plugin-api.json` | The plug-in API contract: the OpenAPI document of every route a plug-in may call |
 | bin `initiative-plugin-sdk` | `build`, `pack`, `dev`, `validate`, `keygen`, `uid`, `schema` |
 
-Node 20 or later. Two runtime dependencies, `ajv` and `jsonata`; everything
-cryptographic uses `node:crypto`. `initiative-plugin-sdk build` bundles widgets with
+Node 22.12 or later. Two dependencies, `ajv` and `jsonata`, which only the command
+and `/testing` load; everything cryptographic uses `node:crypto`.
+`initiative-plugin-sdk build` bundles widgets with
 [esbuild](https://esbuild.github.io/), which you install beside the SDK:
 
 ```sh

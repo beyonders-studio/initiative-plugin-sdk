@@ -56,25 +56,9 @@ jobs:
   check:
     name: Check
     needs: decide
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
     permissions:
       contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      # Without lifecycle scripts, so prepare cannot regenerate what
-      # check:generated compares; then what they would have done, in order.
-      - run: npm ci --ignore-scripts
-      - run: npm run check:generated
-      - run: npm rebuild
-      - run: npm run prepare
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run test:command
+    uses: ./.github/workflows/ci.yml
 
   github-release:
     name: GitHub Release

@@ -23,7 +23,7 @@ import {
 } from "../src/tokens.js";
 import { generatePluginKeys, loadPrivateKey, signJwt } from "../src/keys.js";
 
-const BASE = "https://initiative.example.com";
+const BASE = "https://initiative.example.com/api/v1";
 const PUBLIC_ID = "acme.tracker";
 const NOW = 1_780_000_000;
 
@@ -183,13 +183,13 @@ describe("verifyContextToken", () => {
     expect(asked).toEqual(["error"]);
   });
 
-  it("finds the JWKS from the API base too", async () => {
+  it("reads the key set under the API base, wherever the deployment is served from", async () => {
     const { urls, fetchImpl } = jwksFetch();
     await verifyContextToken(signJwt(signing, contextClaims(), CONTEXT_TOKEN_TYPE), {
       ...options(fetchImpl),
-      baseUrl: `${BASE}/api/v1`,
+      baseUrl: "https://example.com/initiative/api/v1/",
     });
-    expect(urls).toEqual([`${BASE}${JWKS_PATH}`]);
+    expect(urls).toEqual(["https://example.com/initiative/api/v1/plugin-platform/jwks.json"]);
   });
 
   it("refuses a token for another plug-in", async () => {
@@ -272,11 +272,11 @@ describe("verifyContextToken", () => {
     );
   });
 
-  it("refuses a token naming no community status, or one it does not know", async () => {
+  it("refuses a token naming no community status", async () => {
     const { fetchImpl } = jwksFetch();
-    for (const community_status of [undefined, "archived"]) {
+    for (const community_status of [undefined, "", 1]) {
       const token = signJwt(signing, contextClaims({ community_status }), CONTEXT_TOKEN_TYPE);
-      expect(await refusal(verifyContextToken(token, options(fetchImpl)))).toContain("unknown community status");
+      expect(await refusal(verifyContextToken(token, options(fetchImpl)))).toContain("where the community stands");
     }
   });
 
@@ -337,13 +337,30 @@ describe("verifyContextToken", () => {
     expect(await refusalCode(verifyContextToken(forged, options(fetchImpl)))).toBe("signature");
   });
 
-  it("keeps the key set it holds when a refetch fails, and does not retry inside the window", async () => {
+  it("fetches the set again past half its life, and the call does not wait for it", async () => {
+    let seconds = NOW;
+    const fetches: string[] = [];
+    const fetchImpl = ((input: string | URL | Request) => {
+      fetches.push(String(input));
+      return fetches.length === 1 ? Promise.resolve(Response.json(platform.jwks)) : new Promise(() => {});
+    }) as typeof fetch;
+    const jwks = new JwksCache({ fetchImpl, now: () => seconds * 1000 });
+    await jwks.keyFor(BASE, "platform-1");
+    seconds = NOW + 150;
+    await jwks.keyFor(BASE, "platform-1");
+    expect(fetches).toHaveLength(1);
+    seconds = NOW + 151;
+    await jwks.keyFor(BASE, "platform-1");
+    expect(fetches).toHaveLength(2);
+  });
+
+  it.each([404, 503])("keeps the key set it holds when a refetch answers %i, and does not retry inside the window", async (status) => {
     let seconds = NOW;
     let failing = false;
     const urls: string[] = [];
     const fetchImpl = (async (input: string | URL | Request) => {
       urls.push(String(input));
-      return failing ? new Response("down", { status: 503 }) : new Response(JSON.stringify(platform.jwks));
+      return failing ? new Response("down", { status }) : new Response(JSON.stringify(platform.jwks));
     }) as typeof fetch;
     const opts = {
       ...options(fetchImpl),

@@ -77,18 +77,14 @@ class SignInError(Exception):
         self.description = description
 
 
-def _strip_api(url: str) -> str:
-    return url.removesuffix("/api/v1")
-
-
 class SignIn:
     def __init__(self, initiative: Initiative) -> None:
         self._initiative = initiative
         #: The deployment's public address: the ID token's issuer.
-        self.issuer = _strip_api(initiative.public_base_url)
+        self.issuer = initiative.public_base_url.removesuffix("/api/v1")
         self._verifier = TokenVerifier(
             public_id=initiative.public_id,
-            base_url=_strip_api(initiative.base_url),
+            base_url=initiative.base_url,
             jwks=JwksCache(initiative.http, clock=initiative.clock),
             clock=initiative.clock,
         )
@@ -152,13 +148,21 @@ class SignIn:
             nonce=pending.nonce,
         )
 
-    async def refresh(self, refresh_token: str) -> SignedIn:
-        """Renew on the server, with the claims as they stand now: the same
-        ``sign_in``. An ``invalid_grant`` means the person may no longer open
-        the plug-in anywhere: end the plug-in's session."""
-        return await self._redeem(
+    async def refresh(self, refresh_token: str, *, sign_in: str) -> SignedIn:
+        """Renew on the server the sign-in ``sign_in`` names (its ID token's),
+        with the claims as they stand now. An ``invalid_grant`` means the
+        person may no longer open the plug-in anywhere: end the plug-in's
+        session."""
+        renewed = await self._redeem(
             [("grant_type", "refresh_token"), ("refresh_token", refresh_token)]
         )
+        # OpenID Connect Core §12.2: the same sign-in, and a fresh ID token with
+        # no nonce. One that carries it is the sign-in's own, answered again.
+        if renewed.claims.sign_in != sign_in:
+            raise SignInError("invalid_response", "the renewal is another sign-in's")
+        if renewed.claims.nonce is not None:
+            raise SignInError("invalid_response", "a renewal's ID token carries no nonce")
+        return renewed
 
     async def _redeem(self, grant: list[tuple[str, str]], *, nonce: str | None = None) -> SignedIn:
         from initiative_plugin_sdk.client import InitiativeRefused
@@ -176,10 +180,6 @@ class SignIn:
                 "invalid_response", "the token response carries no ID token or refresh token"
             )
         claims = await self._verifier.id_token(id_token, issuer=self.issuer, nonce=nonce)
-        # A renewal answers with a fresh ID token that carries no nonce: one
-        # that does is the sign-in's own, answered again.
-        if nonce is None and claims.nonce is not None:
-            raise SignInError("invalid_response", "a renewal's ID token carries no nonce")
         return SignedIn(
             claims=claims, id_token=id_token, refresh_token=refresh_token, expires_at=claims.exp
         )

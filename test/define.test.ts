@@ -7,7 +7,8 @@
 import { describe, expect, it } from "vitest";
 
 import { manifestOf } from "../src/define.js";
-import { definePlugin, defineEndpoint, validateManifest } from "../src/manifest.js";
+import { definePlugin, defineEndpoint } from "../src/manifest.js";
+import { validateManifest } from "../src/validate.js";
 import type { WidgetData } from "../src/widget.js";
 import { issuesPlugin, trackerPlugin } from "./support/plugin.js";
 

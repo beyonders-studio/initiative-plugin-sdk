@@ -216,6 +216,48 @@ async def test_presenting_it_again_once_the_renewal_in_flight_is_done_ends_the_c
         await CHAINS.renew(session, renewed.renewal, client="mcp", client_key=None, ask=answered)
 
 
+async def test_a_renewal_cut_short_may_be_claimed_again_after_a_minute(session) -> None:  # noqa: ANN001
+    first = await opened(session)
+    asked = asyncio.Event()
+    release = asyncio.Event()
+
+    async def stuck(claimed: Claimed) -> tuple[str, str, str]:
+        asked.set()
+        await release.wait()
+        return await answered(claimed)
+
+    renewing = asyncio.create_task(
+        CHAINS.renew(session, first, client="mcp", client_key=None, ask=stuck)
+    )
+    await asked.wait()
+    async with session() as db:
+        await db.execute(text("UPDATE sign_ins SET revoked_at = revoked_at - interval '2 minutes'"))
+        await db.commit()
+    renewed = await CHAINS.renew(session, first, client="mcp", client_key=None, ask=answered)
+    # The claim it took over writes nothing when it does come back.
+    release.set()
+    with pytest.raises(SignInEnded):
+        await renewing
+    assert await rows(session) == [("renewed", True), (None, False)]
+    assert (
+        await CHAINS.renew(session, renewed.renewal, client="mcp", client_key=None, ask=answered)
+    ).answer
+
+
+async def test_a_sweep_deletes_what_ended_or_ran_out_long_ago(session) -> None:  # noqa: ANN001
+    ended = await opened(session)
+    await opened(session, idle=timedelta(days=-31))
+    await opened(session, idle=timedelta(days=-1))
+    live = await opened(session)
+    async with session() as db:
+        await CHAINS.end(db, ended)
+        await db.execute(text("UPDATE sign_ins SET revoked_at = revoked_at - interval '31 days'"))
+        await CHAINS.sweep(db)
+        await db.commit()
+    assert await rows(session) == [(None, True), (None, True)]
+    await CHAINS.renew(session, live, client="mcp", client_key=None, ask=answered)
+
+
 async def test_ending_a_chain_while_a_renewal_asks_initiative_stops_that_renewal(session) -> None:  # noqa: ANN001
     first = await opened(session)
 

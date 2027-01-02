@@ -260,7 +260,7 @@ def read_delivery(
         raise DeliveryRefused("stale")
     try:
         envelope = json.loads(body.decode("utf-8"), parse_constant=_no_constant)
-    except (UnicodeDecodeError, ValueError):
+    except (ValueError, RecursionError):
         raise DeliveryRefused("malformed") from None
     if (
         not isinstance(envelope, dict)

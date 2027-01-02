@@ -9,11 +9,13 @@ import pytest
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
-from starlette.routing import Route
+from starlette.routing import Route, WebSocketRoute
 from starlette.testclient import TestClient
+from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from initiative_plugin_sdk.keys import generate_key
 from initiative_plugin_sdk.web.csrf import SameOriginOnly
+from initiative_plugin_sdk.web.framing import frame_ancestors
 from initiative_plugin_sdk.web.sealing import Sealer, Unsealable
 from initiative_plugin_sdk.web.sessions import (
     PlaceRefused,
@@ -247,7 +249,16 @@ def guarded() -> TestClient:
     async def change(request: Request) -> Response:
         return JSONResponse({"changed": True})
 
-    app = Starlette(routes=[Route("/change", change, methods=["POST", "GET"])])
+    async def live(websocket: WebSocket) -> None:
+        await websocket.accept()
+        await websocket.close()
+
+    app = Starlette(
+        routes=[
+            Route("/change", change, methods=["POST", "GET"]),
+            WebSocketRoute("/live", live),
+        ]
+    )
     app.add_middleware(
         SameOriginOnly, cookie_names={"hoard_session"}, origins={"https://hoard.example.com/"}
     )
@@ -282,6 +293,27 @@ def test_refuses_an_unsafe_request_carrying_the_cookie_from_another_site(
     assert (answer.status_code == 200) == allowed
     if not allowed:
         assert answer.json() == {"title": "Forbidden", "status": 403, "code": "CROSS_SITE_REQUEST"}
+
+
+def test_refuses_a_web_socket_carrying_the_cookie_from_another_site() -> None:
+    cookie = {"Cookie": "hoard_session=s"}
+    with guarded().websocket_connect(
+        "/live", headers={**cookie, "Origin": "https://hoard.example.com"}
+    ):
+        pass
+    with (
+        pytest.raises(WebSocketDisconnect) as refused,
+        guarded().websocket_connect("/live", headers={**cookie, "Origin": "https://evil.example"}),
+    ):
+        pass
+    assert refused.value.code == 1008
+
+
+def test_a_page_is_framed_by_initiative_alone() -> None:
+    assert frame_ancestors("https://initiative.example.com/", "capacitor://localhost") == (
+        "frame-ancestors https://initiative.example.com capacitor://localhost"
+        " https://studio.beyonders.initiative capacitor://studio.beyonders.initiative"
+    )
 
 
 def test_lets_a_safe_request_through_from_anywhere() -> None:

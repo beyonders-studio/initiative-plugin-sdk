@@ -82,10 +82,9 @@ are drawn as one measure:
 
 ```ts
 returns: {
-  runs_used: { type: "int", label: { en: "Runs this month" }, of: "allowance" },
-  allowance: { type: "int", label: { en: "Monthly allowance" } }, // null: no ceiling
-  pack_credits: { type: "int", label: { en: "Credits left" } },
-  resets_on: { type: "datetime", label: { en: "Resets" } },
+  repos_linked: { type: "int", label: { en: "Repositories linked" }, of: "repos_allowed" },
+  repos_allowed: { type: "int", label: { en: "Repositories allowed" } }, // null: no ceiling
+  synced_at: { type: "datetime", label: { en: "Last synced" } },
 },
 ```
 

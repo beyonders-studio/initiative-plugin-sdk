@@ -84,8 +84,6 @@ export class SignIn {
   /** The deployment's own address: the ID token's issuer. */
   readonly issuer: string;
   private readonly jwks: JwksCache;
-  /** Where the deployment's keys are read: its address as the plug-in reaches it. */
-  private readonly keysAt: string;
 
   constructor(
     private readonly tokens: TokenEndpoint,
@@ -93,7 +91,6 @@ export class SignIn {
   ) {
     this.issuer = tokens.publicBaseUrl.replace(/\/api\/v1$/, "");
     this.jwks = new JwksCache({ fetchImpl: tokens.fetch, now: tokens.now });
-    this.keysAt = tokens.baseUrl.replace(/\/api\/v1$/, "");
   }
 
   /**
@@ -162,16 +159,23 @@ export class SignIn {
   }
 
   /**
-   * Renew on the server. Initiative answers with the claims as they stand now,
-   * for the same sign-in (`sub`); an `invalid_grant` means the person is signed
-   * out of Initiative or may no longer open the plug-in anywhere, and the
-   * plug-in's session ends.
+   * Renew on the server, for the sign-in `sub` names (its ID token's `sub`).
+   * Initiative answers with the claims as they stand now; an `invalid_grant`
+   * means the person is signed out of Initiative or may no longer open the
+   * plug-in anywhere, and the plug-in's session ends.
    */
-  refresh(refreshToken: string): Promise<SignedIn> {
-    return this.redeem([
+  async refresh(refreshToken: string, { sub }: { sub: string }): Promise<SignedIn> {
+    const renewed = await this.redeem([
       ["grant_type", REFRESH_TOKEN_GRANT],
       ["refresh_token", refreshToken],
     ]);
+    // OpenID Connect Core §12.2: the same sign-in, and a fresh ID token with no
+    // nonce. One that carries it is the sign-in's own, answered again.
+    if (renewed.claims.sub !== sub) throw new SignInError("invalid_response", "the renewal is another sign-in's");
+    if (renewed.claims.nonce !== undefined) {
+      throw new SignInError("invalid_response", "a renewal's ID token carries no nonce");
+    }
+    return renewed;
   }
 
   private async redeem(grant: Array<[string, string]>, nonce?: string): Promise<SignedIn> {
@@ -190,17 +194,12 @@ export class SignIn {
     }
     const claims = await verifyIdToken(idToken, {
       publicId: this.options.publicId,
-      baseUrl: this.keysAt,
+      baseUrl: this.tokens.baseUrl,
       jwks: this.jwks,
       issuer: this.issuer,
       now: this.tokens.now,
       ...(nonce !== undefined ? { nonce } : {}),
     });
-    // A renewal answers with a fresh ID token that carries no nonce: one that
-    // does is the sign-in's own, answered again.
-    if (nonce === undefined && claims.nonce !== undefined) {
-      throw new SignInError("invalid_response", "a renewal's ID token carries no nonce");
-    }
     return { claims, idToken, refreshToken, expiresAt: claims.exp * 1000 };
   }
 }

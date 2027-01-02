@@ -1,6 +1,7 @@
 /**
- * `initiative-plugin-sdk/testing`: a declarative plug-in's requests, mappings and
- * writes, run against recorded vendor answers, with no server and no network.
+ * `initiative-plugin-sdk/testing`: a manifest checked as a deployment would
+ * check it, and a declarative plug-in's requests, mappings and writes, run
+ * against recorded vendor answers, with no server and no network.
  *
  * Each runner renders the requests the way Initiative makes them (method,
  * address with its query, headers, body), answers them from `responses` in
@@ -42,9 +43,10 @@ import type { ActorKind, Change, ConnectionState, ErrorRule, ItemKind, StatusMat
 import { CAPS, PLATFORM_CODES } from "./contract.js";
 import type { AfterConnectAnswer, AnyPlugin, DeclarativeEndpoint, ReturnSpec } from "./define.js";
 import { evaluate, ExpressionError } from "./expression.js";
-import { definitionValidator } from "./validate.js";
+import { schemaProblems } from "./validate.js";
 
 export { evaluate, ExpressionError, parseExpression } from "./expression.js";
+export { validateDocument, validateManifest, type ValidationProblem } from "./validate.js";
 
 /** One answer the vendor gave, as a test records it. Status 200 and no headers when left out. */
 export interface RecordedResponse {
@@ -361,9 +363,9 @@ function fits(answer: unknown, returns: Record<string, ReturnSpec> | undefined, 
  * the cap on one value.
  */
 function fitsChange(plugin: AnyPlugin, answer: unknown, name: "change" | "targetedChange", where: string): void {
-  const check = definitionValidator(name);
-  if (!check(answer)) {
-    const why = (check.errors ?? []).map((error) => `${error.instancePath || "/"} ${error.message}`).join("; ");
+  const broken = schemaProblems(answer, "plugin-manifest", `#/$defs/${name}`);
+  if (broken.length) {
+    const why = broken.map((problem) => `${problem.where || "/"} ${problem.message}`).join("; ");
     throw new Error(`${where} answered ${text(answer)}, which is not a ${name === "change" ? "change" : "targeted change"}: ${why}`);
   }
   const { set = {}, upsert = {}, remove = {} } = answer as Change;
@@ -375,7 +377,7 @@ function fitsChange(plugin: AnyPlugin, answer: unknown, name: "change" | "target
     if (!list(key)) throw new Error(`${where} changes elements of '${key}', which is not a list field`);
   }
   const values = Object.entries(upsert).flatMap(([key, elements]) => elements.map((element): [string, unknown] => [key, element]));
-  const element = definitionValidator("listElement");
+  const element = (one: unknown) => !schemaProblems(one, "plugin-manifest", "#/$defs/listElement").length;
   for (const [key, value] of Object.entries(set)) {
     if (value === null) continue;
     if (!list(key)) values.push([key, value]);

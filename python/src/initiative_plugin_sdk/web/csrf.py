@@ -3,9 +3,10 @@
 A browser sends the plug-in's session cookie with a request another site's
 page starts, wherever the cookie allows it, and a framed page's cookie is
 ``SameSite=None``, so it allows every site. An unsafe request (anything but
-``GET``, ``HEAD`` and ``OPTIONS``) that carries one of the plug-in's cookies is
-refused with 403 ``CROSS_SITE_REQUEST`` unless the browser says it came from
-the plug-in's own origin:
+``GET``, ``HEAD`` and ``OPTIONS``), or a WebSocket's handshake, that carries one
+of the plug-in's cookies is refused, a request with 403 ``CROSS_SITE_REQUEST``
+and a handshake by closing it, unless the browser says it came from the
+plug-in's own origin:
 
 * ``Sec-Fetch-Site: same-origin``; or
 * an ``Origin`` among the plug-in's own; or
@@ -38,8 +39,8 @@ CROSS_SITE_REQUEST = "CROSS_SITE_REQUEST"
 
 
 class SameOriginOnly:
-    """ASGI middleware: refuses an unsafe request carrying one of
-    ``cookie_names`` unless it came from one of ``origins``
+    """ASGI middleware: refuses an unsafe request or a WebSocket carrying one
+    of ``cookie_names`` unless it came from one of ``origins``
     (``https://hoard.example.com``) or the address it was made to."""
 
     def __init__(
@@ -50,7 +51,8 @@ class SameOriginOnly:
         self.origins = frozenset(origin.rstrip("/") for origin in origins)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or scope["method"] in _SAFE_METHODS:
+        websocket = scope["type"] == "websocket"
+        if not websocket and (scope["type"] != "http" or scope["method"] in _SAFE_METHODS):
             await self.app(scope, receive, send)
             return
         headers: dict[str, str] = {}
@@ -63,6 +65,9 @@ class SameOriginOnly:
                 headers.setdefault(key, value.decode("latin-1"))
         if not self.carries_cookie(cookie_headers) or self.same_origin(headers):
             await self.app(scope, receive, send)
+            return
+        if websocket:
+            await send({"type": "websocket.close", "code": 1008})
             return
         await problem(403, CROSS_SITE_REQUEST)(scope, receive, send)
 

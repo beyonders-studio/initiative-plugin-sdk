@@ -900,9 +900,9 @@ export interface ConnectionFlow {
    */
   client_id: string;
   /**
-   * The vendor client's secret, normally '{vendor.client_secret}'. Absent for a
-   * public client. May name a vendor value as '{vendor.<key>}' and one of this
-   * connection's own fields as '{<key>}'.
+   * The name of the value holding the vendor client's secret: one vendor value,
+   * '{vendor.client_secret}', or one of this connection's own fields,
+   * '{<key>}'. Absent for a public client.
    */
   client_secret?: string;
   /**
@@ -996,8 +996,9 @@ export interface ConnectionToken {
    */
   iss: string;
   /**
-   * The signing key, as a vendor value: '{vendor.private_key}'. A PEM private
-   * key.
+   * The name of the value holding the signing key, a PEM private key: one
+   * vendor value, '{vendor.private_key}', or one of this connection's own
+   * fields, '{<key>}'.
    */
   key: string;
   alg?: JwtAlgorithm;

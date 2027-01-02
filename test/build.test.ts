@@ -241,15 +241,15 @@ describe("the registry source", () => {
   });
 
   it("refuses a compose snippet with another placeholder or an address that is not http", async () => {
-    const service = "tracker:\n  image: ${IMAGES}\n  command: [\"$${HOME}\"]\n";
+    const service = "tracker:\n  image: ${IMAGES}\n";
     write({
       "src/plugin.ts": plugin("", `compose: { service: ${JSON.stringify(service)}, baseUrl: "ftp://tracker" },`),
     });
     expect(await run()).toBe(1);
     const text = errors.join("");
-    expect(text).toContain("${IMAGES} is not a placeholder");
-    expect(text).toContain("${HOME} is not a placeholder");
-    expect(text).toContain("baseUrl is an http or https URL");
+    expect(text).toContain("listing.json/registration/compose/service: must match pattern");
+    expect(text).toContain("Any other '${' is refused.");
+    expect(text).toContain("listing.json/registration/compose/base_url: must match pattern");
     expect(existsSync(join(root, "manifest.json"))).toBe(false);
   });
 
@@ -362,13 +362,13 @@ describe("the registry source", () => {
     write({ "src/plugin.ts": plugin("", runtime) });
     expect(await run()).toBe(1);
     const text = errors.join("");
-    expect(text).toContain("listing runtime: name is a DNS label");
-    expect(text).toContain("listing runtime: port is 1024 to 65535");
-    expect(text).toContain("listing runtime: readyz is not an absolute path");
-    expect(text).toContain("listing runtime: lower is not an environment variable name");
+    expect(text).toContain("listing.json/registration/runtime/name: must match pattern");
+    expect(text).toContain("listing.json/registration/runtime/port: must be >= 1024");
+    expect(text).toContain("listing.json/registration/runtime/health/ready: must match pattern");
+    expect(text).toContain("listing.json/registration/runtime/facts/lower: must match pattern");
+    expect(text).toContain("listing.json/registration/runtime/database/provision_sql: must match pattern");
     expect(text).toContain("listing runtime: APP_ORIGIN is filled twice");
     expect(text).toContain("listing runtime: page_origin is a plug-in's own origin");
-    expect(text).toContain("listing runtime: database provisionSql is an absolute path");
   });
 
   it("carries the listing's screenshots, each signed by its digest with its alt text", async () => {
@@ -409,7 +409,7 @@ describe("the registry source", () => {
     const thirteen = Array.from({ length: 13 }, (_, n) => `{ path: "s/${n}.png", alt: "Shot ${n}" }`).join(", ");
     write({ "src/plugin.ts": plugin("", `images: [${thirteen}],`) });
     expect(await run()).toBe(1);
-    expect(errors.join("")).toContain("listing images: at most 12, not 13");
+    expect(errors.join("")).toContain("listing.json/images: must NOT have more than 12 items");
 
     errors.length = 0;
     write({
@@ -425,7 +425,7 @@ describe("the registry source", () => {
     expect(await run()).toBe(1);
     const text = errors.join("");
     expect(text).toContain("listing images: screens/notes.txt is not a PNG, JPEG, WebP, GIF, AVIF or SVG file");
-    expect(text).toContain("listing images: screens/board.png needs alt text of 1 to 300 characters");
+    expect(text).toContain("listing.json/images/1/alt: must NOT have fewer than 1 characters");
     expect(text).toContain("listing images: screens/avatar.png has the same file name as another picture");
   });
 
@@ -438,7 +438,7 @@ describe("the registry source", () => {
     expect(listing.registration.scope_ceiling).toEqual(["projects:read", "counter_group.tsjvtcm0s7gv2x:read"]);
   });
 
-  it("refuses a listing the registry's schema would refuse, and writes nothing", async () => {
+  it("refuses a listing the registry's schema would refuse, asked for the source or not, and writes nothing", async () => {
     write({ "src/plugin.ts": plugin("", 'scopeCeiling: ["projects:read", "counter_group.tsjvtcm0s7gv2x:admin"],') });
     expect(await run({ registry: "registry" })).toBe(1);
     expect(errors.join("")).toContain("listing.json/registration/scope_ceiling/1: must match pattern");
@@ -447,10 +447,18 @@ describe("the registry source", () => {
 
     errors.length = 0;
     write({ "src/plugin.ts": plugin().replace('summary: "Tickets.",', "") });
-    expect(await run({ registry: "registry" })).toBe(1);
+    expect(await run()).toBe(1);
     expect(errors.join("")).toContain("listing.json: must have required property 'summary'");
     expect(existsSync(join(root, "registry"))).toBe(false);
     expect(existsSync(join(root, "manifest.json"))).toBe(false);
+  });
+
+  it("builds the manifest before the image has a digest, and lists the image only once it has", async () => {
+    write({ "src/plugin.ts": plugin().replace(/@sha256:[0-9a-f]+/, "") });
+    expect(await run()).toBe(0);
+    expect(await run({ registry: "registry" })).toBe(1);
+    expect(await pack({ root, plugin: "src/plugin.ts" })).toBe(1);
+    expect(errors.join("").match(/listing\.json\/registration\/image: must match pattern/g)).toHaveLength(2);
   });
 
   it("refuses such a listing between releases too, and in a check", async () => {
@@ -512,7 +520,7 @@ describe("a declarative plug-in", () => {
     expect(errors.join("")).toContain("listing: a declarative plug-in has no image, compose service or runtime");
     write({ "src/plugin.ts": plugin().replace(/image: .*\n/, "") });
     expect(await run()).toBe(1);
-    expect(errors.join("")).toContain("listing: a container plug-in names its image");
+    expect(errors.join("")).toContain("listing.json/registration: must have required property 'image'");
   });
 });
 
@@ -576,12 +584,6 @@ describe("a plug-in built outside TypeScript", () => {
     return written;
   }
 
-  it("refuses a listing that still names reference sectors", async () => {
-    await built({ referenceSectors: ["billing"] });
-    expect(await build({ root, plugin: "src/plugin.ts", manifest: "plugin.json", registry: "registry", check: false })).toBe(1);
-    expect(errors.join("\n")).toContain("listing.referenceSectors was removed in 7.0");
-  });
-
   it("writes its registry source from its manifest and the version its listing states", async () => {
     const written = await built();
     expect(await build({ root, plugin: "src/plugin.ts", manifest: "plugin.json", registry: "registry", check: false })).toBe(0);
@@ -608,7 +610,7 @@ describe("a plug-in built outside TypeScript", () => {
   it("is checked as a definition's manifest is", async () => {
     await built({ image: undefined });
     expect(await build({ root, plugin: "src/plugin.ts", manifest: "plugin.json", registry: "registry", check: false })).toBe(1);
-    expect(errors.join("")).toContain("listing: a container plug-in names its image");
+    expect(errors.join("")).toContain("listing.json/registration: must have required property 'image'");
     write({ "plugin.json": JSON.stringify({ publicId: "acme.tracker" }) });
     expect(await build({ root, plugin: "src/plugin.ts", manifest: "plugin.json", check: false })).toBe(1);
     expect(errors.join("")).toContain("a built plug-in names its uid, name, manifest");
@@ -716,6 +718,33 @@ describe("dev", () => {
       initiative.close();
     }
     expect(await running).toBe(0);
+  });
+
+  it("waits for a change when the plug-in's file is beside its node_modules", async () => {
+    const initiative = await fakeInitiative();
+    write({ "plugin.ts": tool() });
+    const stop = new AbortController();
+    const running = dev({ root, plugin: "plugin.ts", initiative: initiative.url, apiKey: "ppk_owner", signal: stop.signal });
+    try {
+      await until(() => output.join("").includes("watching"));
+      write({ "plugin.ts": tool('releaseNotes: "Second."') });
+      await until(() => initiative.uploads.length === 2);
+      await new Promise((tick) => setTimeout(tick, 1000));
+      expect(output.join("")).not.toContain("is already uploaded");
+    } finally {
+      stop.abort();
+      initiative.close();
+    }
+    expect(await running).toBe(0);
+  });
+
+  it("sends the key over https, or to this machine", async () => {
+    write({ "src/plugin.ts": tool() });
+    for (const initiative of ["http://initiative.example.com", "http://localhost.example.com", "localhost:8000"]) {
+      errors.length = 0;
+      expect(await dev({ root, plugin: "src/plugin.ts", initiative, apiKey: "ppk_owner" })).toBe(1);
+      expect(errors.join("")).toContain("dev sends your API key");
+    }
   });
 
   it("uploads a tool plug-in", async () => {

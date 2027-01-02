@@ -20,8 +20,9 @@ listing: {
     service: `tracker:
   image: \${IMAGE}
   environment:
-    INITIATIVE_URL: \${INITIATIVE_URL}
-  volumes: [tracker-keys:/data]`,
+    INITIATIVE_BASE_URL: \${INITIATIVE_URL}/api/v1
+    INITIATIVE_PLUGIN_DATA_DIR: /data
+  volumes: [./tracker:/data]`,
     baseUrl: "http://tracker:8080",
   },
 },
@@ -41,10 +42,12 @@ own listing upload takes only the avatar.
 
 `compose` is optional: the Docker Compose service an operator copies to run
 your image beside Initiative, which Initiative shows on the plug-in's settings
-page. `service` is the fragment, YAML text of at most 4096 characters, with two
-placeholders Initiative fills: `${IMAGE}` (`image`, pinned by its digest) and
-`${INITIATIVE_URL}` (the deployment's public address). Any other `${…}` fails
-the build, so a misspelt placeholder cannot ship. `baseUrl` is where the
+page. Keep the plug-in's [data directory](build-and-serve.md#serve) on a volume,
+or it makes a new key each time its container is made again. `service` is the
+fragment, YAML text of at most 4096 characters, with two placeholders Initiative
+fills: `${IMAGE}` (`image`, pinned by its digest) and `${INITIATIVE_URL}` (the
+deployment's public address). Any other `${…}` fails the build, so a misspelt
+placeholder cannot ship. `baseUrl` is where the
 service answers on the Compose network, an http or https URL of at most 512
 characters; Initiative pre-fills the deployment's base URL with it.
 
@@ -57,9 +60,12 @@ runtime: {
   name: "tracker",
   port: 8080,
   health: { ready: "/readyz", live: "/healthz" },
-  facts: { INITIATIVE_API_URL: "app_api_internal" },
+  facts: {
+    INITIATIVE_BASE_URL: "app_api_internal",
+    INITIATIVE_PUBLIC_BASE_URL: "app_api_public",
+  },
   settings: [{ env: "TRACKER_MODE", required: true }],
-  signingKey: { env: "TRACKER_PRIVATE_KEY_PEM" },
+  signingKey: { env: "INITIATIVE_PLUGIN_PRIVATE_KEY" },
   database: {
     roles: [{ id: "owner", login: "tracker_owner", env: "DATABASE_URL" }],
     provisionSql: "/app/provision.sql",
@@ -121,16 +127,13 @@ while `listing.version` is the package's own version: between releases the
 package runs ahead of its listing, and a new version is listed at its release,
 with its image's digest. The registry's CI checks and signs what is merged.
 
-Before anything is written, `listing.json` is held to the registry's own
-schema, which this package carries as `schemas/registry-listing.json`. The
-build's other listing checks speak in your definition's terms (`baseUrl`,
-`scopeCeiling`); this one reads the file the registry will read, so a listing
-the registry would refuse when a package pins it (a scope it does not
-recognise, a field it requires) fails the build instead, with each problem at
-its place in the file, such as
-`listing.json/registration/scope_ceiling/1: must match pattern …`, and
-nothing is written. It runs between releases too, while the listing is not
-written, so the plug-in's own CI finds the problem before its release does.
+Every `build`, with `--registry` or not, and every `pack` and `dev` holds the
+listing to the registry's own schema, which this package carries as
+`schemas/registry-listing.json`. One the registry would refuse fails with each
+problem at its place in the file the registry reads, such as
+`listing.json/registration/scope_ceiling/1: must match pattern …`, and nothing
+is written. Without `--registry`, a `build` takes an `image` with no digest yet:
+the image holds the manifest it writes.
 
 A plug-in written in another language builds its manifest itself and hands the
 SDK a JSON file in place of `src/plugin.ts`: its `publicId`, `uid` and `name`,

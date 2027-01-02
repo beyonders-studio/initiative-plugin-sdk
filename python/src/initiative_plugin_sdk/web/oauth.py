@@ -511,8 +511,9 @@ class McpAuthorization:
         back to the client's ``redirect_uri`` with a code its
         ``code_challenge`` binds.
 
-        A request naming no client this server registered, or a redirect URI
-        the client did not register, is refused here and goes back nowhere."""
+        A request it does not take is refused here and goes back nowhere: the
+        browser reaches the client's address only once the person has been
+        through Initiative (RFC 9700 §4.11.2)."""
         if not self.enabled():
             return _not_found()
         query = request.query_params
@@ -526,20 +527,18 @@ class McpAuthorization:
         redirect_uri = query.get("redirect_uri", "")
         if not any(_matches(uri, redirect_uri) for uri in redirect_uris):
             return _error("invalid_request")
-        pending: dict[str, Any] = {
+        if query.get("response_type") != "code":
+            return _error("unsupported_response_type")
+        challenge = query.get("code_challenge", "")
+        if query.get("code_challenge_method") != "S256" or not _CHALLENGE.fullmatch(challenge):
+            return _error("invalid_request")
+        if not self._names_this_resource(query.get("resource")):
+            return _error("invalid_target")
+        host = urlsplit(redirect_uri).hostname or ""
+        pending = {
             "client": CLIENT,
             "redirect_uri": redirect_uri,
             "client_state": query.get("state"),
-        }
-        if query.get("response_type") != "code":
-            return self._back_to_client(pending, {"error": "unsupported_response_type"})
-        challenge = query.get("code_challenge", "")
-        if query.get("code_challenge_method") != "S256" or not _CHALLENGE.fullmatch(challenge):
-            return self._back_to_client(pending, {"error": "invalid_request"})
-        if not self._names_this_resource(query.get("resource")):
-            return self._back_to_client(pending, {"error": "invalid_target"})
-        host = urlsplit(redirect_uri).hostname or ""
-        pending |= {
             "challenge": challenge,
             "client_key": client_key(client_id),
             "mcp_client_name": name or host,

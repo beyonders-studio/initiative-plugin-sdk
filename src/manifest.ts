@@ -1,7 +1,9 @@
 /**
  * `initiative-plugin-sdk/manifest`: the contract as types, the plug-in's one
- * definition, checking a manifest before a deployment does, and the rule for
- * which plug-in API contract a manifest's `min_plugin_api` runs on.
+ * definition, and the rule for which plug-in API contract a manifest's
+ * `min_plugin_api` runs on. Checking a manifest is in
+ * `initiative-plugin-sdk/testing`: a running plug-in imports this, and the
+ * check's schema and expression engine with it.
  */
 
 export * from "./contract.js";
@@ -9,6 +11,7 @@ export * from "./contract.js";
 export {
   definePlugin,
   defineEndpoint,
+  MANIFEST_PATH,
   type ActionDeclaration,
   type Actor,
   type AfterConnectAnswer,
@@ -18,6 +21,7 @@ export {
   type BackupScope,
   type PluginContext,
   type PluginDefinition,
+  type PluginDocument,
   type Call,
   type CallableEndpoint,
   type CommunityHook,
@@ -26,7 +30,6 @@ export {
   type PluginStatus,
   type PluginStatusCall,
   COMMUNITY_HOOKS,
-  PLUGIN_STATUSES,
   type ConnectionDeclaration,
   type DashboardDeclaration,
   type DeclarativeScheduleDeclaration,
@@ -61,15 +64,6 @@ export {
   type WebhookCall,
   type WidgetDeclaration,
 } from "./define.js";
-
-export {
-  MANIFEST_PATH,
-  manifestSchema,
-  validateDocument,
-  validateManifest,
-  type PluginDocument,
-  type ValidationProblem,
-} from "./validate.js";
 
 export { pluginApiCompatible } from "./plugin-api.js";
 

@@ -55,8 +55,8 @@ every retry and every page it opens, so the server records each token's `jti`
 as it takes it, until five minutes past its expiry, and refuses one it has
 seen. The record is this process's own by default; a plug-in run as more
 than one replica gives them one they share as `spentTokens`, any object with
-`spend(jti, until)` that records a `jti` and answers whether it was new, in
-one step, such as a table with a unique `jti`.
+`spend(jti, until, community)` that records a `jti` and answers whether it was
+new, in one step, such as a table with a unique `jti`.
 
 | Option | Default | |
 |---|---|---|

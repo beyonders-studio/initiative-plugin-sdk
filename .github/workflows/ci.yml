@@ -4,10 +4,18 @@ on:
   push:
     branches: [main]
   pull_request:
+  # A release runs these checks on its tag (publish.yml).
+  workflow_call:
+
+# A newer push to a pull request replaces its run; nothing replaces any other.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -19,11 +27,14 @@ jobs:
       - run: npm ci --ignore-scripts
       # The contract is the source; the schema and the types are its output. A
       # contract edited without regenerating fails here rather than shipping a
-      # package whose types and schema disagree. The registry's listing schema
-      # is compared with initiative-developer's main the same way, so a copy
-      # that has fallen behind the registry fails here rather than letting
-      # build --registry pass a listing the registry refuses.
+      # package whose types and schema disagree.
       - run: npm run check:generated
+      # The registry's listing schema, against initiative-developer's main, so a
+      # copy that has fallen behind fails here rather than letting a build pass a
+      # listing the registry refuses. Not at a release: what its tag holds passed
+      # this, and the registry may have moved since.
+      - if: github.ref_type != 'tag'
+        run: npm run check:registry-schema
       # What --ignore-scripts skipped: the dependencies' install scripts, then
       # the package's own prepare (generate, a no-op once checked, and build).
       - run: npm rebuild
@@ -35,6 +46,7 @@ jobs:
   python:
     name: python
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: python

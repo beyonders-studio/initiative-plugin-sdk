@@ -25,9 +25,7 @@
  * {@link validateManifest} runs the schema and then every one of those except
  * the byte caps. It also reports every term the contract does not declare: a
  * deployment drops such a term rather than refusing the manifest, so a
- * misspelt or retired field would otherwise do nothing without saying so. And
- * it adds one rule the platform does not check: an endpoint's `identity` must
- * name returns that endpoint actually sends.
+ * misspelt or retired field would otherwise do nothing without saying so.
  *
  * For a declarative plug-in it also parses every JSONata expression, and checks
  * that a plug-in is one kind or the other, what its requests and steps name, and
@@ -35,8 +33,6 @@
  */
 
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
 
@@ -55,7 +51,6 @@ import {
   type Endpoint,
   type EndpointParam,
   type FieldDisplay,
-  type Feature,
   type ItemKind,
   type LayoutCardPart,
   type LayoutDetailPart,
@@ -72,55 +67,8 @@ import {
   type ToolOperand,
   type VendorRequest,
 } from "./contract.js";
+import { PLUGIN_PROTOCOL_VERSION, type PluginDocument } from "./define.js";
 import { ExpressionError, parseExpression } from "./expression.js";
-
-/** Where a plug-in serves its manifest document. */
-export const MANIFEST_PATH = "/.well-known/initiative-plugin.json";
-
-/** The wire protocol this SDK speaks. */
-export const PLUGIN_PROTOCOL_VERSION = 1;
-
-/**
- * The document served at {@link MANIFEST_PATH}, of which {@link Manifest} is one
- * field: the plug-in's identity beside what it declares it can do. A registrar
- * refuses anything without a `protocol_version`, a `public_id`, a `kind`, a
- * `version` and a `definition`.
- */
-export interface PluginDocument {
-  protocol_version: number;
-  /** `<publisher>.<slug>`, the same id `definition.service.public_id` carries. */
-  public_id: string;
-  kind: "plugin";
-  /** The catalog id: publisher-assigned, immutable, never reused. */
-  uid?: string;
-  name?: string;
-  /**
-   * The release this build is: its listing's `version`. A deployment applies
-   * that version's manifest from its catalog, never a newer one, and runs a
-   * plug-in that names no version, or one its catalog does not hold, not at all.
-   */
-  version: string;
-  definition: Manifest;
-}
-
-/**
- * The document to serve at {@link MANIFEST_PATH}. Serve the same bytes every
- * time: a deployment hashes what it fetches and re-checks it.
- */
-export function pluginDocument(
-  manifest: Manifest,
-  options: { uid?: string; name?: string; version: string }
-): PluginDocument {
-  return {
-    protocol_version: manifest.service?.protocol ?? PLUGIN_PROTOCOL_VERSION,
-    public_id: manifest.service?.public_id ?? "",
-    kind: "plugin",
-    ...(options.uid ? { uid: options.uid } : {}),
-    ...(options.name ? { name: options.name } : {}),
-    version: options.version,
-    definition: manifest,
-  };
-}
 
 /**
  * Check a whole served document — the envelope, then the manifest inside it.
@@ -145,7 +93,7 @@ export function validateDocument(document: unknown): ValidationProblem[] {
     problems.push({ where: "/public_id", message: "a served document must name its plug-in" });
   }
   if (body.kind !== "plugin") {
-    problems.push({ where: "/kind", message: `must be '${"plugin"}'` });
+    problems.push({ where: "/kind", message: "must be 'plugin'" });
   }
   if (typeof body.version !== "string" || !body.version.trim()) {
     problems.push({
@@ -181,62 +129,63 @@ export function validateDocument(document: unknown): ValidationProblem[] {
   ];
 }
 
-/**
- * Which manifest block backs each declared feature.
- *
- * Derived from the contract's feature list rather than restated: a feature and
- * its block share a name, and a second list could only ever be missing one —
- * which is what left this package unable to declare `dashboards` for a release.
- */
-const FEATURE_BLOCKS = Object.fromEntries(
-  FEATURES.map((feature) => [feature, feature])
-) as Record<Feature, keyof Manifest>;
-
-/** The generated schema, read from disk once. */
-export function manifestSchema(): Record<string, unknown> {
-  const here = dirname(fileURLToPath(import.meta.url));
-  // Resolved relative to the built module so it works from `dist/` and `src/`.
-  for (const candidate of ["../schemas/plugin-manifest.json", "../../schemas/plugin-manifest.json"]) {
-    try {
-      return JSON.parse(readFileSync(join(here, candidate), "utf-8"));
-    } catch {
-      continue;
-    }
-  }
-  throw new Error("plugin-manifest.json is not packaged beside this module");
-}
-
 export interface ValidationProblem {
   /** A JSON Pointer-ish path into the manifest. */
   where: string;
   message: string;
 }
 
-/** Compiled once — Ajv's compile step is the expensive part, not validation. */
-let ajv: Ajv2020 | undefined;
-let compiled: ValidateFunction | undefined;
+/** The schemas the package carries, as `schemas/<name>.json`. */
+type PackagedSchema = "plugin-manifest" | "registry-listing";
 
-function schemaValidator(): ValidateFunction {
-  if (!compiled) {
-    ajv = new Ajv2020({ allErrors: true, strict: false });
-    compiled = ajv.compile(manifestSchema());
+const ajv = new Ajv2020({ allErrors: true, strict: false, verbose: true });
+
+/** A packaged schema, or the part of it at `pointer`, as a check. Ajv keeps each once it has compiled it. */
+function schemaCheck(name: PackagedSchema, pointer = ""): ValidateFunction {
+  if (!ajv.getSchema(name)) {
+    ajv.addSchema(JSON.parse(readFileSync(new URL(`../schemas/${name}.json`, import.meta.url), "utf-8")), name);
   }
-  return compiled;
+  return ajv.getSchema(`${name}${pointer}`)!;
+}
+
+/** The schema a manifest is checked against. */
+export function manifestSchema(): Record<string, unknown> {
+  return schemaCheck("plugin-manifest").schema as Record<string, unknown>;
 }
 
 /**
- * One of the contract's definitions as a check of a value rather than of a
- * manifest: what a declarative plug-in's `write` answered, held to `change` or
- * `targetedChange`.
+ * Where `value` breaks a packaged schema, or the part of it at `pointer`. A
+ * pattern is said beside what the schema says the value is.
  */
-export function definitionValidator(name: string): ValidateFunction {
-  const { $id } = schemaValidator().schema as { $id: string };
-  return ajv!.getSchema(`${$id}#/$defs/${name}`)!;
+export function schemaProblems(value: unknown, name: PackagedSchema, pointer?: string): ValidationProblem[] {
+  const check = schemaCheck(name, pointer);
+  if (check(value)) return [];
+  return (check.errors ?? [])
+    // Each only says that the errors beside it are there.
+    .filter(({ keyword }) => keyword !== "if" && keyword !== "propertyNames")
+    .map(({ instancePath, keyword, message, params, parentSchema, propertyName }) => {
+      // A closed object's unknown key, said the way an open one's is.
+      if (keyword === "additionalProperties") {
+        return {
+          where: `${instancePath}/${params.additionalProperty}`,
+          message: `'${params.additionalProperty}' is not a term of the manifest contract`,
+        };
+      }
+      const about =
+        "allowedValues" in params
+          ? ` (${params.allowedValues.join(", ")})`
+          : keyword === "pattern" && parentSchema?.description
+            ? `: ${parentSchema.description}`
+            : "";
+      return {
+        where: propertyName === undefined ? instancePath : `${instancePath}/${propertyName}`,
+        message: `${message ?? "is invalid"}${about}`,
+      };
+    });
 }
 
 /**
- * Everything this side can check: the schema, then the two cross-cutting rules
- * it cannot express.
+ * Everything this side can check: the schema, then the rules it cannot express.
  *
  * The schema runs first and short-circuits. A manifest whose shape is wrong
  * produces cascading nonsense from the reference checks — "binds 'undefined',
@@ -255,25 +204,8 @@ export function validateManifest(manifest: unknown, options: { publicId?: string
     return [{ where: "", message: "a manifest is a JSON object" }];
   }
 
-  const validate = schemaValidator();
-  if (!validate(manifest)) {
-    return (validate.errors ?? []).map((error) =>
-      // A closed object's unknown key, said the way an open one's is.
-      error.keyword === "additionalProperties"
-        ? {
-            where: `${error.instancePath}/${error.params.additionalProperty}`,
-            message: `'${error.params.additionalProperty}' is not a term of the manifest contract`,
-          }
-        : {
-            where: error.instancePath,
-            message: `${error.message ?? "is invalid"}${
-              error.params && "allowedValues" in error.params
-                ? ` (${(error.params.allowedValues as string[]).join(", ")})`
-                : ""
-            }`,
-          }
-    );
-  }
+  const broken = schemaProblems(manifest, "plugin-manifest");
+  if (broken.length) return broken;
 
   const body = manifest as Manifest;
   return [
@@ -301,11 +233,6 @@ export function validateManifest(manifest: unknown, options: { publicId?: string
 /**
  * Whether {@link Manifest.community_summary} and each connection's `summary`
  * name something that can be rendered.
- *
- * Separate from {@link referenceProblems} for the same reason
- * {@link automationProblems} is: nothing downstream refuses this. A deployment
- * that cannot resolve the endpoint draws nothing and says nothing, which looks
- * exactly like a deployment that chose not to render it.
  */
 function summaryProblems(body: Manifest): ValidationProblem[] {
   return [
@@ -387,19 +314,9 @@ function measureProblems(body: Manifest): ValidationProblem[] {
 }
 
 /**
- * Every identity that names something its endpoint does not carry.
- *
- * What is left of a larger set of checks, and the reduction is the point: the
- * others covered terms that told a consumer how to DRAW a parameter, and those
- * terms are gone. An identity is not one of them. It says what an operation
- * TOUCHED, which only you can know, and it is what lets a consumer keep a
- * change your plug-in made from firing the automation that made it.
- *
- * Kept apart from {@link referenceProblems} because those are early copies of
- * platform refusals and this is not: nothing downstream refuses an identity
- * naming a return you do not send. It resolves to nothing, the suppression it
- * feeds looks configured, and a fire somebody was waiting on is silently
- * dropped. This is where that surfaces.
+ * Every identity that names something its endpoint does not carry. An identity
+ * says what an operation touched, which lets a consumer keep a change your
+ * plug-in made from firing the automation that made it.
  */
 function automationProblems(body: Manifest): ValidationProblem[] {
   const problems: ValidationProblem[] = [];
@@ -655,10 +572,9 @@ function undeclaredProblems(body: Manifest): ValidationProblem[] {
 function featureProblems(body: Manifest): ValidationProblem[] {
   const problems: ValidationProblem[] = [];
   const declared = new Set(body.features ?? []);
-  for (const [feature, block] of Object.entries(FEATURE_BLOCKS) as Array<
-    [Feature, keyof Manifest]
-  >) {
-    const value = body[block];
+  // A feature is backed by the block of its name.
+  for (const feature of FEATURES) {
+    const value = body[feature];
     // What survives the normalizer: present, and carrying something.
     const present =
       value !== undefined &&
@@ -669,20 +585,20 @@ function featureProblems(body: Manifest): ValidationProblem[] {
       problems.push({
         where: "/features",
         message:
-          `the '${feature}' feature is declared but ${String(block)} is missing or empty — ` +
+          `the '${feature}' feature is declared but ${feature} is missing or empty — ` +
           "an empty block is dropped before the platform checks, so it reads as absent",
       });
     }
     if (present && !declared.has(feature)) {
       problems.push({
-        where: `/${String(block)}`,
-        message: `${String(block)} is present but the '${feature}' feature is not declared`,
+        where: `/${feature}`,
+        message: `${feature} is present but the '${feature}' feature is not declared`,
       });
     }
     if (value !== undefined && !present) {
       problems.push({
-        where: `/${String(block)}`,
-        message: `${String(block)} is empty — leave it out instead`,
+        where: `/${feature}`,
+        message: `${feature} is empty — leave it out instead`,
       });
     }
   }
@@ -1213,15 +1129,9 @@ function webhookProblems(body: Manifest): ValidationProblem[] {
   const vendorKeys = new Set((body.vendor?.fields ?? []).map((field) => field.key));
   const { connection: connectionId, field } = webhooks.route;
   const connection = (body.connections ?? []).find((entry) => entry.id === connectionId);
-  const secret = webhooks.verify.secret;
-  const names = templateNames(secret);
-  const name = names.length === 1 && secret === `{${names[0]}}` ? names[0] : null;
-  if (name === null) {
-    problems.push({
-      where: "/webhooks/verify/secret",
-      message: "the signing secret is one vendor value, '{vendor.<key>}', or one field of the routed connection, '{<key>}'",
-    });
-  } else if (name.startsWith("vendor.")) {
+  // The schema holds it to one value's name in braces.
+  const [name] = templateNames(webhooks.verify.secret);
+  if (name.startsWith("vendor.")) {
     if (!vendorKeys.has(name.slice("vendor.".length))) {
       problems.push({
         where: "/webhooks/verify/secret",
@@ -1318,10 +1228,9 @@ function checkProblems(body: Manifest): ValidationProblem[] {
         push("/vendor/check/sign/iss", `'{${name}}' is not a field of the vendor block`);
       }
     }
-    const key = /^\{vendor\.([^{}]+)\}$/.exec(sign.key)?.[1];
-    if (key === undefined) {
-      push("/vendor/check/sign/key", "the signing key is one vendor value, '{vendor.<key>}'");
-    } else if (!fields.has(key)) {
+    // The schema holds it to one vendor value's name in braces.
+    const key = templateNames(sign.key)[0].slice("vendor.".length);
+    if (!fields.has(key)) {
       push("/vendor/check/sign/key", `'{vendor.${key}}' is not a field of the vendor block`);
     } else if (fields.get(key)!.type !== "secret") {
       push("/vendor/check/sign/key", `'${key}' signs, so it is a secret field`);
@@ -2409,7 +2318,7 @@ function declarativeProblems(body: Manifest): ValidationProblem[] {
 }
 
 /** Every `{name}` in a template, in order. */
-export function templateNames(value: string): string[] {
+function templateNames(value: string): string[] {
   const names: string[] = [];
   let start = value.indexOf("{");
   while (start !== -1) {

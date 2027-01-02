@@ -2,12 +2,12 @@
 /**
  * Vendor the registry's listing schema as `schemas/registry-listing.json`.
  *
- * `initiative-plugin-sdk build --registry` holds the `listing.json` it writes to
- * this schema before it writes anything, so a listing the registry would
- * refuse at review or at pin time is refused at the build instead. The schema
- * is the registry's, in beyonders-studio/initiative-developer at
- * `registry/schema/listing.schema.json`; this package carries a copy rather
- * than restating its rules, and this script is how the copy is taken.
+ * `initiative-plugin-sdk build` holds a plug-in's listing to this schema before
+ * it writes anything, so a listing the registry would refuse at review or at
+ * pin time is refused at the build instead. The schema is the registry's, in
+ * beyonders-studio/initiative-developer at `registry/schema/listing.schema.json`;
+ * this package carries a copy rather than restating its rules, and this script
+ * is how the copy is taken.
  *
  * The copy is written as the registry's JSON, re-indented, and nothing else:
  * the schema refers only to its own `$defs`, so there is no second file to
