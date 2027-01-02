@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `automations` in a manifest: the endpoints that are automation steps, with their words, their fields, and each field's choices and limits. `definePlugin` takes it keyed by endpoint, and the build refuses a step missing English, German, Spanish or French, or naming something its endpoint doesn't have.
+- A plug-in for a product people host themselves: `hosts` and a member's sign-in may name the address, client ID and client secret the community typed, as `{connections.<id>.<field>}`. The test runners take `connections`.
 - `clearable` on an endpoint's param: a caller may send null, to empty what the param sets.
 - `with` on `options_from`: fixed values sent to the read that fills a menu.
 - `plugin_automations` on the Python client: what the community's plug-ins bring to automations, read again only when it has changed.

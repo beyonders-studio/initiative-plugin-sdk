@@ -1490,6 +1490,45 @@ describe("connections Initiative runs", () => {
     );
   });
 
+  it("takes the community's own address from a typed connection, in hosts and a member's flow", () => {
+    const manifest = { ...github(), hosts: ["{connections.server.address}"] } as Manifest;
+    const [store, account] = manifest.connections!;
+    manifest.connections!.push({
+      id: "server",
+      scope: "static",
+      label: { en: "Your server" },
+      fields: [
+        { key: "address", type: "url", label: { en: "Address" }, required: true },
+        { key: "client", type: "string", label: { en: "Client" }, required: true },
+      ],
+    });
+    Object.assign(account.flow!, {
+      authorize_url: "{connections.server.address}/authorize",
+      token_url: "{connections.server.address}/token",
+      client_id: "{connections.server.client}",
+      client_secret: "{connections.server.client}",
+    });
+    const found = () =>
+      messages(validateManifest(manifest).filter(({ where }) => where.startsWith("/connections/1") || where.startsWith("/hosts/")));
+    expect(found()).toBe("");
+    account.flow!.revoke_url = "https://github.com/revoke";
+    expect(found()).toBe("/connections/1/flow/revoke_url: a flow whose client is the community's own has no revoke_url");
+    delete account.flow!.revoke_url;
+
+    account.flow!.authorize_url = "{connections.server.address}.evil.example/authorize";
+    account.flow!.token_url = "https://github.com/{connections.server.address}";
+    account.flow!.client_id = `{connections.${store.id}.installation_id}`;
+    manifest.hosts = ["{connections.server.client}", "{connections.server.address}"];
+    expect(found()).toBe(
+      [
+        "/connections/1/flow/authorize_url: the address fills a value into its host other than a '*.' host it calls",
+        "/connections/1/flow/token_url: '{connections.server.address}': only the start of a flow's authorization, token and install addresses, and its client's id and secret, name another connection's field",
+        `/connections/1/flow/client_id: '{connections.${store.id}.installation_id}' is not a field of a static connection with no flow`,
+        "/hosts/0: '{connections.server.client}' is not a required 'url' field of a static connection with no flow",
+      ].join("\n")
+    );
+  });
+
   it("parses a token's body given as an expression, finding no placeholder in its braces", () => {
     const manifest = github();
     const workspace = manifest.connections![0];

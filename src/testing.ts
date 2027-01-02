@@ -20,7 +20,9 @@
  * Every runner but {@link runExchangeBody}, whose expression reads only the
  * connection's fields, takes the install's `settings`, each setting's value by
  * key, and `aliases`, each unique setting's earlier values by key, which every
- * other expression reads; both default to none.
+ * other expression reads; both default to none. It also takes `connections`,
+ * connections' non-secret fields by id: a host that is the community's own is
+ * read from them, and every expression reads the ones `hosts` names.
  *
  * An action's run answers the `change` its `write` makes to the plug-in's values
  * on the item, and a schedule's or a delivery's the targeted `writes`, each held
@@ -105,6 +107,8 @@ export interface InstallSettings {
   settings?: Record<string, string>;
   /** Each unique setting's earlier values, by key. */
   aliases?: Record<string, string[]>;
+  /** Connections' non-secret fields, by connection id. */
+  connections?: Record<string, Record<string, unknown>>;
 }
 
 /** An answer as an expression reads it, `response` or `steps.<name>`. */
@@ -125,12 +129,13 @@ class Context {
   readonly requests: RenderedRequest[] = [];
   readonly now: string;
   /** What every expression reads of the install. */
-  readonly installed: Required<InstallSettings>;
+  readonly installed: InstallSettings;
+  readonly hosts: readonly string[];
   private readonly clock: Date | string | number;
   private readonly responses: RecordedResponse[];
 
   constructor(
-    readonly hosts: readonly string[],
+    hosts: readonly string[],
     recorded: Recorded & InstallSettings,
     /** The endpoint's own rules, and whether an answer outside 2xx fails the run. */
     readonly rules: readonly ErrorRule[] | null,
@@ -139,7 +144,18 @@ class Context {
   ) {
     this.clock = recorded.now ?? new Date();
     this.now = new Date(this.clock).toISOString();
-    this.installed = { settings: recorded.settings ?? {}, aliases: recorded.aliases ?? {} };
+    const own = hosts.filter((host) => host.startsWith("{")).map((host) => host.slice(1, -1).split("."));
+    const given = recorded.connections ?? {};
+    const named = own.map(([, id]) => id).filter((id) => Object.hasOwn(given, id));
+    this.installed = {
+      settings: recorded.settings ?? {},
+      aliases: recorded.aliases ?? {},
+      ...(own.length ? { connections: Object.fromEntries(named.map((id) => [id, given[id]])) } : {}),
+    };
+    this.hosts = [
+      ...hosts.filter((host) => !host.startsWith("{")),
+      ...own.map(([, id, key]) => given[id]?.[key]).flatMap((address) => (address ? [new URL(String(address)).hostname] : [])),
+    ];
     this.responses = [...recorded.responses];
   }
 
@@ -426,7 +442,13 @@ async function answerEndpoint(
   const given = call.connections ?? {};
   const required = [...(endpoint.requires?.all_of ?? []), ...(endpoint.requires?.any_of ?? [])];
   const connections = Object.fromEntries(required.filter((id) => Object.hasOwn(given, id)).map((id) => [id, given[id]]));
-  const base = { params: call.params ?? {}, connections, now: context.now, ...context.installed, ...call.subject };
+  const base = {
+    params: call.params ?? {},
+    now: context.now,
+    ...context.installed,
+    connections: { ...context.installed.connections, ...connections },
+    ...call.subject,
+  };
   const steps = endpoint.steps ?? [{ name: "", request: endpoint.request! }];
   const answers: Record<string, Answer> = {};
   let read: object = base;
@@ -470,7 +492,6 @@ export async function runEndpoint(
   call: Recorded &
     InstallSettings & {
       params?: Record<string, unknown>;
-      connections?: Record<string, Record<string, unknown>>;
       /** Who the call is made as. Default: the endpoint's first actor. */
       actor?: ActorKind;
     }
@@ -506,7 +527,6 @@ export async function runAction(
       params?: Record<string, unknown>;
       /** The `ref` of the list element it was run from. */
       element?: string;
-      connections?: Record<string, Record<string, unknown>>;
       /** Who its endpoint's call is made as. Default: the endpoint's first actor. */
       actor?: ActorKind;
     }
@@ -554,7 +574,6 @@ export async function runSchedule(
   call: Recorded &
     InstallSettings & {
       since?: string | null;
-      connections?: Record<string, Record<string, unknown>>;
     }
 ): Promise<ScheduleRun> {
   const schedule = plugin.schedules?.[name];

@@ -1157,25 +1157,25 @@
           "type": "string",
           "minLength": 1,
           "maxLength": "urlLength",
-          "description": "The vendor's authorization endpoint, https. May name a vendor value as '{vendor.<key>}', one of this connection's own fields as '{<key>}', and one of the plug-in's settings as '{settings.<key>}'. The host is the plug-in's own, except that it may begin with one value that fills a '*.' host it calls, as in 'https://{settings.shop}.myshopify.com/admin/oauth/authorize'. While it names a setting that holds nothing yet, Connect opens 'install_url' instead, where the vendor's own install fills it in."
+          "description": "The vendor's authorization endpoint, https. May name a vendor value as '{vendor.<key>}', one of this connection's own fields as '{<key>}', and one of the plug-in's settings as '{settings.<key>}'. The host is the plug-in's own, except that it may begin with one value that fills a '*.' host it calls, as in 'https://{settings.shop}.myshopify.com/admin/oauth/authorize', or the address may begin with one 'hosts' names, as in '{connections.server.address}/oauth/authorize'. While it names a setting that holds nothing yet, Connect opens 'install_url' instead, where the vendor's own install fills it in."
         },
         "token_url": {
           "type": "string",
           "minLength": 1,
           "maxLength": "urlLength",
-          "description": "The vendor's token endpoint, https. May name a vendor value as '{vendor.<key>}', one of this connection's own fields as '{<key>}', and one of the plug-in's settings as '{settings.<key>}'. The host is the plug-in's own, except that it may begin with one value that fills a '*.' host it calls, as in 'https://{settings.shop}.myshopify.com/admin/oauth/authorize'."
+          "description": "The vendor's token endpoint, https. May name a vendor value as '{vendor.<key>}', one of this connection's own fields as '{<key>}', and one of the plug-in's settings as '{settings.<key>}'. The host is the plug-in's own, except that it may begin with one value that fills a '*.' host it calls, as in 'https://{settings.shop}.myshopify.com/admin/oauth/authorize', or the address may begin with one 'hosts' names, as in '{connections.server.address}/oauth/authorize'."
         },
         "client_id": {
           "type": "string",
           "minLength": 1,
           "maxLength": "urlLength",
-          "description": "The vendor client's id, normally '{vendor.client_id}'. May name a vendor value as '{vendor.<key>}' and one of this connection's own fields as '{<key>}'."
+          "description": "The vendor client's id, normally '{vendor.client_id}'. May name a vendor value as '{vendor.<key>}', one of this connection's own fields as '{<key>}', and a field of a static connection with no flow as '{connections.<id>.<field>}', for a client each community makes at its own server."
         },
         "client_secret": {
           "type": "string",
           "maxLength": "urlLength",
           "pattern": "^\\{[^{}]+\\}$",
-          "description": "The name of the value holding the vendor client's secret: one vendor value, '{vendor.client_secret}', or one of this connection's own fields, '{<key>}'. Absent for a public client."
+          "description": "The name of the value holding the vendor client's secret: one vendor value, '{vendor.client_secret}', one of this connection's own fields, '{<key>}', or a field of a static connection with no flow, '{connections.<id>.<field>}'. Absent for a public client."
         },
         "scopes": {
           "type": "array",
@@ -1207,7 +1207,7 @@
         "install_url": {
           "type": "string",
           "maxLength": "urlLength",
-          "description": "Static connections only. The vendor's install page, for a connection an organization installs. The person signs in first, and after_connect runs with no installation_id: it answers the installations the person controls as choices, and the install page opens when there are none. The vendor then returns to the setup address with the installation's id, and one more authorization trip follows so the plug-in can check who installed it. Requires 'after_connect'. May name a vendor value as '{vendor.<key>}', one of this connection's own fields as '{<key>}', and one of the plug-in's settings as '{settings.<key>}'. The host is the plug-in's own, except that it may begin with one value that fills a '*.' host it calls, as in 'https://{settings.shop}.myshopify.com/admin/oauth/authorize'."
+          "description": "Static connections only. The vendor's install page, for a connection an organization installs. The person signs in first, and after_connect runs with no installation_id: it answers the installations the person controls as choices, and the install page opens when there are none. The vendor then returns to the setup address with the installation's id, and one more authorization trip follows so the plug-in can check who installed it. Requires 'after_connect'. May name a vendor value as '{vendor.<key>}', one of this connection's own fields as '{<key>}', and one of the plug-in's settings as '{settings.<key>}'. The host is the plug-in's own, except that it may begin with one value that fills a '*.' host it calls, as in 'https://{settings.shop}.myshopify.com/admin/oauth/authorize', or the address may begin with one 'hosts' names, as in '{connections.server.address}/oauth/authorize'."
         },
         "after_connect": {
           "anyOf": [
@@ -4012,8 +4012,8 @@
       "type": "string",
       "minLength": 1,
       "maxLength": "hostLength",
-      "pattern": "^(\\*\\.)?[a-z0-9-]+(\\.[a-z0-9-]+)+$",
-      "description": "A host a declarative plug-in calls, in lowercase: exact ('api.github.com'), or with one leading '*.' that stands for exactly one label ('*.myshopify.com'). No scheme, port or path: every call is https on port 443, and goes only to a public address."
+      "pattern": "^((\\*\\.)?[a-z0-9-]+(\\.[a-z0-9-]+)+|\\{connections\\.[a-z0-9_-]+\\.[a-z0-9_-]+\\})$",
+      "description": "A host a declarative plug-in calls, in lowercase: exact ('api.github.com'), or with one leading '*.' that stands for exactly one label ('*.myshopify.com'). No scheme, port or path: every call is https on port 443, and goes only to a public address. For a product each community hosts itself, '{connections.<id>.<field>}' instead: the host of the address the community gave in that field, a required 'url' field of a static connection with no flow."
     },
     "headerName": {
       "type": "string",
